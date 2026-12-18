@@ -19,7 +19,7 @@ const ERR = {
   'Invalid TOTP code entered': 'Código incorreto.',
   'Token has expired or is invalid': 'Código inválido ou vencido.',
 };
-const tr = e => { const m = e?.message || String(e); for (const k in ERR) if (m.includes(k)) return ERR[k]; if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Aguarde alguns minutos.'; return m; };
+const tr = e => { const m = e?.message || String(e); for (const k in ERR) if (m.includes(k)) return ERR[k]; if (/email rate limit/i.test(m)) return 'O limite de e-mails por hora do servidor foi atingido. Se você já tentou se cadastrar, confira sua caixa de entrada (e o spam) e tente entrar. Senão, aguarde cerca de 1 hora.'; if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Aguarde alguns minutos.'; return m; };
 
 /* ---------- conexão ---------- */
 const CFG = window.CONFIG || {};
