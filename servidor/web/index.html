@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Pedidos de terminais</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icones/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icones/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pedidos">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>.Terminais</i></b></div>
+  <nav id="sideNav" aria-label="Menu"></nav>
+  <div class="side-foot"><span>Conectado como</span><b id="whoami"></b><button id="btnSair" class="hide">Sair</button></div>
+</aside>
+<div id="pill"><div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg></div><nav id="pillNav" aria-label="Menu"></nav></div>
+<main>
+<div class="msg err" id="cfgMsg"></div>
+
+<!-- BOAS-VINDAS -->
+<section id="v-welcome">
+  <div class="hero">
+    <div>
+      <h1>Bem-vindo ao seu balcão de pedidos</h1>
+      <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
+      <button class="pri" id="goLogin">Entrar ou criar conta</button>
+    </div>
+    <svg viewBox="0 0 400 260" role="img" aria-label="Terminal hidráulico prensado em uma mangueira">
+      <rect x="0" y="104" width="170" height="52" rx="10" fill="#0e1114"/>
+      <path d="M20 104v52M45 104v52M70 104v52M95 104v52M120 104v52M145 104v52" stroke="#2a3137" stroke-width="6"/>
+      <rect x="160" y="94" width="96" height="72" rx="6" fill="#b9c2c9"/>
+      <path d="M172 94v72M188 94v72M204 94v72M220 94v72M236 94v72" stroke="#8d979f" stroke-width="3"/>
+      <rect x="256" y="108" width="34" height="44" fill="#d5dbe0"/>
+      <polygon points="290,96 332,96 344,130 332,164 290,164 278,130" fill="#e8541b"/>
+      <polygon points="296,106 326,106 334,130 326,154 296,154 288,130" fill="#c2410c"/>
+      <rect x="344" y="112" width="44" height="36" fill="#d5dbe0"/>
+      <text x="200" y="60" fill="#c9d0d6"  font-size="22" text-anchor="middle">FJ 06-06</text>
+      <path d="M200 68v22" stroke="#e8541b" stroke-width="2"/>
+    </svg>
+  </div>
+  <h2>O que você quer pedir?</h2>
+  <p class="mute">Faça login para liberar os pedidos. Nesta etapa só Terminais está funcionando.</p>
+  <div class="cats" id="catsWelcome"></div>
+</section>
+
+<!-- LOGIN / CADASTRO / RECUPERAÇÃO -->
+<section id="v-auth" class="hide">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Acesse sua conta</h2>
+    <div id="authTabs">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabPessoa" aria-selected="true">Pessoal</button>
+        <button role="tab" id="tabEmpresa" aria-selected="false">Empresa</button>
+      </div>
+      <div class="tabs" role="tablist" style="margin-bottom:14px">
+        <button role="tab" id="modeLogin" aria-selected="true">Entrar</button>
+        <button role="tab" id="modeCad" aria-selected="false">Criar cadastro</button>
+      </div>
+    </div>
+
+    <form id="fLogin">
+      <label for="lgEmail" id="lgLbl">E-mail</label>
+      <input id="lgEmail" type="email" autocomplete="username" required>
+      <label for="lgPw">Senha</label>
+      <input id="lgPw" type="password" autocomplete="current-password" required>
+      <div class="msg" id="lgMsg"></div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="pri" type="submit">Entrar</button>
+        <button class="link" type="button" id="goForgot">Esqueci a senha</button>
+      </div>
+    </form>
+
+    <form id="fCadPessoa" class="hide">
+      <h3>Cadastro pessoal</h3>
+      <div class="grid2">
+        <div><label for="cpNome">Nome completo</label><input id="cpNome" required autocomplete="name"></div>
+        <div><label for="cpCpf">CPF</label><input id="cpCpf" required inputmode="numeric" placeholder="000.000.000-00"></div>
+        <div><label for="cpNasc">Data de nascimento</label><input id="cpNasc" type="date" required></div>
+        <div><label for="cpTel">Celular (com DDD)</label><input id="cpTel" required inputmode="tel" placeholder="(51) 99999-9999"></div>
+        <div><label for="cpCargo">Cargo / função</label><input id="cpCargo" required></div>
+        <div><label for="cpEmail">E-mail (será seu login)</label><input id="cpEmail" type="email" required autocomplete="email"></div>
+        <div><label for="cpPw">Senha</label><input id="cpPw" type="password" required autocomplete="new-password"></div>
+        <div><label for="cpPw2">Repita a senha</label><input id="cpPw2" type="password" required autocomplete="new-password"></div>
+      </div>
+      <p class="mute" style="font-size:14px">Mínimo 10 caracteres, com letra maiúscula, minúscula, número e símbolo.</p>
+      <label class="chk"><input type="checkbox" id="cpLgpd" required> Li e aceito a <a href="#" data-priv>política de privacidade</a>. Autorizo o uso dos meus dados só para identificar quem faz os pedidos (LGPD, art. 7º, I).</label>
+      <div class="msg" id="cpMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Criar cadastro</button>
+    </form>
+
+    <form id="fCadEmpresa" class="hide">
+      <h3>Cadastro da empresa</h3>
+      <div class="grid2">
+        <div><label for="ceRazao">Razão social</label><input id="ceRazao" required></div>
+        <div><label for="ceFant">Nome fantasia</label><input id="ceFant" required></div>
+        <div><label for="ceCnpj">CNPJ</label><input id="ceCnpj" required inputmode="numeric" placeholder="00.000.000/0000-00"></div>
+        <div><label for="ceIE">Inscrição estadual</label><input id="ceIE"></div>
+        <div><label for="ceEnd">Endereço</label><input id="ceEnd" required autocomplete="street-address"></div>
+        <div><label for="ceTel">Telefone</label><input id="ceTel" required inputmode="tel"></div>
+        <div><label for="ceResp">Responsável legal</label><input id="ceResp" required></div>
+        <div><label for="ceRespCpf">CPF do responsável</label><input id="ceRespCpf" required inputmode="numeric"></div>
+        <div><label for="ceEmail">E-mail da empresa (será o login)</label><input id="ceEmail" type="email" required autocomplete="email"></div>
+        <div></div>
+        <div><label for="cePw">Senha</label><input id="cePw" type="password" required autocomplete="new-password"></div>
+        <div><label for="cePw2">Repita a senha</label><input id="cePw2" type="password" required autocomplete="new-password"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="ceLgpd" required> Declaro ser representante da empresa e aceito a <a href="#" data-priv>política de privacidade</a> (LGPD).</label>
+      <div class="msg" id="ceMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Cadastrar empresa</button>
+    </form>
+
+    <div id="boxConfirme" class="hide">
+      <h3>Confirme seu e-mail</h3>
+      <p>Enviamos um link para <b id="confEmail"></b>. Abra o e-mail e toque no link para ativar a conta. Depois é só entrar.</p>
+      <button class="pri" id="confOk">Ir para o login</button>
+    </div>
+
+    <div id="boxForgot" class="hide">
+      <h3>Recuperar senha</h3>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="fgTabEmail" aria-selected="true">Por e-mail</button>
+        <button role="tab" id="fgTabSms" aria-selected="false">Por SMS</button>
+      </div>
+      <form id="fFgEmail">
+        <p class="mute">Enviaremos um link para criar uma nova senha.</p>
+        <label for="fgEmail">E-mail cadastrado</label><input id="fgEmail" type="email" required autocomplete="email">
+        <div class="msg" id="fgEmailMsg"></div>
+        <button class="pri" type="submit" style="margin-top:12px">Enviar link</button>
+      </form>
+      <form id="fFgSms" class="hide">
+        <p class="mute">Funciona se você cadastrou o celular em "Segurança" depois de entrar.</p>
+        <label for="fgTel">Celular (com DDD)</label><input id="fgTel" inputmode="tel" required placeholder="(51) 99999-9999">
+        <div id="fgSmsCodeBox" class="hide"><label for="fgSmsCode">Código recebido por SMS</label><input id="fgSmsCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        <div class="msg" id="fgSmsMsg"></div>
+        <button class="pri" type="submit" id="fgSmsBtn" style="margin-top:12px">Enviar código</button>
+      </form>
+      <button class="link" id="fgBack">Voltar ao login</button>
+    </div>
+
+    <form id="fNovaSenha" class="hide">
+      <h3>Crie uma nova senha</h3>
+      <label for="nsPw">Nova senha</label><input id="nsPw" type="password" required autocomplete="new-password">
+      <label for="nsPw2">Repita</label><input id="nsPw2" type="password" required autocomplete="new-password">
+      <div class="msg" id="nsMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Salvar nova senha</button>
+    </form>
+
+    <form id="f2fa" class="hide">
+      <h3>Verificação em duas etapas</h3>
+      <p class="mute">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+      <label for="tfCode">Código</label><input id="tfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="msg" id="tfMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Confirmar</button>
+    </form>
+  </div>
+</section>
+
+<!-- FUNCIONÁRIO SEM VÍNCULO -->
+<section id="v-link" class="hide">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Vincule-se à sua empresa</h2>
+    <p>Peça ao responsável o <b>código da empresa</b> (aparece no painel dela). Depois que a empresa aprovar, os pedidos ficam liberados.</p>
+    <div class="msg warn" id="lkStatus"></div>
+    <form id="fLink"><label for="lkCode">Código da empresa</label><input id="lkCode" required placeholder="Ex.: 7A3F0C" style="text-transform:uppercase" autocomplete="off">
+      <div class="msg" id="lkMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Solicitar vínculo</button></form>
+  </div>
+  <div class="card" style="max-width:600px;margin:16px auto" id="secLink"></div>
+</section>
+
+<!-- INÍCIO FUNCIONÁRIO -->
+<section id="v-home" class="hide">
+  <h1 id="homeTitle">Novo pedido</h1>
+  <p class="mute" id="homeSub"></p>
+  <div class="cats" id="catsHome"></div>
+  <div class="card" style="margin-top:20px"><h3>Pedidos da empresa</h3><div id="homeOrders"></div></div>
+  <div class="card" id="secHome"></div>
+</section>
+
+<!-- TERMINAIS -->
+<section id="v-term" class="hide">
+  <div class="row" style="justify-content:space-between"><h1 style="margin:0">Terminais</h1><button id="termBack">Voltar</button></div>
+  <p class="mute">O código da caixinha é lido e convertido para o código do fornecedor.</p>
+  <div class="card">
+    <h3>Fotos dos terminais</h3>
+    <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Cada foto vira uma linha: confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
+    <div id="lote"></div>
+  </div>
+  <div class="card">
+    <h3>Itens do pedido</h3>
+    <div id="cart"></div>
+    <label for="tObs">Observação (opcional)</label><input id="tObs" maxlength="500">
+    <div class="msg" id="cartMsg"></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="btnFechar" disabled>Gerar pedido</button><button id="btnLimpar">Limpar</button></div>
+  </div>
+  <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
+</section>
+
+<!-- PEDIDO GERADO -->
+<section id="v-done" class="hide">
+  <div class="card" style="max-width:720px;margin:0 auto">
+    <h2>Pedido</h2>
+    <p class="mute">Salvo no grupo da empresa. Copie o texto para enviar ao fornecedor.</p>
+    <pre id="doneTxt"></pre>
+    <div class="row"><button class="pri" id="doneCopy">Copiar pedido</button><a id="doneWa" class="btnlink" target="_blank" rel="noopener">Enviar por WhatsApp</a><button id="doneBack">Voltar ao início</button></div>
+    <div class="msg ok" id="doneMsg"></div>
+  </div>
+</section>
+
+<!-- EMPRESA -->
+<section id="v-company" class="hide">
+  <h1 id="coTitle"></h1>
+  <div class="card"><h3>Código da empresa</h3><p>Passe este código aos funcionários responsáveis pelos pedidos. Eles fazem o cadastro pessoal e pedem o vínculo; você aprova aqui.</p><p class="code" id="coCode"></p></div>
+  <div class="card"><h3>Pedidos de vínculo</h3><div id="coPend"></div></div>
+  <div class="card"><h3>Funcionários autorizados</h3><div id="coEmp"></div></div>
+  <div class="card"><h3>Pedidos da empresa</h3><div id="coOrders"></div></div>
+  <div class="card" id="secCo"></div>
+</section>
+
+<!-- ADMIN -->
+<section id="v-admin" class="hide">
+  <h1>Administração geral</h1>
+  <p class="mute">Você vê quem está cadastrado, quem está online e quais empresas existem. CPF, telefone, e-mail, nascimento e endereço ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
+  <div class="stats" id="adStats"></div>
+  <div class="card"><h3>Empresas cadastradas</h3><div id="adCos"></div></div>
+  <div class="card"><h3>Pessoas cadastradas</h3><div id="adUsers"></div></div>
+  <div class="card" id="secAd"></div>
+</section>
+
+<!-- MEUS DADOS -->
+<section id="v-priv" class="hide">
+  <div class="card" style="max-width:760px;margin:0 auto">
+    <h2>Meus dados (LGPD)</h2>
+    <pre id="privData"></pre>
+    <div class="row"><button id="privCopy">Copiar meus dados</button><button id="privDel" style="color:var(--bad)">Excluir minha conta</button><button id="privBack">Voltar</button></div>
+    <div class="msg" id="privMsg"></div>
+  </div>
+</section>
+
+<!-- POLÍTICA -->
+<section id="v-politica" class="hide">
+  <div class="card" style="max-width:760px;margin:0 auto">
+    <h2>Política de privacidade</h2>
+    <p><b>Quais dados:</b> nome, CPF, data de nascimento, celular, cargo e e-mail (pessoas); razão social, CNPJ, endereço, telefone e responsável (empresas); pedidos feitos.</p>
+    <p><b>Para quê:</b> identificar quem faz cada pedido e para qual empresa. Não vendemos nem compartilhamos dados com terceiros. As fotos enviadas para leitura do código não são guardadas.</p>
+    <p><b>Quem vê:</b> cada pessoa vê os próprios dados. A empresa vê o nome dos funcionários ligados a ela e os pedidos dela. O administrador geral vê apenas nomes, empresas e quem está online.</p>
+    <p><b>Onde ficam:</b> em banco de dados com criptografia em trânsito e em repouso, protegido por regras de acesso por usuário.</p>
+    <p><b>Responsável pelos dados (controlador):</b> <span id="polContato">PREENCHA: nome da empresa, e-mail e telefone de contato</span>.</p>
+    <p><b>Seus direitos (LGPD, art. 18):</b> ver, copiar, corrigir e excluir seus dados a qualquer momento em "Meus dados".</p>
+    <button id="polBack">Voltar</button>
+  </div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="catalogo.js"></script>
+<script src="lote.js"></script>
+<script src="olho.js"></script>
+<script src="nav.js"></script>
+<script src="instalar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

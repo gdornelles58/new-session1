@@ -1,0 +1,416 @@
+/* Pedidos de terminais: versão com servidor (Supabase). */
+'use strict';
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const digits = s => String(s).replace(/\D/g, '');
+const fmtDate = t => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const msg = (el, t, k = 'err') => { el.className = 'msg ' + k; el.textContent = t || ''; };
+const show = (el, on) => el.classList.toggle('hide', !on);
+const phoneE164 = s => { let d = digits(s); if (d.startsWith('55') && d.length >= 12) d = d.slice(2); return d.length >= 10 && d.length <= 11 ? '+55' + d : null; };
+const pwRule = p => p.length >= 10 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p);
+function cpfOk(c) { c = digits(c); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false; for (const t of [9, 10]) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i); if ((s * 10 % 11) % 10 !== +c[t]) return false; } return true; }
+function cnpjOk(c) { c = digits(c); if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false; const w = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; for (const t of [12, 13]) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * w[i + 13 - t]; const d = s % 11 < 2 ? 0 : 11 - s % 11; if (d !== +c[t]) return false; } return true; }
+const ERR = {
+  'Invalid login credentials': 'E-mail ou senha incorretos.',
+  'Email not confirmed': 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada e o spam).',
+  'User already registered': 'Já existe cadastro com este e-mail.',
+  'Database error saving new user': 'Não foi possível concluir o cadastro. Este CNPJ ou e-mail pode já estar cadastrado.',
+  'Invalid TOTP code entered': 'Código incorreto.',
+  'Token has expired or is invalid': 'Código inválido ou vencido.',
+};
+const tr = e => { const m = e?.message || String(e); for (const k in ERR) if (m.includes(k)) return ERR[k]; if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Aguarde alguns minutos.'; return m; };
+
+/* ---------- conexão ---------- */
+const CFG = window.CONFIG || {};
+if (!CFG.SUPABASE_URL || /COLE/.test(CFG.SUPABASE_URL)) {
+  msg($('cfgMsg'), 'Falta configurar o servidor: preencha o arquivo config.js (veja o guia COMO-COLOCAR-NO-AR).');
+  throw new Error('config');
+}
+const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+});
+const SITE = location.origin + location.pathname;
+
+/* ---------- navegação ---------- */
+const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'done', 'company', 'admin', 'priv', 'politica'];
+let lastView = 'welcome';
+function view(v) { VIEWS.forEach(x => show($('v-' + x), x === v)); if (v !== 'politica') lastView = v; scrollTo(0, 0); renderNav(v); }
+function renderNav(v) {
+  const it = []; const I = (k, label, icon, go) => it.push({ k, label, icon, go });
+  if (!ST) { I('welcome', 'Início', 'home', () => view('welcome')); I('auth', 'Entrar', 'login', () => openAuth('login')); }
+  else if (ST.admin) I('admin', 'Painel', 'chart', () => renderAdmin());
+  else if (ST.tipo === 'empresa') { I('company', 'Empresa', 'building', () => renderCompany()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.vinculo === 'aprovado') { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else { I('link', 'Vínculo', 'link', () => renderLink()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  I('politica', 'Privacidade', 'shield', () => view('politica'));
+  if (window.Instalar && Instalar.pode()) I('instalar', 'Instalar app', 'download', () => Instalar.abrir());
+  if (ST) I('sair', 'Sair', 'logout', () => sair());
+  Nav.render(it, { done: 'term' }[v] || v);
+}
+let ST = null; // estado do usuário (meu_estado)
+let idleT, beatT;
+function touch() { if (!ST) return; clearTimeout(idleT); idleT = setTimeout(() => sair('Sessão encerrada por inatividade.'), 15 * 60000); }
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, touch, true));
+async function sair(note) {
+  ST = null; cart = []; clearInterval(beatT); clearTimeout(idleT);
+  await sb.auth.signOut().catch(() => {});
+  show($('btnSair'), false); $('whoami').textContent = '';
+  if (note) { openAuth('login'); msg($('lgMsg'), note, 'warn'); } else view('welcome');
+}
+$('btnSair').onclick = () => sair();
+document.addEventListener('click', e => { if (e.target.closest('[data-priv]')) { e.preventDefault(); view('politica'); } });
+$('polBack').onclick = () => view(lastView);
+
+/* ---------- categorias ---------- */
+const ICON = {
+  term: '<svg viewBox="0 0 40 40"><rect x="2" y="15" width="14" height="10" fill="#23292e"/><rect x="15" y="13" width="10" height="14" fill="#9aa3ab"/><polygon points="25,12 33,12 36,20 33,28 25,28" fill="#e8541b"/></svg>',
+  mang: '<svg viewBox="0 0 40 40"><path d="M6 30c0-14 28-6 28-20" stroke="#23292e" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
+  rep: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" stroke="#23292e" stroke-width="5" fill="none"/><circle cx="20" cy="20" r="6" stroke="#9aa3ab" stroke-width="3" fill="none"/></svg>',
+  eng: '<svg viewBox="0 0 40 40"><rect x="4" y="16" width="32" height="8" fill="#9aa3ab"/><rect x="14" y="10" width="12" height="20" rx="2" fill="#23292e"/></svg>',
+  lub: '<svg viewBox="0 0 40 40"><path d="M20 5c6 9 10 14 10 20a10 10 0 0 1-20 0c0-6 4-11 10-20z" fill="#23292e"/></svg>' };
+const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
+function renderCats(el, cb) {
+  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${k}">${ICON[k]}<b>${n}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
+  el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (b.dataset.k !== 'term') { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(); };
+}
+renderCats($('catsWelcome'), () => openAuth('login')); renderNav('welcome');
+addEventListener('instalar-mudou', () => renderNav(lastView));
+$('goLogin').onclick = () => openAuth('login');
+
+/* ---------- tela de login ---------- */
+let kind = 'pessoa', mode = 'login';
+const AUTH_BOXES = { login: 'fLogin', cadP: 'fCadPessoa', cadE: 'fCadEmpresa', conf: 'boxConfirme', forgot: 'boxForgot', nova: 'fNovaSenha', mfa: 'f2fa' };
+function openAuth(m) { mode = m; view('auth'); setAuth(); }
+function setAuth() {
+  const box = mode === 'cad' ? (kind === 'pessoa' ? 'cadP' : 'cadE') : mode;
+  Object.entries(AUTH_BOXES).forEach(([k, id]) => show($(id), k === box));
+  show($('authTabs'), ['login', 'cad'].includes(mode));
+  $('tabPessoa').setAttribute('aria-selected', kind === 'pessoa'); $('tabEmpresa').setAttribute('aria-selected', kind === 'empresa');
+  $('modeLogin').setAttribute('aria-selected', mode === 'login'); $('modeCad').setAttribute('aria-selected', mode === 'cad');
+  $('lgLbl').textContent = kind === 'pessoa' ? 'E-mail' : 'E-mail da empresa';
+  ['lgMsg', 'cpMsg', 'ceMsg', 'fgEmailMsg', 'fgSmsMsg', 'nsMsg', 'tfMsg'].forEach(i => msg($(i), ''));
+}
+$('tabPessoa').onclick = () => { kind = 'pessoa'; setAuth(); };
+$('tabEmpresa').onclick = () => { kind = 'empresa'; setAuth(); };
+$('modeLogin').onclick = () => { mode = 'login'; setAuth(); };
+$('modeCad').onclick = () => { mode = 'cad'; setAuth(); };
+$('goForgot').onclick = () => { mode = 'forgot'; setAuth(); };
+$('fgBack').onclick = () => { mode = 'login'; setAuth(); };
+$('confOk').onclick = () => { mode = 'login'; setAuth(); };
+
+async function cadastrar(M, email, pw, tipo, nome, dados) {
+  msg(M, 'Enviando…', 'warn');
+  const { error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: SITE, data: { tipo, nome, lgpd: true, dados } } });
+  if (error) return msg(M, tr(error));
+  $('confEmail').textContent = email; mode = 'conf'; setAuth();
+}
+$('fCadPessoa').onsubmit = async e => {
+  e.preventDefault(); const M = $('cpMsg');
+  const tel = phoneE164($('cpTel').value);
+  if (!cpfOk($('cpCpf').value)) return msg(M, 'CPF inválido.');
+  if (!tel) return msg(M, 'Celular inválido. Use DDD + número.');
+  if (!pwRule($('cpPw').value)) return msg(M, 'A senha não atende às regras.');
+  if ($('cpPw').value !== $('cpPw2').value) return msg(M, 'As senhas não conferem.');
+  await cadastrar(M, $('cpEmail').value.trim().toLowerCase(), $('cpPw').value, 'pessoa', $('cpNome').value.trim(),
+    { cpf: digits($('cpCpf').value), nascimento: $('cpNasc').value, celular: tel, cargo: $('cpCargo').value.trim() });
+  $('cpPw').value = $('cpPw2').value = '';
+};
+$('fCadEmpresa').onsubmit = async e => {
+  e.preventDefault(); const M = $('ceMsg');
+  if (!cnpjOk($('ceCnpj').value)) return msg(M, 'CNPJ inválido.');
+  if (!cpfOk($('ceRespCpf').value)) return msg(M, 'CPF do responsável inválido.');
+  if (!pwRule($('cePw').value)) return msg(M, 'A senha precisa de 10+ caracteres com maiúscula, minúscula, número e símbolo.');
+  if ($('cePw').value !== $('cePw2').value) return msg(M, 'As senhas não conferem.');
+  await cadastrar(M, $('ceEmail').value.trim().toLowerCase(), $('cePw').value, 'empresa', $('ceFant').value.trim(),
+    { razao: $('ceRazao').value.trim(), cnpj: digits($('ceCnpj').value), ie: $('ceIE').value.trim(), endereco: $('ceEnd').value.trim(),
+      telefone: $('ceTel').value.trim(), responsavel: $('ceResp').value.trim(), cpf_responsavel: digits($('ceRespCpf').value) });
+  $('cePw').value = $('cePw2').value = '';
+};
+
+/* login */
+$('fLogin').onsubmit = async e => {
+  e.preventDefault(); const M = $('lgMsg'); msg(M, 'Entrando…', 'warn');
+  const { error } = await sb.auth.signInWithPassword({ email: $('lgEmail').value.trim(), password: $('lgPw').value });
+  $('lgPw').value = '';
+  if (error) return msg(M, tr(error));
+  posLogin(true);
+};
+async function posLogin(fromLoginForm) {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') { openAuth('mfa'); $('tfCode').focus(); return; }
+  const { data, error } = await sb.rpc('meu_estado');
+  if (error) { if (fromLoginForm) msg($('lgMsg'), tr(error)); else view('welcome'); return; }
+  if (fromLoginForm && !data.admin && data.tipo !== kind) {
+    await sb.auth.signOut(); openAuth('login');
+    return msg($('lgMsg'), data.tipo === 'empresa' ? 'Esta é uma conta de empresa: use a aba Empresa.' : 'Esta é uma conta pessoal: use a aba Pessoal.');
+  }
+  ST = data; touch();
+  const { data: { user } } = await sb.auth.getUser(); ST.email = user?.email; ST.phone = user?.phone;
+  show($('btnSair'), true); $('whoami').textContent = ST.nome;
+  clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => sb.rpc('heartbeat'), 60000);
+  route();
+}
+$('f2fa').onsubmit = async e => {
+  e.preventDefault();
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const fac = f?.totp?.find(x => x.status === 'verified');
+  if (!fac) return msg($('tfMsg'), 'Nenhum autenticador encontrado.');
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: fac.id, code: $('tfCode').value.trim() });
+  $('tfCode').value = '';
+  if (error) return msg($('tfMsg'), tr(error));
+  if (pendingNova) { pendingNova = false; openAuth('nova'); return; }
+  posLogin(false);
+};
+
+/* esqueci a senha: e-mail */
+$('fgTabEmail').onclick = () => { $('fgTabEmail').setAttribute('aria-selected', true); $('fgTabSms').setAttribute('aria-selected', false); show($('fFgEmail'), true); show($('fFgSms'), false); };
+$('fgTabSms').onclick = () => { $('fgTabEmail').setAttribute('aria-selected', false); $('fgTabSms').setAttribute('aria-selected', true); show($('fFgEmail'), false); show($('fFgSms'), true); };
+$('fFgEmail').onsubmit = async e => {
+  e.preventDefault(); const M = $('fgEmailMsg'); msg(M, 'Enviando…', 'warn');
+  const { error } = await sb.auth.resetPasswordForEmail($('fgEmail').value.trim(), { redirectTo: SITE });
+  if (error) return msg(M, tr(error));
+  msg(M, 'Se este e-mail estiver cadastrado, você vai receber o link em instantes. Veja também o spam.', 'ok');
+};
+/* esqueci a senha: SMS */
+let smsTel = null;
+$('fFgSms').onsubmit = async e => {
+  e.preventDefault(); const M = $('fgSmsMsg');
+  if (!smsTel) {
+    const tel = phoneE164($('fgTel').value); if (!tel) return msg(M, 'Celular inválido.');
+    msg(M, 'Enviando…', 'warn');
+    const { error } = await sb.auth.signInWithOtp({ phone: tel, options: { shouldCreateUser: false } });
+    if (error) return msg(M, /not found|signups not allowed/i.test(error.message) ? 'Este celular não está cadastrado para recuperação.' : tr(error));
+    smsTel = tel; show($('fgSmsCodeBox'), true); $('fgSmsBtn').textContent = 'Confirmar código'; msg(M, 'Código enviado por SMS.', 'ok'); return;
+  }
+  const { error } = await sb.auth.verifyOtp({ phone: smsTel, token: $('fgSmsCode').value.trim(), type: 'sms' });
+  if (error) return msg(M, tr(error));
+  smsTel = null; show($('fgSmsCodeBox'), false); $('fgSmsBtn').textContent = 'Enviar código'; $('fgSmsCode').value = '';
+  pedirNovaSenha();
+};
+/* nova senha (vale para e-mail e SMS) */
+let pendingNova = false;
+async function pedirNovaSenha() {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') { pendingNova = true; openAuth('mfa'); return; }
+  openAuth('nova');
+}
+$('fNovaSenha').onsubmit = async e => {
+  e.preventDefault(); const M = $('nsMsg'); const p = $('nsPw').value;
+  if (!pwRule(p)) return msg(M, 'Mínimo 10 caracteres com maiúscula, minúscula, número e símbolo.');
+  if (p !== $('nsPw2').value) return msg(M, 'As senhas não conferem.');
+  const { error } = await sb.auth.updateUser({ password: p });
+  $('nsPw').value = $('nsPw2').value = '';
+  if (error) return msg(M, tr(error));
+  history.replaceState(null, '', SITE);
+  posLogin(false);
+};
+// Links de e-mail (confirmação de cadastro e troca de senha) voltam com o token no endereço
+const veioDeLink = /access_token|error_description/.test(location.hash);
+let recuperando = false;
+sb.auth.onAuthStateChange(ev => {
+  if (ev === 'PASSWORD_RECOVERY') { recuperando = true; setTimeout(pedirNovaSenha, 0); }
+  else if (ev === 'SIGNED_IN' && veioDeLink) setTimeout(() => { if (!recuperando && !ST) { history.replaceState(null, '', SITE); posLogin(false); } }, 400);
+});
+if (/error_description/.test(location.hash)) { const d = new URLSearchParams(location.hash.slice(1)).get('error_description'); setTimeout(() => { openAuth('login'); msg($('lgMsg'), 'O link expirou ou já foi usado. ' + (d || ''), 'warn'); }, 0); }
+
+/* ---------- roteamento ---------- */
+function route() {
+  if (ST.admin) return renderAdmin();
+  if (ST.tipo === 'empresa') return renderCompany();
+  if (ST.vinculo !== 'aprovado') return renderLink();
+  if (new URLSearchParams(location.search).get('abrir') === 'terminais') { history.replaceState(null, '', location.pathname); return openTerm(); }
+  renderHome();
+}
+
+/* ---------- vínculo ---------- */
+function renderLink() {
+  view('link');
+  msg($('lkStatus'), ST.vinculo === 'pendente' ? `Pedido enviado para ${ST.empresa}. Aguardando aprovação da empresa.` : ST.vinculo === 'recusado' ? 'A empresa recusou o vínculo. Confira o código com o responsável.' : '', 'warn');
+  show($('fLink'), ST.vinculo !== 'pendente');
+  renderSec($('secLink'));
+}
+$('fLink').onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await sb.rpc('solicitar_vinculo', { p_codigo: $('lkCode').value.trim() });
+  if (error) return msg($('lkMsg'), tr(error));
+  $('lkCode').value = ''; msg($('lkMsg'), '');
+  const { data } = await sb.rpc('meu_estado'); Object.assign(ST, data); renderLink();
+};
+setInterval(async () => { if (ST && !$('v-link').classList.contains('hide')) { const { data } = await sb.rpc('meu_estado'); if (data && data.vinculo !== ST.vinculo) { Object.assign(ST, data); route(); } } }, 30000);
+
+/* ---------- pedidos ---------- */
+let ORDERS = [];
+async function loadOrders() {
+  const { data, error } = await sb.from('pedidos').select('id,autor_nome,itens,obs,criado_em').order('criado_em', { ascending: false }).limit(100);
+  ORDERS = error ? [] : data; return ORDERS;
+}
+function ordersTable(list) {
+  if (!list.length) return '<p class="mute">Nenhum pedido ainda.</p>';
+  return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>Ver</th></tr></thead><tbody>${list.map(o =>
+    `<tr><td>${esc(fmtDate(o.criado_em))}</td><td>${esc(o.autor_nome)}</td><td>${o.itens.map(i => esc(i.qtd + '× ' + i.forn)).join('<br>')}</td><td><button data-o="${esc(o.id)}">Texto</button></td></tr>`).join('')}</tbody></table>`;
+}
+function bindOrders(el) { el.onclick = e => { const b = e.target.closest('button[data-o]'); if (!b) return; const o = ORDERS.find(x => x.id === b.dataset.o); if (o) showDone(o, false); }; }
+async function renderHome() {
+  view('home');
+  $('homeTitle').textContent = 'Olá, ' + ST.nome.split(' ')[0]; $('homeSub').textContent = 'Pedidos para ' + ST.empresa + '. Escolha a categoria.';
+  renderCats($('catsHome'), openTerm);
+  $('homeOrders').innerHTML = ordersTable(await loadOrders()); bindOrders($('homeOrders'));
+  renderSec($('secHome'));
+}
+
+/* ---------- segurança da conta ---------- */
+async function renderSec(el) {
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const fac = f?.totp?.find(x => x.status === 'verified');
+  el.innerHTML = `<h3>Segurança e privacidade</h3>
+    <p>Verificação em duas etapas: <b>${fac ? 'ativada' : 'desativada'}</b></p>
+    <p>Celular para recuperar a senha por SMS: <b>${ST.phone ? '+' + esc(ST.phone) : 'não cadastrado'}</b></p>
+    <div class="row"><button data-a="2fa">${fac ? 'Desativar duas etapas' : 'Ativar duas etapas'}</button><button data-a="tel">${ST.phone ? 'Trocar celular' : 'Cadastrar celular'}</button>${ST.admin ? '' : '<button data-a="priv">Meus dados (LGPD)</button>'}</div>
+    <div data-box></div>`;
+  const box = el.querySelector('[data-box]');
+  el.onclick = async e => {
+    const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    if (a === 'priv') return openPriv();
+    if (a === '2fa' && fac) { const { error } = await sb.auth.mfa.unenroll({ factorId: fac.id }); if (error) alertBox(box, tr(error)); else { await sb.auth.refreshSession(); renderSec(el); } return; }
+    if (a === '2fa') {
+      for (const x of (f?.all || []).filter(x => x.status === 'unverified')) await sb.auth.mfa.unenroll({ factorId: x.id });
+      const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Celular ' + Date.now() });
+      if (error) return alertBox(box, tr(error));
+      box.dataset.fid = data.id;
+      box.innerHTML = `<p style="margin-top:12px">1. Abra o Google Authenticator, Microsoft Authenticator ou similar e leia o QR code (ou digite a chave).</p>
+        <div class="qr"><img alt="QR code" width="180" height="180"></div><p class="secret"></p>
+        <label for="tfNew">2. Digite o código de 6 dígitos que aparecer</label><input id="tfNew" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <div class="msg" data-m></div><button class="pri" data-a="2faok" style="margin-top:10px">Ativar</button>`;
+      box.querySelector('img').src = data.totp.qr_code; box.querySelector('.secret').textContent = data.totp.secret; return;
+    }
+    if (a === '2faok') {
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: box.dataset.fid, code: $('tfNew').value.trim() });
+      if (error) return msg(box.querySelector('[data-m]'), tr(error));
+      renderSec(el); return;
+    }
+    if (a === 'tel') {
+      box.innerHTML = `<label for="telNew">Celular (com DDD)</label><input id="telNew" inputmode="tel" placeholder="(51) 99999-9999">
+        <div class="hide" data-code><label for="telCode">Código recebido por SMS</label><input id="telCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        <div class="msg" data-m></div><button class="pri" data-a="telSend" style="margin-top:10px">Enviar código</button>`; return;
+    }
+    if (a === 'telSend') {
+      const M = box.querySelector('[data-m]');
+      if (!box.dataset.tel) {
+        const tel = phoneE164($('telNew').value); if (!tel) return msg(M, 'Celular inválido.');
+        const { error } = await sb.auth.updateUser({ phone: tel }); if (error) return msg(M, tr(error));
+        box.dataset.tel = tel; show(box.querySelector('[data-code]'), true); e.target.textContent = 'Confirmar código'; msg(M, 'Código enviado.', 'ok'); return;
+      }
+      const { data, error } = await sb.auth.verifyOtp({ phone: box.dataset.tel, token: $('telCode').value.trim(), type: 'phone_change' });
+      if (error) return msg(M, tr(error));
+      ST.phone = data.user?.phone; renderSec(el);
+    }
+  };
+}
+const alertBox = (box, t) => { box.innerHTML = `<div class="msg err">${esc(t)}</div>`; };
+
+/* ---------- meus dados ---------- */
+async function openPriv() {
+  view('priv'); msg($('privMsg'), '');
+  const L = { cpf: 'CPF', nascimento: 'Nascimento', celular: 'Celular', cargo: 'Cargo', razao: 'Razão social', cnpj: 'CNPJ', ie: 'Inscrição estadual', endereco: 'Endereço', telefone: 'Telefone', responsavel: 'Responsável', cpf_responsavel: 'CPF do responsável' };
+  let d = {};
+  if (ST.tipo === 'pessoa') { const r = await sb.from('dados_pessoais').select('dados').maybeSingle(); d = r.data?.dados || {}; }
+  else { const r = await sb.from('empresa_dados').select('dados').maybeSingle(); d = r.data?.dados || {}; }
+  $('privData').textContent = [`Nome: ${ST.nome}`, `E-mail: ${ST.email}`, ...Object.entries(d).map(([k, v]) => `${L[k] || k}: ${v}`)].join('\n');
+}
+$('privBack').onclick = () => route();
+$('privCopy').onclick = async () => { try { await navigator.clipboard.writeText($('privData').textContent); msg($('privMsg'), 'Copiado.', 'ok'); } catch { msg($('privMsg'), 'Não foi possível copiar.'); } };
+let delArm = 0;
+$('privDel').onclick = async () => {
+  if (Date.now() - delArm > 5000) { delArm = Date.now(); return msg($('privMsg'), `Toque de novo em "Excluir minha conta" em até 5 segundos para confirmar. ${ST.tipo === 'empresa' ? 'Isso apaga a empresa, os vínculos e todos os pedidos dela.' : 'Isso apaga seus dados pessoais.'}`, 'warn'); }
+  const { error } = await sb.rpc('excluir_minha_conta'); if (error) return msg($('privMsg'), tr(error));
+  await sair('Conta excluída.');
+};
+
+/* ---------- terminais ---------- */
+const { TABLE, DOUBLE, IMBMJ, convert } = window.CATALOGO;
+let cart = [];
+function openTerm() { view('term'); renderCart(); renderConvTable(); }
+$('termBack').onclick = () => route();
+async function lerFoto(foto) {
+  const { data, error } = await sb.functions.invoke('ler-foto', { body: { imagem: foto.b64, tipo: 'image/jpeg' } });
+  if (error) { let t = 'Não foi possível ler a foto.'; try { t = (await error.context.json()).erro || t; } catch {} throw new Error(t); }
+  return data;
+}
+Lote({ root: $('lote'), read: lerFoto, convert, onAdd: itens => {
+  for (const r of itens) { const ex = cart.find(i => i.forn === r.forn); if (ex) ex.qtd += r.qtd; else cart.push(r); }
+  renderCart(); msg($('cartMsg'), `${itens.length} ${itens.length > 1 ? 'itens adicionados' : 'item adicionado'} ao pedido.`, 'ok');
+} });
+function renderCart() {
+  const el = $('cart'); $('btnFechar').disabled = !cart.length;
+  if (!cart.length) { el.innerHTML = '<p class="mute">Nenhum item ainda.</p>'; return; }
+  el.innerHTML = `<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i, n) =>
+    `<tr><td><b>${esc(i.forn)}</b><br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small></td><td><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" style="max-width:96px"></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+  el.oninput = e => { const n = e.target.dataset.q; if (n != null) { const v = parseInt(e.target.value, 10); if (v > 0) cart[n].qtd = v; } };
+  el.onclick = e => { const n = e.target.dataset.r; if (n != null) { cart.splice(n, 1); renderCart(); } };
+}
+$('btnLimpar').onclick = () => { cart = []; renderCart(); };
+$('btnFechar').onclick = async () => {
+  if (!cart.length) return; $('btnFechar').disabled = true;
+  const { data: id, error } = await sb.rpc('criar_pedido', { p_itens: cart, p_obs: $('tObs').value.trim(), p_categoria: 'terminais' });
+  $('btnFechar').disabled = false;
+  if (error) return msg($('cartMsg'), tr(error));
+  cart = []; $('tObs').value = ''; renderCart();
+  await loadOrders(); const o = ORDERS.find(x => x.id === id); if (o) showDone(o, true);
+};
+function orderText(o) {
+  return `PEDIDO DE TERMINAIS\nEmpresa: ${ST.empresa || ''}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
+    o.itens.map((i, n) => `${String(n + 1).padStart(2, '0')}. ${i.forn} - ${i.qtd} un.`).join('\n') + (o.obs ? `\n\nObs.: ${o.obs}` : '');
+}
+function showDone(o, fresh) {
+  view('done'); const t = orderText(o); $('doneTxt').textContent = t;
+  $('doneWa').href = 'https://wa.me/?text=' + encodeURIComponent(t);
+  msg($('doneMsg'), fresh ? 'Pedido salvo no grupo da empresa.' : '', 'ok');
+}
+$('doneCopy').onclick = async () => { try { await navigator.clipboard.writeText($('doneTxt').textContent); msg($('doneMsg'), 'Copiado.', 'ok'); } catch { msg($('doneMsg'), 'Selecione o texto e copie.', 'warn'); } };
+$('doneBack').onclick = () => route();
+function renderConvTable() {
+  $('convTable').innerHTML = `<table><thead><tr><th>Nosso</th><th>Fornecedor</th><th>Descrição no catálogo</th></tr></thead><tbody>${TABLE.map(r => `<tr><td>${r[1]}${r[2]} xx-xx${r[3].t ? ' Txx' : ''}${r[3].psi ? ' ' + r[3].psi + 'psi' : ''}</td><td>${r[0]}-xx-xx${r[3].t ? '-Txx' : ''}</td><td>${esc(r[4])}</td></tr>`).join('')}${Object.entries(DOUBLE).map(([k, v]) => `<tr><td>${k.replace('-', ' XX - ')} XX</td><td>${v[0]}-xx-xx</td><td>${esc(v[1])}</td></tr>`).join('')}<tr><td>IMBMJ XX-XX</td><td>${IMBMJ[0]}-xx-xx</td><td>${esc(IMBMJ[1])}</td></tr></tbody></table>`;
+}
+
+/* ---------- painel da empresa ---------- */
+async function renderCompany() {
+  view('company'); $('coTitle').textContent = ST.empresa; $('coCode').textContent = ST.codigo;
+  const { data: vs } = await sb.from('vinculos').select('user_id,status,criado_em').order('criado_em');
+  const ids = (vs || []).map(v => v.user_id);
+  const { data: ps } = ids.length ? await sb.from('perfis').select('id,nome,ultimo_acesso').in('id', ids) : { data: [] };
+  const P = Object.fromEntries((ps || []).map(p => [p.id, p]));
+  const on = p => p?.ultimo_acesso && Date.now() - new Date(p.ultimo_acesso) < 3 * 60000;
+  const pend = (vs || []).filter(v => v.status === 'pendente'), ok = (vs || []).filter(v => v.status === 'aprovado');
+  $('coPend').innerHTML = pend.length ? pend.map(v => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span><b>${esc(P[v.user_id]?.nome || '?')}</b><br><small>pediu em ${esc(fmtDate(v.criado_em))}</small></span><span class="row"><button class="pri" data-ok="${esc(v.user_id)}">Aprovar</button><button data-no="${esc(v.user_id)}">Recusar</button></span></div>`).join('') : '<p class="mute">Nenhum pedido pendente.</p>';
+  $('coEmp').innerHTML = ok.length ? ok.map(v => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span>${esc(P[v.user_id]?.nome || '?')} ${on(P[v.user_id]) ? '<span class="pill on">online</span>' : ''}</span><button data-rm="${esc(v.user_id)}">Remover acesso</button></div>`).join('') : '<p class="mute">Nenhum funcionário autorizado ainda.</p>';
+  $('coOrders').innerHTML = ordersTable(await loadOrders()); bindOrders($('coOrders'));
+  renderSec($('secCo'));
+}
+$('v-company').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.ok || d.no) await sb.from('vinculos').update({ status: d.ok ? 'aprovado' : 'recusado' }).eq('user_id', d.ok || d.no);
+  else if (d.rm) await sb.from('vinculos').delete().eq('user_id', d.rm);
+  else return;
+  renderCompany();
+});
+
+/* ---------- admin ---------- */
+async function renderAdmin() {
+  view('admin');
+  const { data: A, error } = await sb.rpc('admin_painel');
+  if (error) { $('adStats').innerHTML = `<div class="msg err">${esc(tr(error))}</div>`; return; }
+  const pill = o => o ? '<span class="pill on">online</span>' : '<span class="pill">offline</span>';
+  $('adStats').innerHTML = [[A.empresas.length, 'empresas'], [A.pessoas.length, 'pessoas'], [A.pessoas.filter(p => p.online).length + A.empresas.filter(c => c.online).length, 'online agora'], [A.total_pedidos, 'pedidos']].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('');
+  $('adCos').innerHTML = A.empresas.length ? `<table class="stack"><thead><tr><th>Empresa</th><th>Funcionários</th><th>Cadastro</th><th>Status</th></tr></thead><tbody>${A.empresas.map(c => `<tr><td>${esc(c.nome)}</td><td>${c.funcionarios}</td><td>${esc(fmtDate(c.criado_em))}</td><td>${pill(c.online)}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">Nenhuma empresa ainda.</p>';
+  $('adUsers').innerHTML = A.pessoas.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Empresa</th><th>Vínculo</th><th>Status</th></tr></thead><tbody>${A.pessoas.map(p => `<tr><td>${esc(p.nome)}</td><td>${esc(p.empresa || '—')}</td><td>${p.vinculo === 'pendente' ? '<span class="pill pend">pendente</span>' : esc(p.vinculo)}</td><td>${pill(p.online)}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">Nenhuma pessoa ainda.</p>';
+  renderSec($('secAd'));
+}
+setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAdmin(); }, 30000);
+
+/* ---------- início ---------- */
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session && !veioDeLink) posLogin(false);
+})();
+}

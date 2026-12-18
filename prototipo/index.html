@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pedidos de terminais</title>
+<meta name="claude:search" content="Aplicativo de pedidos para uma empresa de mangueiras e conexões hidráulicas. A pessoa entra com login e senha, escolhe a categoria e monta um pedido de terminais tirando foto da caixinha, que é lida e convertida para o código do fornecedor. Tem cadastro de empresa e de funcionário, aprovação de vínculo, verificação em duas etapas e painel de administrador. Visual moderno de galeria: fundo branco, títulos serifados, menu lateral com ícones e pílula flutuante no celular.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>.Terminais</i></b></div>
+  <nav id="sideNav" aria-label="Menu"></nav>
+  <div class="side-foot"><span>Conectado como</span><b id="whoami"></b><button id="btnSair" hidden>Sair</button></div>
+</aside>
+<div id="pill"><div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg></div><nav id="pillNav" aria-label="Menu"></nav></div>
+<main>
+
+<!-- BOAS-VINDAS -->
+<section id="v-welcome">
+  <div class="hero">
+    <div>
+      <h1>Bem-vindo ao seu balcão de pedidos</h1>
+      <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
+      <div class="row"><button class="pri" id="goLogin">Entrar ou criar conta</button></div>
+    </div>
+    <svg viewBox="0 0 400 260" role="img" aria-label="Terminal hidráulico prensado em uma mangueira">
+      <rect x="0" y="104" width="170" height="52" rx="10" fill="#0e1114"/>
+      <path d="M20 104v52M45 104v52M70 104v52M95 104v52M120 104v52M145 104v52" stroke="#2a3137" stroke-width="6"/>
+      <rect x="160" y="94" width="96" height="72" rx="6" fill="#b9c2c9"/>
+      <path d="M172 94v72M188 94v72M204 94v72M220 94v72M236 94v72" stroke="#8d979f" stroke-width="3"/>
+      <rect x="256" y="108" width="34" height="44" fill="#d5dbe0"/>
+      <polygon points="290,96 332,96 344,130 332,164 290,164 278,130" fill="#e8541b"/>
+      <polygon points="296,106 326,106 334,130 326,154 296,154 288,130" fill="#c2410c"/>
+      <rect x="344" y="112" width="44" height="36" fill="#d5dbe0"/>
+      <path d="M350 112v36M358 112v36M366 112v36M374 112v36M382 112v36" stroke="#9aa3ab" stroke-width="2"/>
+      <text x="200" y="60" fill="#c9d0d6"  font-size="22" text-anchor="middle">FJ 06-06</text>
+      <path d="M200 68v22" stroke="#e8541b" stroke-width="2"/>
+      <text x="80" y="200" fill="#9aa3ab"  font-size="13" text-anchor="middle">mangueira</text>
+      <text x="200" y="200" fill="#9aa3ab"  font-size="13" text-anchor="middle">capa prensada</text>
+      <text x="330" y="200" fill="#9aa3ab"  font-size="13" text-anchor="middle">porca giratória</text>
+    </svg>
+  </div>
+  <h2>O que você quer pedir?</h2>
+  <p class="mute">Faça login para liberar os pedidos. Nesta primeira etapa só Terminais está funcionando.</p>
+  <div class="cats" id="catsWelcome"></div>
+</section>
+
+<!-- LOGIN / CADASTRO -->
+<section id="v-auth" hidden>
+  <div class="card" style="max-width:560px;margin:0 auto">
+    <h2>Acesse sua conta</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabPessoa" aria-selected="true">Pessoal</button>
+      <button role="tab" id="tabEmpresa" aria-selected="false">Empresa</button>
+    </div>
+    <div class="tabs" role="tablist" style="margin-bottom:14px">
+      <button role="tab" id="modeLogin" aria-selected="true">Entrar</button>
+      <button role="tab" id="modeCad" aria-selected="false">Criar cadastro</button>
+    </div>
+
+    <form id="fLogin">
+      <label for="lgId" id="lgIdLbl">E-mail</label>
+      <input id="lgId" autocomplete="username" required>
+      <label for="lgPw">Senha</label>
+      <input id="lgPw" type="password" autocomplete="current-password" required>
+      <div class="msg err" id="lgMsg"></div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="pri" type="submit">Entrar</button>
+        <button class="link" type="button" id="goForgot">Esqueci a senha</button>
+      </div>
+      <p class="mute" style="margin-top:12px;font-size:14px">Administrador geral: use a aba Pessoal com o login <b>admin</b>.</p>
+    </form>
+
+    <form id="fCadPessoa" hidden>
+      <h3>Cadastro pessoal</h3>
+      <div class="grid2">
+        <div><label for="cpNome">Nome completo</label><input id="cpNome" required autocomplete="name"></div>
+        <div><label for="cpCpf">CPF</label><input id="cpCpf" required inputmode="numeric" placeholder="000.000.000-00"></div>
+        <div><label for="cpNasc">Data de nascimento</label><input id="cpNasc" type="date" required></div>
+        <div><label for="cpTel">Celular</label><input id="cpTel" required inputmode="tel" placeholder="(00) 00000-0000"></div>
+        <div><label for="cpCargo">Cargo / função</label><input id="cpCargo" required></div>
+        <div><label for="cpEmail">E-mail (será seu login)</label><input id="cpEmail" type="email" required autocomplete="email"></div>
+        <div><label for="cpPw">Senha</label><input id="cpPw" type="password" required autocomplete="new-password"></div>
+        <div><label for="cpPw2">Repita a senha</label><input id="cpPw2" type="password" required autocomplete="new-password"></div>
+      </div>
+      <p class="mute" style="font-size:14px">Mínimo 10 caracteres, com letra maiúscula, minúscula, número e símbolo.</p>
+      <label class="chk"><input type="checkbox" id="cpLgpd" required> Li e aceito a política de privacidade. Autorizo o uso dos meus dados apenas para identificar quem faz os pedidos (LGPD, art. 7º, I).</label>
+      <div class="msg err" id="cpMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Criar cadastro</button>
+    </form>
+
+    <form id="fCadEmpresa" hidden>
+      <h3>Cadastro da empresa</h3>
+      <div class="grid2">
+        <div><label for="ceRazao">Razão social</label><input id="ceRazao" required></div>
+        <div><label for="ceFant">Nome fantasia</label><input id="ceFant" required></div>
+        <div><label for="ceCnpj">CNPJ (será o login)</label><input id="ceCnpj" required inputmode="numeric" placeholder="00.000.000/0000-00"></div>
+        <div><label for="ceIE">Inscrição estadual</label><input id="ceIE"></div>
+        <div><label for="ceEnd">Endereço</label><input id="ceEnd" required autocomplete="street-address"></div>
+        <div><label for="ceTel">Telefone</label><input id="ceTel" required inputmode="tel"></div>
+        <div><label for="ceResp">Responsável legal</label><input id="ceResp" required></div>
+        <div><label for="ceRespCpf">CPF do responsável</label><input id="ceRespCpf" required inputmode="numeric"></div>
+        <div><label for="ceEmail">E-mail da empresa</label><input id="ceEmail" type="email" required></div>
+        <div></div>
+        <div><label for="cePw">Senha</label><input id="cePw" type="password" required autocomplete="new-password"></div>
+        <div><label for="cePw2">Repita a senha</label><input id="cePw2" type="password" required autocomplete="new-password"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="ceLgpd" required> Declaro ser representante da empresa e aceito a política de privacidade (LGPD).</label>
+      <div class="msg err" id="ceMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Cadastrar empresa</button>
+    </form>
+
+    <form id="fForgot" hidden>
+      <h3>Recuperar senha</h3>
+      <p class="mute">Use o código de recuperação que apareceu quando você criou o cadastro.</p>
+      <label for="fgId" id="fgIdLbl">E-mail</label><input id="fgId" required>
+      <label for="fgCode">Código de recuperação</label><input id="fgCode" required autocomplete="one-time-code" placeholder="XXXX-XXXX-XXXX-XXXX">
+      <label for="fgPw">Nova senha</label><input id="fgPw" type="password" required autocomplete="new-password">
+      <div class="msg err" id="fgMsg"></div>
+      <div class="row" style="margin-top:12px"><button class="pri" type="submit">Trocar senha</button><button type="button" id="fgBack">Voltar</button></div>
+    </form>
+
+    <form id="f2fa" hidden>
+      <h3>Verificação em duas etapas</h3>
+      <p class="mute">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+      <label for="tfCode">Código</label><input id="tfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="msg err" id="tfMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Confirmar</button>
+    </form>
+
+    <div id="recoveryBox" hidden>
+      <h3>Guarde seu código de recuperação</h3>
+      <p>É a única forma de recuperar a senha. Anote em lugar seguro: ele não será mostrado de novo.</p>
+      <p class="code" id="recCode"></p>
+      <div class="row"><button id="recCopy">Copiar</button><button class="pri" id="recOk">Já guardei, continuar</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- TROCAR SENHA OBRIGATÓRIO (admin) -->
+<section id="v-pwchange" hidden>
+  <form class="card" id="fPwChange" style="max-width:520px;margin:0 auto">
+    <h2>Defina uma nova senha</h2>
+    <p class="mute">A senha inicial do administrador precisa ser trocada no primeiro acesso.</p>
+    <label for="pcPw">Nova senha</label><input id="pcPw" type="password" required autocomplete="new-password">
+    <label for="pcPw2">Repita</label><input id="pcPw2" type="password" required autocomplete="new-password">
+    <div class="msg err" id="pcMsg"></div>
+    <button class="pri" type="submit" style="margin-top:12px">Salvar</button>
+  </form>
+</section>
+
+<!-- FUNCIONÁRIO SEM VÍNCULO -->
+<section id="v-link" hidden>
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Vincule-se à sua empresa</h2>
+    <p>Peça ao responsável o <b>código da empresa</b> (aparece no painel dela). Depois que a empresa aprovar, os pedidos ficam liberados.</p>
+    <form id="fLink"><label for="lkCode">Código da empresa</label><input id="lkCode" required placeholder="Ex.: K7Q2XM" style="text-transform:uppercase">
+      <div class="msg" id="lkMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Solicitar vínculo</button></form>
+    <div class="msg warn" id="lkStatus"></div>
+  </div>
+</section>
+
+<!-- INÍCIO FUNCIONÁRIO -->
+<section id="v-home" hidden>
+  <h1 id="homeTitle">Novo pedido</h1>
+  <p class="mute" id="homeSub"></p>
+  <div class="cats" id="catsHome"></div>
+  <div class="card" style="margin-top:20px"><h3>Pedidos da empresa</h3><div id="homeOrders"></div></div>
+  <div class="card" id="secCard"></div>
+</section>
+
+<!-- TERMINAIS -->
+<section id="v-term" hidden>
+  <div class="row" style="justify-content:space-between"><h1 style="margin:0">Terminais</h1><button id="termBack">Voltar</button></div>
+  <p class="mute">O código da caixinha é lido e convertido para o código do fornecedor.</p>
+  <div class="card">
+    <h3>Fotos dos terminais</h3>
+    <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Cada foto vira uma linha: confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
+    <div id="lote"></div>
+    <div class="msg warn" id="scanMsg"></div>
+  </div>
+  <div class="card">
+    <h3>Itens do pedido</h3>
+    <div id="cart"></div>
+    <label for="tObs">Observação (opcional)</label><input id="tObs">
+    <div class="msg" id="cartMsg"></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="btnFechar" disabled>Gerar pedido</button><button id="btnLimpar">Limpar</button></div>
+  </div>
+  <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
+</section>
+
+<!-- PEDIDO GERADO -->
+<section id="v-done" hidden>
+  <div class="card" style="max-width:720px;margin:0 auto">
+    <h2>Pedido gerado</h2>
+    <p class="mute">Salvo no grupo da empresa. Copie o texto abaixo para enviar ao fornecedor.</p>
+    <pre id="doneTxt"></pre>
+    <div class="row"><button class="pri" id="doneCopy">Copiar pedido</button><button id="doneBack">Voltar ao início</button></div>
+    <div class="msg ok" id="doneMsg"></div>
+  </div>
+</section>
+
+<!-- EMPRESA -->
+<section id="v-company" hidden>
+  <h1 id="coTitle"></h1>
+  <div class="card"><h3>Código da empresa</h3><p>Passe este código aos funcionários responsáveis pelos pedidos. Eles fazem o cadastro pessoal e pedem o vínculo; você aprova aqui.</p><p class="code" id="coCode"></p></div>
+  <div class="card"><h3>Pedidos de vínculo</h3><div id="coPend"></div></div>
+  <div class="card"><h3>Funcionários autorizados</h3><div id="coEmp"></div></div>
+  <div class="card"><h3>Pedidos da empresa</h3><div id="coOrders"></div></div>
+  <div class="card" id="secCardCo"></div>
+</section>
+
+<!-- ADMIN -->
+<section id="v-admin" hidden>
+  <h1>Administração geral</h1>
+  <p class="mute">Você vê quem está cadastrado, quem está online e quais empresas existem. Dados pessoais (CPF, telefone, e-mail, nascimento, endereço) ficam cifrados com a senha de cada pessoa e não aparecem aqui.</p>
+  <div class="stats" id="adStats"></div>
+  <div class="card"><h3>Empresas cadastradas</h3><div id="adCos"></div></div>
+  <div class="card"><h3>Pessoas cadastradas</h3><div id="adUsers"></div></div>
+  <div class="card" id="secCardAd"></div>
+</section>
+
+<!-- PRIVACIDADE -->
+<section id="v-priv" hidden>
+  <div class="card" style="max-width:760px;margin:0 auto">
+    <h2>Meus dados (LGPD)</h2>
+    <p class="mute">Estes dados só podem ser lidos com a sua senha.</p>
+    <pre id="privData"></pre>
+    <div class="row"><button id="privCopy">Copiar meus dados</button><button id="privDel" style="color:var(--bad)">Excluir minha conta</button><button id="privBack">Voltar</button></div>
+    <div class="msg" id="privMsg"></div>
+  </div>
+</section>
+
+<p class="banner" id="stNote">Carregando…</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="catalogo.js"></script>
+<script src="lote.js"></script>
+<script src="olho.js"></script>
+<script src="nav.js"></script>
+<script>
+{
+/* ---------- utilidades ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const uid=()=>b64(rnd(12)).replace(/[+/=]/g,'').slice(0,16);
+const onlyDigits=s=>String(s).replace(/\D/g,'');
+const fmtDate=t=>new Date(t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+const msg=(el,t,k='err')=>{el.className='msg '+k;el.textContent=t||''};
+const ITER=210000;
+
+/* ---------- armazenamento ---------- */
+const KEY='pt_db_v1';
+let DB;
+/* Os dados ficam no navegador E na sua conta do Claude (área privada só sua),
+   para o mesmo cadastro valer no app e no navegador, em qualquer aparelho. */
+const load=()=>{try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){}DB=DB||{users:{},companies:{},orders:[]}};
+let cloud=null,cloudDoc=null,cloudOk=false,cloudT;
+const save=()=>{DB.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}
+  if(cloudOk){clearTimeout(cloudT);cloudT=setTimeout(()=>cloudDoc.set({json:JSON.stringify(DB)}).catch(()=>{}),800)}};
+load();
+const READY=(async()=>{try{
+  const timeout=new Promise((_,r)=>setTimeout(()=>r(new Error('tempo')),10000));
+  await Promise.race([timeout,(async()=>{
+    cloud=await window.claude?.use?.('db');const usr=await window.claude?.use?.('user');
+    if(!cloud||!usr)return;const id=await usr.id();if(!id)return;
+    cloudDoc=cloud.doc('data/users/'+id+'/pedidos-terminais');
+    const snap=await cloudDoc.get();if(snap.metadata?.fromCache)return;
+    if(snap.exists){const c=JSON.parse(snap.data().json||'{}');if((c.ts||0)>(DB.ts||0)){DB=c;try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}}
+    cloudOk=true;if(!snap.exists||(DB.ts||0)>((snap.exists&&JSON.parse(snap.data().json||'{}').ts)||0))save();
+  })()]);
+}catch(e){}
+  let local=false;try{localStorage.setItem('pt_t','1');local=localStorage.getItem('pt_t')==='1'}catch(e){}
+  $('stNote').textContent=cloudOk?'Protótipo: cadastros salvos na sua conta do Claude, valem no app e no navegador.':local?'Protótipo: cadastros salvos só neste navegador.':'Atenção: este navegador não está guardando dados. Os cadastros somem ao fechar.';
+})();
+
+/* ---------- criptografia ---------- */
+async function kek(secret,salt){
+  const base=await crypto.subtle.importKey('raw',enc.encode(secret),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function aesEnc(key,bytes){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes);return{iv:b64(iv),ct:b64(ct)}}
+async function aesDec(key,o){return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},key,ub64(o.ct)))}
+const importDK=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+async function lookup(s){const h=await crypto.subtle.digest('SHA-256',enc.encode('pt-lookup|'+s.trim().toLowerCase()));return b64(h)}
+async function wrapWith(secret,raw){const salt=rnd(16);return{salt:b64(salt),w:await aesEnc(await kek(secret,salt),raw)}}
+async function unwrapWith(secret,o){return aesDec(await kek(secret,ub64(o.salt)),o.w)}
+const encJSON=async(dk,obj)=>aesEnc(dk,enc.encode(JSON.stringify(obj)));
+const decJSON=async(dk,o)=>JSON.parse(dec.decode(await aesDec(dk,o)));
+function recoveryCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const r=rnd(16);let s='';for(let i=0;i<16;i++){s+=A[r[i]%32];if(i%4==3&&i<15)s+='-'}return s}
+
+/* ---------- TOTP (RFC 6238) ---------- */
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc(b){let bits='',out='';for(const x of b)bits+=x.toString(2).padStart(8,'0');for(let i=0;i+5<=bits.length;i+=5)out+=B32[parseInt(bits.slice(i,i+5),2)];return out}
+function b32dec(s){let bits='';for(const c of s.replace(/=+$/,''))bits+=B32.indexOf(c).toString(2).padStart(5,'0');const out=[];for(let i=0;i+8<=bits.length;i+=8)out.push(parseInt(bits.slice(i,i+8),2));return new Uint8Array(out)}
+async function totp(secret,step){
+  const k=await crypto.subtle.importKey('raw',b32dec(secret),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+  const m=new ArrayBuffer(8);new DataView(m).setUint32(4,step);
+  const h=new Uint8Array(await crypto.subtle.sign('HMAC',k,m));const o=h[19]&15;
+  const n=((h[o]&127)<<24|h[o+1]<<16|h[o+2]<<8|h[o+3])%1e6;return String(n).padStart(6,'0');
+}
+async function totpOk(secret,code){const s=Math.floor(Date.now()/30000);for(const d of[-1,0,1])if(await totp(secret,s+d)===code)return true;return false}
+
+/* ---------- senha ---------- */
+function pwRule(p){return p.length>=10&&/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p)&&/[^A-Za-z0-9]/.test(p)}
+function cpfOk(c){c=onlyDigits(c);if(c.length!==11||/^(\d)\1+$/.test(c))return false;for(const t of[9,10]){let s=0;for(let i=0;i<t;i++)s+=+c[i]*(t+1-i);if((s*10%11)%10!==+c[t])return false}return true}
+function cnpjOk(c){c=onlyDigits(c);if(c.length!==14||/^(\d)\1+$/.test(c))return false;const w=[6,5,4,3,2,9,8,7,6,5,4,3,2];for(const t of[12,13]){let s=0;for(let i=0;i<t;i++)s+=+c[i]*w[i+13-t];const d=s%11<2?0:11-s%11;if(d!==+c[t])return false}return true}
+
+/* ---------- conversão de códigos (catalogo.js) ---------- */
+const {TABLE,DOUBLE,IMBMJ,convert,PROMPT_FOTO}=window.CATALOGO;
+
+/* ---------- navegação ---------- */
+const VIEWS=['welcome','auth','pwchange','link','home','term','done','company','admin','priv'];
+function show(v){VIEWS.forEach(x=>$('v-'+x).hidden=x!==v);scrollTo(0,0);renderNav(v)}
+function renderNav(v){const u=S&&DB.users[S.id];const it=[];const I=(k,label,icon,go)=>it.push({k,label,icon,go});
+  if(!u){I('welcome','Início','home',()=>show('welcome'));I('auth','Entrar','login',()=>openAuth())}
+  else if(u.kind==='admin'){I('admin','Painel','chart',()=>route())}
+  else if(u.kind==='empresa'){I('company','Empresa','building',()=>renderCompany());I('priv','Meus dados','user',()=>openPriv())}
+  else if(u.link==='aprovado'){I('home','Início','home',()=>renderHome());I('term','Terminais','box',()=>openTerm());I('priv','Meus dados','user',()=>openPriv())}
+  else{I('link','Vínculo','link',()=>renderLink());I('priv','Meus dados','user',()=>openPriv())}
+  if(u)I('sair','Sair','logout',()=>logout());
+  const map={done:'term',pwchange:'admin'};Nav.render(it,map[v]||v)}
+let S=null; // sessão: {id,dk,user}
+let idleT;
+function touch(){if(!S)return;clearTimeout(idleT);idleT=setTimeout(()=>logout('Sessão encerrada por inatividade.'),15*60000);const u=DB.users[S.id];if(u){u.lastSeen=Date.now();save()}}
+['pointerdown','keydown'].forEach(e=>addEventListener(e,touch,true));
+setInterval(()=>{if(S)touch()},60000);
+function logout(note){if(S&&DB.users[S.id]){DB.users[S.id].lastSeen=0;save()}S=null;cart=[];$('btnSair').hidden=true;$('whoami').textContent='';show('welcome');if(note)setTimeout(()=>{show('auth');msg($('lgMsg'),note,'warn')},0)}
+$('btnSair').onclick=()=>logout();
+
+/* ---------- categorias ---------- */
+const ICON={
+term:'<svg viewBox="0 0 40 40"><rect x="2" y="15" width="14" height="10" fill="#23292e"/><rect x="15" y="13" width="10" height="14" fill="#9aa3ab"/><polygon points="25,12 33,12 36,20 33,28 25,28" fill="#e8541b"/></svg>',
+mang:'<svg viewBox="0 0 40 40"><path d="M6 30c0-14 28-6 28-20" stroke="#23292e" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
+rep:'<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" stroke="#23292e" stroke-width="5" fill="none"/><circle cx="20" cy="20" r="6" stroke="#9aa3ab" stroke-width="3" fill="none"/></svg>',
+eng:'<svg viewBox="0 0 40 40"><rect x="4" y="16" width="32" height="8" fill="#9aa3ab"/><rect x="14" y="10" width="12" height="20" rx="2" fill="#23292e"/></svg>',
+lub:'<svg viewBox="0 0 40 40"><path d="M20 5c6 9 10 14 10 20a10 10 0 0 1-20 0c0-6 4-11 10-20z" fill="#23292e"/></svg>'};
+const CATS=[['term','Terminais',1],['mang','Mangueiras',0],['rep','Reparos / gaxetas',0],['eng','Engates / eixos',0],['lub','Lubefer',0]];
+function renderCats(el,cb){el.innerHTML=CATS.map(([k,n,on])=>`<button class="cat${on?' on':''}" data-k="${k}" ${on?'':'aria-disabled="true"'}>${ICON[k]}<b>${n}</b><span class="tag">${on?'Disponível':'Em breve'}</span></button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('.cat');if(!b)return;if(b.dataset.k!=='term'){b.querySelector('.tag').textContent='Em breve: ainda não liberado';return}cb()}}
+renderCats($('catsWelcome'),()=>openAuth());renderNav('welcome');
+$('goLogin').onclick=()=>openAuth();
+
+/* ---------- tela de login ---------- */
+let kind='pessoa',mode='login';
+function openAuth(){mode='login';show('auth');setAuth()}
+function setAuth(){
+  $('tabPessoa').setAttribute('aria-selected',kind==='pessoa');$('tabEmpresa').setAttribute('aria-selected',kind==='empresa');
+  $('modeLogin').setAttribute('aria-selected',mode==='login');$('modeCad').setAttribute('aria-selected',mode==='cad');
+  $('lgIdLbl').textContent=$('fgIdLbl').textContent=kind==='pessoa'?'E-mail':'CNPJ';
+  $('fLogin').hidden=mode!=='login';$('fCadPessoa').hidden=!(mode==='cad'&&kind==='pessoa');$('fCadEmpresa').hidden=!(mode==='cad'&&kind==='empresa');
+  $('fForgot').hidden=mode!=='forgot';$('f2fa').hidden=mode!=='2fa';$('recoveryBox').hidden=mode!=='rec';
+  document.querySelectorAll('#v-auth .tabs').forEach(t=>t.hidden=mode==='2fa'||mode==='rec');
+  ['lgMsg','cpMsg','ceMsg','fgMsg','tfMsg'].forEach(i=>msg($(i),''));
+}
+$('tabPessoa').onclick=()=>{kind='pessoa';if(mode!=='forgot')setAuth();else setAuth()};
+$('tabEmpresa').onclick=()=>{kind='empresa';setAuth()};
+$('modeLogin').onclick=()=>{mode='login';setAuth()};
+$('modeCad').onclick=()=>{mode='cad';setAuth()};
+$('goForgot').onclick=()=>{mode='forgot';setAuth()};
+$('fgBack').onclick=()=>{mode='login';setAuth()};
+
+const findUser=async(k,login)=>{await READY;const L=await lookup(k==='empresa'?onlyDigits(login):login);return Object.values(DB.users).find(u=>u.kind===k&&u.lookup===L)||(k==='pessoa'&&login.trim().toLowerCase()==='admin'?Object.values(DB.users).find(u=>u.kind==='admin'):null)};
+
+/* cadastro pessoal */
+$('fCadPessoa').onsubmit=async e=>{e.preventDefault();const M=$('cpMsg');
+  const d={nome:$('cpNome').value.trim(),cpf:$('cpCpf').value,nasc:$('cpNasc').value,tel:$('cpTel').value,cargo:$('cpCargo').value.trim(),email:$('cpEmail').value.trim().toLowerCase()};
+  if(!cpfOk(d.cpf))return msg(M,'CPF inválido.');
+  if(onlyDigits(d.tel).length<10)return msg(M,'Celular inválido.');
+  if(!pwRule($('cpPw').value))return msg(M,'A senha não atende às regras.');
+  if($('cpPw').value!==$('cpPw2').value)return msg(M,'As senhas não conferem.');
+  if(await findUser('pessoa',d.email))return msg(M,'Já existe cadastro com este e-mail.');
+  msg(M,'Protegendo seus dados…','warn');
+  await createAccount('pessoa',d.email,$('cpPw').value,d.nome,d);
+  ['cpPw','cpPw2'].forEach(i=>$(i).value='');$('fCadPessoa').reset();
+};
+/* cadastro empresa */
+$('fCadEmpresa').onsubmit=async e=>{e.preventDefault();const M=$('ceMsg');
+  const d={razao:$('ceRazao').value.trim(),fantasia:$('ceFant').value.trim(),cnpj:$('ceCnpj').value,ie:$('ceIE').value,end:$('ceEnd').value,tel:$('ceTel').value,resp:$('ceResp').value,respCpf:$('ceRespCpf').value,email:$('ceEmail').value};
+  if(!cnpjOk(d.cnpj))return msg(M,'CNPJ inválido.');
+  if(!cpfOk(d.respCpf))return msg(M,'CPF do responsável inválido.');
+  if(!pwRule($('cePw').value))return msg(M,'A senha precisa de 10+ caracteres com maiúscula, minúscula, número e símbolo.');
+  if($('cePw').value!==$('cePw2').value)return msg(M,'As senhas não conferem.');
+  if(await findUser('empresa',d.cnpj))return msg(M,'CNPJ já cadastrado.');
+  msg(M,'Protegendo os dados…','warn');
+  await createAccount('empresa',onlyDigits(d.cnpj),$('cePw').value,d.fantasia,d);
+  ['cePw','cePw2'].forEach(i=>$(i).value='');$('fCadEmpresa').reset();
+};
+async function createAccount(k,login,pw,nome,personal){
+  const dkRaw=rnd(32),rc=recoveryCode(),dk=await importDK(dkRaw);
+  const u={id:uid(),kind:k,lookup:await lookup(login),nome,pw:await wrapWith(pw,dkRaw),rc:await wrapWith(rc,dkRaw),
+    data:await encJSON(dk,personal),totp:null,fails:0,lockUntil:0,lastSeen:0,created:Date.now()};
+  if(k==='pessoa'){u.companyId=null;u.link='none'}
+  if(k==='empresa'){const cid=uid();let code;do{code=recoveryCode().slice(0,6).replace('-','')}while(Object.values(DB.companies).some(c=>c.code===code));
+    DB.companies[cid]={id:cid,userId:u.id,nome,code,created:Date.now()};u.companyId=cid}
+  DB.users[u.id]=u;save();
+  pendingLogin={u,dk};$('recCode').textContent=rc;mode='rec';setAuth();
+}
+let pendingLogin=null;
+$('recCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('recCode').textContent);$('recCopy').textContent='Copiado'}catch(e){$('recCopy').textContent='Selecione e copie manualmente'}};
+$('recOk').onclick=()=>{const p=pendingLogin;pendingLogin=null;$('recCode').textContent='';startSession(p.u,p.dk)};
+
+/* login */
+$('fLogin').onsubmit=async e=>{e.preventDefault();const M=$('lgMsg');
+  const u=await findUser(kind,$('lgId').value);
+  const fail=()=>msg(M,'Login ou senha incorretos.');
+  if(!u){await new Promise(r=>setTimeout(r,600));return msg(M,'Não encontrei cadastro com este login. Confira se digitou igual ao cadastro (aba Pessoal ou Empresa certa).')}
+  if(u.lockUntil>Date.now())return msg(M,`Muitas tentativas. Tente de novo em ${Math.ceil((u.lockUntil-Date.now())/60000)} min.`);
+  msg(M,'Verificando…','warn');
+  let raw;try{raw=await unwrapWith($('lgPw').value,u.pw)}catch(err){u.fails++;if(u.fails>=5){u.lockUntil=Date.now()+5*60000;u.fails=0}save();return fail()}
+  u.fails=0;save();$('lgPw').value='';
+  const dk=await importDK(raw);
+  if(u.totp){pendingLogin={u,dk};mode='2fa';setAuth();$('tfCode').focus();return}
+  startSession(u,dk);
+};
+$('f2fa').onsubmit=async e=>{e.preventDefault();const {u,dk}=pendingLogin||{};if(!u)return;
+  const sec=dec.decode(await aesDec(dk,u.totp));
+  if(!(await totpOk(sec,$('tfCode').value.trim()))){u.fails++;save();return msg($('tfMsg'),'Código incorreto.')}
+  $('tfCode').value='';pendingLogin=null;startSession(u,dk)};
+
+/* esqueci a senha */
+$('fForgot').onsubmit=async e=>{e.preventDefault();const M=$('fgMsg');
+  const u=await findUser(kind,$('fgId').value);
+  if(!pwRule($('fgPw').value))return msg(M,'A nova senha não atende às regras.');
+  if(!u||u.kind==='admin')return msg(M,'Não encontrei cadastro com este login. Confira a aba (Pessoal ou Empresa) e o que foi digitado.');
+  if(u.lockUntil>Date.now())return msg(M,'Muitas tentativas. Aguarde alguns minutos.');
+  msg(M,'Verificando…','warn');
+  const rcIn=$('fgCode').value.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/(.{4})(?=.)/g,'$1-');
+  let raw;try{raw=await unwrapWith(rcIn,u.rc)}catch(err){u.fails++;if(u.fails>=5){u.lockUntil=Date.now()+5*60000;u.fails=0}save();return msg(M,'Código de recuperação incorreto.')}
+  const rc=recoveryCode();u.pw=await wrapWith($('fgPw').value,raw);u.rc=await wrapWith(rc,raw);u.fails=0;save();
+  $('fgPw').value='';$('fgCode').value='';
+  pendingLogin={u,dk:await importDK(raw)};$('recCode').textContent=rc;mode='rec';setAuth();
+  msg($('lgMsg'),'');
+};
+
+/* ---------- sessão ---------- */
+async function startSession(u,dk){
+  S={id:u.id,dk};u.lastSeen=Date.now();save();touch();
+  $('btnSair').hidden=false;$('whoami').textContent=u.nome;
+  if(u.mustChange)return show('pwchange');
+  route();
+}
+function route(){const u=DB.users[S.id];
+  if(u.kind==='admin')return renderAdmin();
+  if(u.kind==='empresa')return renderCompany();
+  if(u.link!=='aprovado')return renderLink();
+  renderHome();
+}
+$('fPwChange').onsubmit=async e=>{e.preventDefault();const M=$('pcMsg');const p=$('pcPw').value;
+  if(!pwRule(p))return msg(M,'Mínimo 10 caracteres com maiúscula, minúscula, número e símbolo.');
+  if(p!==$('pcPw2').value)return msg(M,'As senhas não conferem.');
+  const u=DB.users[S.id];const raw=await unwrapWith(ADMIN_INIT,u.pw).catch(()=>null);if(!raw)return msg(M,'Erro.');
+  u.pw=await wrapWith(p,raw);delete u.mustChange;save();$('pcPw').value=$('pcPw2').value='';route()};
+
+/* ---------- vínculo ---------- */
+function renderLink(){show('link');const u=DB.users[S.id];
+  const co=u.companyId&&DB.companies[u.companyId];
+  msg($('lkStatus'),u.link==='pendente'?`Pedido enviado para ${co?.nome}. Aguardando aprovação da empresa.`:u.link==='recusado'?'A empresa recusou o vínculo. Confira o código com o responsável.':'','warn');
+  $('fLink').hidden=u.link==='pendente';}
+$('fLink').onsubmit=e=>{e.preventDefault();const code=$('lkCode').value.trim().toUpperCase();
+  const co=Object.values(DB.companies).find(c=>c.code===code);
+  if(!co)return msg($('lkMsg'),'Código não encontrado.');
+  const u=DB.users[S.id];u.companyId=co.id;u.link='pendente';save();$('lkCode').value='';msg($('lkMsg'),'');renderLink()};
+
+/* ---------- início funcionário ---------- */
+function ordersTable(list){if(!list.length)return'<p class="mute">Nenhum pedido ainda.</p>';
+  return`<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>Ver</th></tr></thead><tbody>${list.slice().reverse().map(o=>
+  `<tr><td>${esc(fmtDate(o.created))}</td><td>${esc(DB.users[o.userId]?.nome||'Ex-funcionário')}</td><td>${o.items.map(i=>esc(i.qtd+'× '+i.forn)).join('<br>')}</td><td><button data-o="${esc(o.id)}">Texto</button></td></tr>`).join('')}</tbody></table>`}
+function bindOrderBtns(el){el.onclick=e=>{const b=e.target.closest('button[data-o]');if(!b)return;const o=DB.orders.find(x=>x.id===b.dataset.o);if(o)showDone(o,false)}}
+function renderHome(){show('home');const u=DB.users[S.id];const co=DB.companies[u.companyId];
+  $('homeTitle').textContent='Olá, '+u.nome.split(' ')[0];$('homeSub').textContent='Pedidos para '+(co?.nome||'')+'. Escolha a categoria.';
+  renderCats($('catsHome'),openTerm);
+  $('homeOrders').innerHTML=ordersTable(DB.orders.filter(o=>o.companyId===u.companyId));bindOrderBtns($('homeOrders'));
+  renderSec($('secCard'));}
+
+/* ---------- segurança da conta (2FA, LGPD) ---------- */
+function renderSec(el){const u=DB.users[S.id];
+  el.innerHTML=`<h3>Segurança e privacidade</h3>
+  <p>Verificação em duas etapas: <b>${u.totp?'ativada':'desativada'}</b></p>
+  <div class="row"><button data-a="2fa">${u.totp?'Desativar duas etapas':'Ativar duas etapas'}</button>${u.kind!=='admin'?'<button data-a="priv">Meus dados (LGPD)</button>':''}</div>
+  <div data-box></div>
+  <details style="margin-top:14px"><summary class="mute">Nota de segurança deste protótipo</summary><p class="mute" style="margin-top:8px">Senhas nunca são guardadas: elas derivam (PBKDF2, 210 mil rodadas) a chave que abre os dados pessoais, cifrados com AES-256-GCM. Logins são guardados só como hash. Há bloqueio após 5 tentativas, sessão que expira em 15 min e verificação em duas etapas por app autenticador. Mas este protótipo guarda tudo no navegador de quem usa: para várias pessoas em celulares diferentes, a próxima etapa é um servidor (veja a conversa com o Claude).</p></details>`;
+  el.onclick=async e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;const box=el.querySelector('[data-box]');
+    if(a==='priv'){openPriv();return}
+    if(a==='2fa'&&u.totp){u.totp=null;save();renderSec(el);return}
+    if(a==='2fa'){const sec=b32enc(rnd(20));const uri=`otpauth://totp/PedidosTerminais:${encodeURIComponent(u.nome)}?secret=${sec}&issuer=PedidosTerminais`;
+      box.innerHTML=`<p style="margin-top:12px">1. Abra o Google Authenticator, Microsoft Authenticator ou similar e leia o QR code (ou digite a chave).</p><div class="qr" id="qrc"></div><p class="secret">${sec}</p><label for="tfNew">2. Digite o código de 6 dígitos que aparecer</label><input id="tfNew" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="msg" id="tfNewMsg"></div><button class="pri" data-a="2faok" style="margin-top:10px">Ativar</button>`;
+      try{new QRCode($('qrc'),{text:uri,width:180,height:180})}catch(err){$('qrc').hidden=true}
+      box.dataset.sec=sec;return}
+    if(a==='2faok'){const sec=box.dataset.sec;if(!(await totpOk(sec,$('tfNew').value.trim())))return msg($('tfNewMsg'),'Código não confere. Confira a hora do celular.');
+      u.totp=await aesEnc(S.dk,enc.encode(sec));save();renderSec(el)}
+  }}
+
+/* ---------- privacidade ---------- */
+let privFrom='home';
+async function openPriv(){const u=DB.users[S.id];privFrom=u.kind==='empresa'?'company':'home';show('priv');
+  const d=await decJSON(S.dk,u.data);const L={nome:'Nome',cpf:'CPF',nasc:'Nascimento',tel:'Celular',cargo:'Cargo',email:'E-mail',razao:'Razão social',fantasia:'Nome fantasia',cnpj:'CNPJ',ie:'Inscrição estadual',end:'Endereço',resp:'Responsável',respCpf:'CPF do responsável'};
+  $('privData').textContent=Object.entries(d).map(([k,v])=>`${L[k]||k}: ${v}`).join('\n')+`\nCadastro em: ${fmtDate(u.created)}`;msg($('privMsg'),'')}
+$('privBack').onclick=()=>route();
+$('privCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('privData').textContent);msg($('privMsg'),'Copiado.','ok')}catch(e){msg($('privMsg'),'Não foi possível copiar.')}};
+let delArm=0;
+$('privDel').onclick=()=>{const u=DB.users[S.id];
+  if(Date.now()-delArm>5000){delArm=Date.now();return msg($('privMsg'),'Toque de novo em "Excluir minha conta" em até 5 segundos para confirmar. Isso apaga seus dados pessoais.','warn')}
+  if(u.kind==='empresa'){delete DB.companies[u.companyId];Object.values(DB.users).forEach(x=>{if(x.companyId===u.companyId){x.companyId=null;x.link='none'}});DB.orders=DB.orders.filter(o=>o.companyId!==u.companyId)}
+  delete DB.users[u.id];save();S=null;logout();};
+
+/* ---------- terminais ---------- */
+let cart=[];
+function openTerm(){show('term');renderCart();renderConvTable()}
+$('termBack').onclick=()=>route();
+let sample=null,sampleOK=false;
+(async()=>{try{sample=await window.claude?.use?.('sample');if(sample){const l=await sample.limits?.();sampleOK=!!(l?l.images:true)}}catch(e){}
+  if(!sampleOK)msg($('scanMsg'),'Leitura automática indisponível nesta visualização: as fotos entram na lista e você digita o código.','warn')})();
+async function lerFoto(foto){
+  if(!sample||!sampleOK)throw new Error('Leitura automática indisponível.');
+  try{return await sample.json(PROMPT_FOTO,{images:[foto.blob],modelTier:'complex'})}
+  catch(err){throw new Error(err?.code==='rate_limited'?'Muitas leituras seguidas, aguarde um pouco.':err?.code==='not_granted'?'Leitura automática não autorizada.':'Não foi possível ler a foto.')}
+}
+Lote({root:$('lote'),read:lerFoto,convert,onAdd:itens=>{
+  for(const r of itens){const ex=cart.find(i=>i.forn===r.forn);if(ex)ex.qtd+=r.qtd;else cart.push(r)}
+  renderCart();msg($('cartMsg'),`${itens.length} ${itens.length>1?'itens adicionados':'item adicionado'} ao pedido.`,'ok')}});
+function renderCart(){const el=$('cart');$('btnFechar').disabled=!cart.length;
+  if(!cart.length){el.innerHTML='<p class="mute">Nenhum item ainda.</p>';return}
+  el.innerHTML=`<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i,n)=>
+  `<tr><td><b>${esc(i.forn)}</b><br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small></td><td><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" style="max-width:96px"></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+  el.oninput=e=>{const n=e.target.dataset.q;if(n!=null){const v=parseInt(e.target.value,10);if(v>0)cart[n].qtd=v}};
+  el.onclick=e=>{const n=e.target.dataset.r;if(n!=null){cart.splice(n,1);renderCart()}}}
+$('btnLimpar').onclick=()=>{cart=[];renderCart()};
+$('btnFechar').onclick=()=>{const u=DB.users[S.id];if(!cart.length)return;
+  const o={id:uid(),companyId:u.companyId,userId:u.id,items:cart.map(({nosso,forn,desc,qtd})=>({nosso,forn,desc,qtd})),obs:$('tObs').value.trim(),created:Date.now()};
+  DB.orders.push(o);save();cart=[];$('tObs').value='';renderCart();showDone(o,true)};
+function orderText(o){const co=DB.companies[o.companyId];
+  return`PEDIDO DE TERMINAIS\nEmpresa: ${co?.nome||''}\nSolicitante: ${DB.users[o.userId]?.nome||''}\nData: ${fmtDate(o.created)}\nNº: ${o.id.slice(0,8).toUpperCase()}\n\n`+
+  o.items.map((i,n)=>`${String(n+1).padStart(2,'0')}. ${i.forn} - ${i.qtd} un.`).join('\n')+(o.obs?`\n\nObs.: ${o.obs}`:'')}
+function showDone(o,fresh){show('done');$('doneTxt').textContent=orderText(o);msg($('doneMsg'),fresh?'Pedido salvo no grupo da empresa.':'','ok')}
+$('doneCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('doneTxt').textContent);msg($('doneMsg'),'Copiado. Cole no WhatsApp ou e-mail do fornecedor.','ok')}catch(e){msg($('doneMsg'),'Não foi possível copiar: selecione o texto e copie.','warn')}};
+$('doneBack').onclick=()=>route();
+function renderConvTable(){$('convTable').innerHTML=`<table><thead><tr><th>Nosso</th><th>Fornecedor</th><th>Descrição no catálogo</th></tr></thead><tbody>${TABLE.map(r=>`<tr><td>${r[1]}${r[2]} xx-xx${r[3].t?' Txx':''}${r[3].psi?' '+r[3].psi+'psi':''}</td><td>${r[0]}-xx-xx${r[3].t?'-Txx':''}</td><td>${esc(r[4])}</td></tr>`).join('')}${Object.entries(DOUBLE).map(([k,v])=>`<tr><td>${k.replace('-',' XX - ')} XX</td><td>${v[0]}-xx-xx</td><td>${esc(v[1])}</td></tr>`).join('')}<tr><td>IMBMJ XX-XX</td><td>${IMBMJ[0]}-xx-xx</td><td>${esc(IMBMJ[1])}</td></tr></tbody></table>`}
+
+/* ---------- painel da empresa ---------- */
+function renderCompany(){show('company');const u=DB.users[S.id];const co=DB.companies[u.companyId];
+  $('coTitle').textContent=co.nome;$('coCode').textContent=co.code;
+  const emps=Object.values(DB.users).filter(x=>x.kind==='pessoa'&&x.companyId===co.id);
+  const pend=emps.filter(x=>x.link==='pendente'),ok=emps.filter(x=>x.link==='aprovado');
+  $('coPend').innerHTML=pend.length?pend.map(x=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span><b>${esc(x.nome)}</b><br><small>pediu em ${esc(fmtDate(x.linkAt||x.created))}</small></span><span class="row"><button class="pri" data-ok="${esc(x.id)}">Aprovar</button><button data-no="${esc(x.id)}">Recusar</button></span></div>`).join(''):'<p class="mute">Nenhum pedido pendente.</p>';
+  $('coEmp').innerHTML=ok.length?ok.map(x=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span>${esc(x.nome)} ${online(x)?'<span class="pill on">online</span>':''}</span><button data-rm="${esc(x.id)}">Remover acesso</button></div>`).join(''):'<p class="mute">Nenhum funcionário autorizado ainda.</p>';
+  $('coOrders').innerHTML=ordersTable(DB.orders.filter(o=>o.companyId===co.id));bindOrderBtns($('coOrders'));
+  renderSec($('secCardCo'));}
+$('v-company').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  const x=DB.users[d.ok||d.no||d.rm];if(!x)return;
+  if(d.ok)x.link='aprovado';if(d.no)x.link='recusado';if(d.rm){x.link='none';x.companyId=null}save();renderCompany()});
+
+/* ---------- admin ---------- */
+const online=u=>u.lastSeen&&Date.now()-u.lastSeen<3*60000;
+function renderAdmin(){show('admin');const us=Object.values(DB.users).filter(u=>u.kind!=='admin');const cos=Object.values(DB.companies);
+  const pes=us.filter(u=>u.kind==='pessoa');
+  $('adStats').innerHTML=[[cos.length,'empresas'],[pes.length,'pessoas'],[us.filter(online).length,'online agora'],[DB.orders.length,'pedidos']].map(([n,l])=>`<div><b>${n}</b>${l}</div>`).join('');
+  $('adCos').innerHTML=cos.length?`<table class="stack"><thead><tr><th>Empresa</th><th>Funcionários</th><th>Cadastro</th><th>Status</th></tr></thead><tbody>${cos.map(c=>`<tr><td>${esc(c.nome)}</td><td>${pes.filter(p=>p.companyId===c.id&&p.link==='aprovado').length}</td><td>${esc(fmtDate(c.created))}</td><td>${online(DB.users[c.userId]||{})?'<span class="pill on">online</span>':'<span class="pill">offline</span>'}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">Nenhuma empresa ainda.</p>';
+  $('adUsers').innerHTML=pes.length?`<table class="stack"><thead><tr><th>Nome</th><th>Empresa</th><th>Vínculo</th><th>Status</th></tr></thead><tbody>${pes.map(p=>`<tr><td>${esc(p.nome)}</td><td>${esc(DB.companies[p.companyId]?.nome||'—')}</td><td>${p.link==='aprovado'?'aprovado':p.link==='pendente'?'<span class="pill pend">pendente</span>':'sem vínculo'}</td><td>${online(p)?'<span class="pill on">online</span>':'<span class="pill">offline</span>'}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">Nenhuma pessoa ainda.</p>';
+  renderSec($('secCardAd'));}
+setInterval(()=>{if(S&&!$('v-admin').hidden)renderAdmin()},30000);
+
+/* ---------- administrador inicial ---------- */
+const ADMIN_INIT='Terminais@Admin2026';
+(async()=>{await READY;if(!Object.values(DB.users).some(u=>u.kind==='admin')){const raw=rnd(32);
+  DB.users.admin={id:'admin',kind:'admin',lookup:'-',nome:'Administrador',pw:await wrapWith(ADMIN_INIT,raw),rc:null,data:await encJSON(await importDK(raw),{}),totp:null,fails:0,lockUntil:0,lastSeen:0,created:Date.now(),mustChange:true};save()}})();
+$('fLink').addEventListener('submit',()=>{const u=S&&DB.users[S.id];if(u){u.linkAt=Date.now();save()}});
+}
+</script>
+</body>
+</html>
