@@ -91,13 +91,14 @@ Depois disso, cada pessoa cadastra o celular dentro do app, em **Segurança > Ca
 
 ## Passo 7: ligar o site ao seu Supabase
 
-1. No Supabase, vá em **Project Settings > API** e copie dois dados:
-   - **Project URL**
-   - a chave **anon public**
+1. No Supabase, abra o seu projeto e pegue dois dados. O jeito mais fácil é o botão **Connect** no alto da página do projeto, que mostra os dois juntos. Se preferir pelo menu:
+   - **Project URL** (algo como `https://abcdxyz.supabase.co`): engrenagem **Project Settings** → **Data API**. Em alguns painéis fica em **Project Settings** → **General**, campo **Project URL**, ou dá para montar trocando `abcdxyz` pelo **Project ID** (ou Reference ID) que aparece lá.
+   - **Chave pública**: **Project Settings** → **API Keys**. Copie a **Publishable key** (começa com `sb_publishable_`). Se o seu painel mostrar a aba **Legacy API Keys**, a chave **anon public** de lá também serve.
+   - **Nunca** use a **Secret key** nem a **service_role**: essas não podem ir para o site.
 2. Abra `web/config.js` num editor de texto (o Bloco de Notas serve).
 3. Troque `COLE_AQUI_A_PROJECT_URL` e `COLE_AQUI_A_CHAVE_ANON_PUBLIC` pelos dados copiados e salve.
 
-A chave "anon public" pode ficar no site. Ela sozinha não abre nada: quem protege os dados são as regras do banco do passo 2.
+A chave pública (publishable ou anon) pode ficar no site. Ela sozinha não abre nada: quem protege os dados são as regras do banco do passo 2.
 
 Aproveite e abra `web/index.html` para trocar o texto `PREENCHA: nome da empresa, e-mail e telefone de contato` pelos contatos da sua empresa. A LGPD exige esse contato na política de privacidade.
 
