@@ -100,7 +100,7 @@ Depois disso, cada pessoa cadastra o celular dentro do app, em **Segurança > Ca
 
 A chave pública (publishable ou anon) pode ficar no site. Ela sozinha não abre nada: quem protege os dados são as regras do banco do passo 2.
 
-Aproveite e abra `web/index.html` para trocar o texto `PREENCHA: nome da empresa, e-mail e telefone de contato` pelos contatos da sua empresa. A LGPD exige esse contato na política de privacidade.
+O contato do responsável pelos dados (exigido pela LGPD) já está preenchido em `web/index.html`, na política de privacidade. Se mudar, procure `polContato` nesse arquivo.
 
 ## Passo 8: colocar o site no ar
 
