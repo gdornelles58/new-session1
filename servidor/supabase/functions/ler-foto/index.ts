@@ -5,8 +5,11 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// Endereço do seu site (ex.: https://pedidos-terminais.netlify.app). "*" aceita qualquer um.
-const SITE = Deno.env.get("SITE_URL") ?? "*";
+// Endereço do site: só ele pode chamar esta função. O segredo SITE_URL, se existir, vale mais.
+// Barra ou caminho no final ("https://site.netlify.app/") são tirados, porque o navegador compara só a origem.
+const SITE_PADRAO = "https://pedidosprecisos.netlify.app";
+const bruto = (Deno.env.get("SITE_URL") ?? SITE_PADRAO).trim();
+const SITE = bruto === "*" ? "*" : (() => { try { return new URL(bruto).origin; } catch { return SITE_PADRAO; } })();
 const cors = {
   "Access-Control-Allow-Origin": SITE,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

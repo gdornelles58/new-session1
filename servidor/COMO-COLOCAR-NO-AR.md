@@ -82,7 +82,7 @@ Depois disso, cada pessoa cadastra o celular dentro do app, em **Segurança > Ca
 3. Vá em **API Keys** e crie uma chave. Copie a chave e guarde: ela só aparece uma vez.
 4. No Supabase, vá em **Edge Functions > Secrets** e adicione:
    - `ANTHROPIC_API_KEY` = a chave que você copiou
-   - `SITE_URL` = o endereço do site. Você só vai ter esse endereço no passo 8: por enquanto deixe `*` e volte depois para trocar.
+   - `SITE_URL` = `https://pedidosprecisos.netlify.app` (o endereço do seu site). Este segredo é opcional: a função já vem com esse endereço.
 5. Vá em **Edge Functions > Deploy a new function > Via Editor**.
    - Nome da função: `ler-foto` (exatamente assim)
    - Apague o código de exemplo.
@@ -108,8 +108,8 @@ O contato do responsável pelos dados (exigido pela LGPD) já está preenchido e
 2. **Arraste a pasta `web` inteira** para a página e espere terminar.
 3. O Netlify mostra o endereço do site, por exemplo `https://nome-aleatorio.netlify.app`. Para trocar esse nome, vá em **Site configuration > Change site name**.
 4. Volte ao Supabase:
-   - **Authentication > URL Configuration**: coloque o endereço do site em **Site URL** e também em **Redirect URLs**.
-   - **Edge Functions > Secrets**: troque `SITE_URL` pelo endereço do site.
+   - **Authentication > URL Configuration**: coloque `https://pedidosprecisos.netlify.app` em **Site URL** e adicione `https://pedidosprecisos.netlify.app/**` em **Redirect URLs**.
+   - **Edge Functions > Secrets**: confira se `SITE_URL` é `https://pedidosprecisos.netlify.app`. Se você mudar o endereço do site, troque aqui também.
 
 Sempre que mudar algum arquivo da pasta `web`, arraste a pasta de novo em **Deploys** no Netlify.
 
