@@ -220,13 +220,27 @@
   </div>
 </section>
 
+<!-- EDITAR PEDIDO (conta da empresa) -->
+<section id="v-editar" class="hide">
+  <div class="card" style="max-width:820px;margin:0 auto">
+    <h2>Editar pedido <span class="mute" id="edNum"></span></h2>
+    <p class="mute" id="edInfo"></p>
+    <div id="edItens" class="ed-lista"></div>
+    <div class="row" style="margin-top:10px"><button id="edAdd">+ Adicionar item</button></div>
+    <label for="edObs">Observação (opcional)</label>
+    <input id="edObs" maxlength="500">
+    <div class="msg" id="edMsg"></div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="edSalvar">Salvar alterações</button><button id="edCancelar">Cancelar</button></div>
+  </div>
+</section>
+
 <!-- EMPRESA -->
 <section id="v-company" class="hide">
   <h1 id="coTitle"></h1>
   <div class="card"><h3>Código da empresa</h3><p>Passe este código aos funcionários responsáveis pelos pedidos. Eles fazem o cadastro pessoal e pedem o vínculo; você aprova aqui.</p><p class="code" id="coCode"></p></div>
   <div class="card"><h3>Pedidos de vínculo</h3><div id="coPend"></div></div>
   <div class="card"><h3>Funcionários autorizados</h3><div id="coEmp"></div></div>
-  <div class="card"><h3>Pedidos da empresa</h3><div id="coOrders"></div></div>
+  <div class="card"><h3>Pedidos da empresa</h3><div class="msg" id="coMsg"></div><div id="coOrders"></div></div>
   <div class="card" id="secCo"></div>
 </section>
 

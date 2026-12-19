@@ -53,6 +53,9 @@ create table if not exists public.pedidos (
   criado_em timestamptz not null default now()
 );
 
+alter table public.pedidos add column if not exists editado_em timestamptz;
+alter table public.pedidos add column if not exists editado_por text;
+
 create table if not exists public.admins (
   user_id uuid primary key references auth.users(id) on delete cascade
 );
@@ -235,20 +238,53 @@ begin
   if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
   select empresa_id into eid from public.vinculos where user_id = auth.uid() and status = 'aprovado';
   if eid is null then raise exception 'Você ainda não foi aprovado por uma empresa'; end if;
-  if jsonb_typeof(p_itens) <> 'array' or jsonb_array_length(p_itens) not between 1 and 300 then
-    raise exception 'Itens inválidos';
-  end if;
-  for it in select * from jsonb_array_elements(p_itens) loop
-    if (it->>'forn') is null or length(it->>'forn') > 40
-       or (it->>'qtd') !~ '^\d{1,6}$' or (it->>'qtd')::int < 1 then
-      raise exception 'Item inválido';
-    end if;
-  end loop;
+  if not public.itens_validos(p_itens) then raise exception 'Itens inválidos'; end if;
   insert into public.pedidos(empresa_id, user_id, autor_nome, categoria, itens, obs)
     values (eid, auth.uid(), (select nome from public.perfis where id = auth.uid()),
             coalesce(p_categoria, 'terminais'), p_itens, left(p_obs, 500))
     returning id into pid;
   return pid;
+end $$;
+
+-- Confere a lista de itens de um pedido (usada ao criar e ao editar)
+create or replace function public.itens_validos(p_itens jsonb) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare it jsonb;
+begin
+  if jsonb_typeof(p_itens) <> 'array' or jsonb_array_length(p_itens) not between 1 and 300 then return false; end if;
+  for it in select * from jsonb_array_elements(p_itens) loop
+    if jsonb_typeof(it) <> 'object' or (it->>'forn') is null or length(it->>'forn') not between 1 and 40
+       or (it->>'qtd') !~ '^\d{1,6}$' or (it->>'qtd')::int < 1
+       or length(coalesce(it->>'nosso','')) > 60 or length(coalesce(it->>'desc','')) > 200 then
+      return false;
+    end if;
+  end loop;
+  return true;
+end $$;
+
+-- A conta da EMPRESA edita um pedido dela (itens e observação). Fica registrado quem e quando.
+create or replace function public.editar_pedido(p_id uuid, p_itens jsonb, p_obs text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid uuid;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  select empresa_id into eid from public.pedidos where id = p_id;
+  if eid is null or not public.dono_da_empresa(eid) then raise exception 'Só a conta da empresa pode editar este pedido'; end if;
+  if not public.itens_validos(p_itens) then raise exception 'Itens inválidos: confira os códigos e as quantidades'; end if;
+  update public.pedidos set itens = p_itens, obs = left(p_obs, 500), editado_em = now(),
+         editado_por = (select nome from public.perfis where id = auth.uid())
+   where id = p_id;
+end $$;
+
+-- A conta da EMPRESA apaga um pedido dela.
+create or replace function public.excluir_pedido(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid uuid;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  select empresa_id into eid from public.pedidos where id = p_id;
+  if eid is null or not public.dono_da_empresa(eid) then raise exception 'Só a conta da empresa pode excluir este pedido'; end if;
+  delete from public.pedidos where id = p_id;
 end $$;
 
 -- Usada pela função de leitura de foto: confere permissão e limita 60 leituras por hora
@@ -363,6 +399,7 @@ revoke all on all tables in schema public from anon;
 revoke execute on all functions in schema public from anon, public;
 grant execute on function public.meu_estado(), public.heartbeat(), public.solicitar_vinculo(text),
   public.criar_pedido(jsonb, text, text), public.registrar_leitura(), public.admin_painel(),
+  public.editar_pedido(uuid, jsonb, text), public.excluir_pedido(uuid), public.itens_validos(jsonb),
   public.admin_acao(uuid, text), public.sou_admin(),
   public.excluir_minha_conta(), public.mfa_ok(), public.dono_da_empresa(uuid), public.membro_aprovado(uuid)
   to authenticated;

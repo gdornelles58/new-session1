@@ -33,7 +33,7 @@ const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY,
 const SITE = location.origin + location.pathname;
 
 /* ---------- navegação ---------- */
-const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'done', 'company', 'admin', 'priv', 'politica'];
+const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'done', 'company', 'editar', 'admin', 'priv', 'politica'];
 let lastView = 'welcome';
 function view(v) { VIEWS.forEach(x => show($('v-' + x), x === v)); if (v !== 'politica') lastView = v; scrollTo(0, 0); renderNav(v); }
 function renderNav(v) {
@@ -46,7 +46,7 @@ function renderNav(v) {
   I('politica', 'Privacidade', 'shield', () => view('politica'));
   if (window.Instalar && Instalar.pode()) I('instalar', 'Instalar app', 'download', () => Instalar.abrir());
   if (ST) I('sair', 'Sair', 'logout', () => sair());
-  Nav.render(it, { done: 'term' }[v] || v);
+  Nav.render(it, { done: ST && ST.tipo === 'empresa' ? 'company' : 'term', editar: 'company' }[v] || v);
 }
 let ST = null; // estado do usuário (meu_estado)
 let idleT, beatT;
@@ -242,15 +242,83 @@ setInterval(async () => { if (ST && !$('v-link').classList.contains('hide')) { c
 /* ---------- pedidos ---------- */
 let ORDERS = [];
 async function loadOrders() {
-  const { data, error } = await sb.from('pedidos').select('id,autor_nome,itens,obs,criado_em').order('criado_em', { ascending: false }).limit(100);
+  const { data, error } = await sb.from('pedidos').select('id,autor_nome,itens,obs,criado_em,editado_em,editado_por').order('criado_em', { ascending: false }).limit(100);
   ORDERS = error ? [] : data; return ORDERS;
 }
 function ordersTable(list) {
   if (!list.length) return '<p class="mute">Nenhum pedido ainda.</p>';
-  return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>Ver</th></tr></thead><tbody>${list.map(o =>
-    `<tr><td>${esc(fmtDate(o.criado_em))}</td><td>${esc(o.autor_nome)}</td><td>${o.itens.map(i => esc(i.qtd + '× ' + i.forn)).join('<br>')}</td><td><button data-o="${esc(o.id)}">Texto</button></td></tr>`).join('')}</tbody></table>`;
+  const emp = ST && ST.tipo === 'empresa';
+  return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>${emp ? 'Ações' : 'Ver'}</th></tr></thead><tbody>${list.map(o =>
+    `<tr><td>${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.itens.map(i => esc(i.qtd + '× ' + i.forn)).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
 }
-function bindOrders(el) { el.onclick = e => { const b = e.target.closest('button[data-o]'); if (!b) return; const o = ORDERS.find(x => x.id === b.dataset.o); if (o) showDone(o, false); }; }
+function bindOrders(el) {
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const o = ORDERS.find(x => x.id === (b.dataset.o || b.dataset.ed || b.dataset.del)); if (!o) return;
+    if (b.dataset.o) return showDone(o, false);
+    if (b.dataset.ed) return abrirEdicao(o);
+    if (b.dataset.del) {
+      const n = o.id.slice(0, 8).toUpperCase();
+      if (!confirm(`Excluir o pedido Nº ${n}, feito por ${o.autor_nome} em ${fmtDate(o.criado_em)}?\n\nEle some para todos da empresa. Não dá para desfazer.`)) return;
+      b.disabled = true;
+      const { error } = await sb.rpc('excluir_pedido', { p_id: o.id });
+      if (error) { b.disabled = false; return alert(tr(error)); }
+      renderCompany();
+    }
+  };
+}
+
+/* ---------- editar pedido (conta da empresa) ---------- */
+let ED = null; // { id, linhas: [{codigo, nosso, forn, desc, qtd}] }
+function abrirEdicao(o) {
+  ED = { id: o.id, linhas: o.itens.map(i => ({ codigo: i.forn, nosso: i.nosso || '', forn: i.forn, desc: i.desc || '', qtd: i.qtd })) };
+  view('editar');
+  $('edNum').textContent = 'Nº ' + o.id.slice(0, 8).toUpperCase();
+  $('edInfo').textContent = `Feito por ${o.autor_nome} em ${fmtDate(o.criado_em)}. Você pode trocar códigos, mudar quantidades, tirar ou incluir itens. Digite o código da caixinha (ex.: FJ 06-06) ou o do fornecedor.`;
+  $('edObs').value = o.obs || ''; msg($('edMsg'), '');
+  desenharEdicao();
+}
+function linhaInfo(l) {
+  const r = l.codigo.trim() ? convert(l.codigo) : { err: 'Digite o código.' };
+  if (r.err) return `<span class="st err">${esc(r.err)}</span>`;
+  return `<b>${esc(r.forn)}</b> <span class="mute">${esc(r.desc || '')}</span>${r.noCatalogo === false ? '<br><span class="aviso">Medida fora do catálogo: confira.</span>' : ''}`;
+}
+function desenharEdicao() {
+  $('edItens').innerHTML = ED.linhas.length ? ED.linhas.map((l, n) => `<div class="ed-item" data-n="${n}">
+      <div class="ed-campos">
+        <div><label for="edC${n}">Código</label><input id="edC${n}" data-c="${n}" value="${esc(l.codigo)}" autocomplete="off" autocapitalize="characters"></div>
+        <div><label for="edQ${n}">Qtd</label><input id="edQ${n}" data-q="${n}" type="number" min="1" inputmode="numeric" value="${l.qtd}"></div>
+        <button class="mini perigo" data-x="${n}" aria-label="Tirar item">Tirar</button>
+      </div>
+      <div class="ed-info" id="edI${n}">${linhaInfo(l)}</div>
+    </div>`).join('') : '<p class="mute">Nenhum item. Adicione pelo menos um, ou exclua o pedido.</p>';
+}
+$('edItens').addEventListener('input', e => {
+  const c = e.target.dataset.c, q = e.target.dataset.q;
+  if (c != null) { ED.linhas[c].codigo = e.target.value; $('edI' + c).innerHTML = linhaInfo(ED.linhas[c]); }
+  if (q != null) ED.linhas[q].qtd = parseInt(e.target.value, 10) || 0;
+});
+$('edItens').addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { ED.linhas.splice(+x.dataset.x, 1); desenharEdicao(); } });
+$('edAdd').onclick = () => { ED.linhas.push({ codigo: '', nosso: '', forn: '', desc: '', qtd: 1 }); desenharEdicao(); $('edC' + (ED.linhas.length - 1)).focus(); };
+$('edCancelar').onclick = () => renderCompany();
+$('edSalvar').onclick = async () => {
+  const M = $('edMsg');
+  if (!ED.linhas.length) return msg(M, 'O pedido precisa de pelo menos um item. Para apagar o pedido inteiro, use Excluir.');
+  const itens = [];
+  for (const [n, l] of ED.linhas.entries()) {
+    const r = convert(l.codigo);
+    if (r.err) return msg(M, `Item ${n + 1}: ${r.err}`);
+    if (!(l.qtd >= 1 && l.qtd <= 999999)) return msg(M, `Item ${n + 1}: quantidade inválida.`);
+    const nosso = r.forn === l.forn && l.nosso ? l.nosso : (r.nosso || l.codigo.trim().toUpperCase());
+    const ex = itens.find(i => i.forn === r.forn);
+    if (ex) ex.qtd += l.qtd; else itens.push({ nosso, forn: r.forn, desc: r.desc || '', qtd: l.qtd });
+  }
+  $('edSalvar').disabled = true;
+  const { error } = await sb.rpc('editar_pedido', { p_id: ED.id, p_itens: itens, p_obs: $('edObs').value.trim() });
+  $('edSalvar').disabled = false;
+  if (error) return msg(M, tr(error));
+  await renderCompany(); msg($('coMsg'), 'Pedido atualizado.', 'ok');
+};
 async function renderHome() {
   view('home');
   $('homeTitle').textContent = 'Olá, ' + ST.nome.split(' ')[0]; $('homeSub').textContent = 'Pedidos para ' + ST.empresa + '. Escolha a categoria.';
@@ -375,7 +443,7 @@ function renderConvTable() {
 
 /* ---------- painel da empresa ---------- */
 async function renderCompany() {
-  view('company'); $('coTitle').textContent = ST.empresa; $('coCode').textContent = ST.codigo;
+  view('company'); msg($('coMsg'), ''); $('coTitle').textContent = ST.empresa; $('coCode').textContent = ST.codigo;
   const { data: vs } = await sb.from('vinculos').select('user_id,status,criado_em').order('criado_em');
   const ids = (vs || []).map(v => v.user_id);
   const { data: ps } = ids.length ? await sb.from('perfis').select('id,nome,ultimo_acesso').in('id', ids) : { data: [] };

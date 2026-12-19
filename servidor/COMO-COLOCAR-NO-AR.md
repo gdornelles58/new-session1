@@ -162,6 +162,14 @@ Quando você subir uma versão nova do site, o app instalado se atualiza sozinho
 
 ---
 
+## Editar e excluir pedidos (conta da empresa)
+
+Na conta da **empresa**, em **Pedidos da empresa**, cada pedido tem os botões **Editar** e **Excluir**:
+- **Editar**: troca códigos, muda quantidades, tira ou inclui itens e muda a observação. O pedido mostra "editado em ... por ..." para todo mundo da empresa ver.
+- **Excluir**: apaga o pedido (pede confirmação).
+
+Funcionários só veem e copiam os pedidos; quem edita e exclui é só a conta da empresa. Isso é garantido pelo banco de dados, não só pela tela.
+
 ## Como fica o uso no dia a dia
 
 1. **Empresa:** faz o cadastro na aba Empresa, confirma o e-mail e entra. No painel aparece o **código da empresa**.

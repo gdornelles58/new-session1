@@ -133,3 +133,9 @@ button.perigo{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var
 button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
 .adlog{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:14px}
+.ed-lista{display:grid;gap:10px}
+.ed-item{background:var(--tile);border:1px solid var(--line);border-radius:16px;padding:12px}
+.ed-campos{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:10px;align-items:end}
+.ed-campos label{margin:0 0 2px;font-size:13px}
+.ed-info{font-size:14px;margin-top:8px}.ed-info .st.err{color:var(--bad);font-weight:600}.ed-info .aviso{color:var(--warn)}
+@media(max-width:520px){.ed-campos{grid-template-columns:minmax(0,1fr) 90px}.ed-campos button{grid-column:1/-1}}
