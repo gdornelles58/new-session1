@@ -1,0 +1,4 @@
+# Netlify: publica só a pasta do site. Não há etapa de build.
+[build]
+  publish = "servidor/web"
+  command = ""
