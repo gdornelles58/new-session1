@@ -396,16 +396,53 @@ $('v-company').addEventListener('click', async e => {
 });
 
 /* ---------- admin ---------- */
+const ACAO_TXT = { remover: 'removeu', bloquear: 'bloqueou', desbloquear: 'desbloqueou', encerrar_sessoes: 'desconectou' };
+let adOcupado = false;
+function adConta(c) {
+  const tags = [
+    c.online ? '<span class="pill on">online</span>' : '<span class="pill">offline</span>',
+    c.bloqueado ? '<span class="pill bad">bloqueado</span>' : '',
+    c.confirmado ? '' : '<span class="pill pend">e-mail não confirmado</span>',
+    c.duas_etapas ? '<span class="pill on">2 etapas</span>' : '',
+    c.admin ? '<span class="pill">administrador</span>' : '',
+  ].join(' ');
+  const ult = `<div class="mute" style="font-size:13px;margin-top:4px">Último login: ${c.ultimo_login ? esc(fmtDate(c.ultimo_login)) : 'nunca'}</div>`;
+  const acoes = (c.admin || c.voce) ? '<span class="mute" style="font-size:13px">—</span>' : `<div class="row" style="gap:6px">
+    <button class="mini" data-ad="${c.bloqueado ? 'desbloquear' : 'bloquear'}" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">${c.bloqueado ? 'Desbloquear' : 'Bloquear'}</button>
+    <button class="mini" data-ad="encerrar_sessoes" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">Desconectar</button>
+    <button class="mini perigo" data-ad="remover" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}" data-emp="${c.funcionarios !== undefined ? 1 : ''}">Remover</button></div>`;
+  return { tags: tags + ult, acoes };
+}
 async function renderAdmin() {
+  if (adOcupado) return;
   view('admin');
   const { data: A, error } = await sb.rpc('admin_painel');
   if (error) { $('adStats').innerHTML = `<div class="msg err">${esc(tr(error))}</div>`; return; }
-  const pill = o => o ? '<span class="pill on">online</span>' : '<span class="pill">offline</span>';
   $('adStats').innerHTML = [[A.empresas.length, 'empresas'], [A.pessoas.length, 'pessoas'], [A.pessoas.filter(p => p.online).length + A.empresas.filter(c => c.online).length, 'online agora'], [A.total_pedidos, 'pedidos']].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('');
-  $('adCos').innerHTML = A.empresas.length ? `<table class="stack"><thead><tr><th>Empresa</th><th>Funcionários</th><th>Cadastro</th><th>Status</th></tr></thead><tbody>${A.empresas.map(c => `<tr><td>${esc(c.nome)}</td><td>${c.funcionarios}</td><td>${esc(fmtDate(c.criado_em))}</td><td>${pill(c.online)}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">Nenhuma empresa ainda.</p>';
-  $('adUsers').innerHTML = A.pessoas.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Empresa</th><th>Vínculo</th><th>Status</th></tr></thead><tbody>${A.pessoas.map(p => `<tr><td>${esc(p.nome)}</td><td>${esc(p.empresa || '—')}</td><td>${p.vinculo === 'pendente' ? '<span class="pill pend">pendente</span>' : esc(p.vinculo)}</td><td>${pill(p.online)}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">Nenhuma pessoa ainda.</p>';
+  $('adCos').innerHTML = A.empresas.length ? `<table class="stack"><thead><tr><th>Empresa</th><th>Funcionários</th><th>Pedidos</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${A.empresas.map(c => { const x = adConta(c); return `<tr><td><b>${esc(c.nome)}</b><div class="mute" style="font-size:13px">desde ${esc(fmtDate(c.criado_em))}</div></td><td>${c.funcionarios}</td><td>${c.pedidos}</td><td>${x.tags}</td><td>${x.acoes}</td></tr>`; }).join('')}</tbody></table>` : '<p class="mute">Nenhuma empresa ainda.</p>';
+  $('adUsers').innerHTML = A.pessoas.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Empresa</th><th>Vínculo</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${A.pessoas.map(p => { const x = adConta(p); return `<tr><td><b>${esc(p.nome)}</b>${p.voce ? ' <span class="mute">(você)</span>' : ''}</td><td>${esc(p.empresa || '—')}</td><td>${p.vinculo === 'pendente' ? '<span class="pill pend">pendente</span>' : esc(p.vinculo)}</td><td>${x.tags}</td><td>${x.acoes}</td></tr>`; }).join('')}</tbody></table>` : '<p class="mute">Nenhuma pessoa ainda.</p>';
+  $('adLog').innerHTML = A.historico.length ? `<ul class="adlog">${A.historico.map(h => `<li><span class="mute">${esc(fmtDate(h.quando))}</span> · Você ${esc(ACAO_TXT[h.acao] || h.acao)} <b>${esc(h.alvo)}</b></li>`).join('')}</ul>` : '<p class="mute">Nenhuma ação ainda.</p>';
   renderSec($('secAd'));
 }
+$('v-admin').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ad]'); if (!b) return;
+  const { ad, id, nome, emp } = b.dataset;
+  const pergunta = {
+    remover: emp ? `Remover a empresa "${nome}"?\n\nIsso apaga a conta da empresa, TODOS os pedidos dela e desfaz o vínculo dos funcionários. Não dá para desfazer.`
+                 : `Remover a conta de "${nome}"?\n\nA pessoa perde o acesso e os dados pessoais dela são apagados. Os pedidos que ela fez continuam na empresa. Não dá para desfazer.`,
+    bloquear: `Bloquear "${nome}"?\n\nA conta não consegue mais entrar e é desconectada em até 1 hora em todos os aparelhos. Você pode desbloquear depois.`,
+    desbloquear: `Desbloquear "${nome}"?`,
+    encerrar_sessoes: `Desconectar "${nome}" de todos os aparelhos?\n\nUse se a senha vazou ou um celular foi perdido. A pessoa entra de novo com a senha, ou pelo "Esqueci a senha".`,
+  }[ad];
+  if (!confirm(pergunta)) return;
+  if (ad === 'remover' && prompt(`Para confirmar, digite REMOVER`)?.trim().toUpperCase() !== 'REMOVER') return msg($('adMsg'), 'Remoção cancelada.', 'warn');
+  adOcupado = true; b.disabled = true;
+  const { error } = await sb.rpc('admin_acao', { alvo: id, acao: ad });
+  adOcupado = false;
+  if (error) { b.disabled = false; return msg($('adMsg'), tr(error)); }
+  msg($('adMsg'), `Pronto: você ${ACAO_TXT[ad]} ${nome}.`, 'ok');
+  renderAdmin();
+});
 setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAdmin(); }, 30000);
 
 /* ---------- início ---------- */

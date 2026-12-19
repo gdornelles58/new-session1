@@ -267,28 +267,87 @@ begin
   delete from public.leituras_foto where criado_em < now() - interval '2 days';
 end $$;
 
--- Painel do administrador geral: SÓ nomes, empresas e quem está online
+-- Registro de tudo que o administrador faz (quem, o quê, em quem, quando)
+create table if not exists public.admin_log (
+  id bigint generated always as identity primary key,
+  admin_id uuid references auth.users(id) on delete set null,
+  alvo_nome text not null,
+  acao text not null,
+  quando timestamptz not null default now()
+);
+alter table public.admin_log enable row level security;
+
+create or replace function public.sou_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = auth.uid()) and public.mfa_ok()
+$$;
+
+-- Painel do administrador geral: nomes, empresas, quem está online e a situação de cada conta.
+-- CPF, e-mail, telefone, endereço e senha NÃO saem daqui. Senha ninguém consegue ver:
+-- o Supabase guarda só um "resumo" (hash bcrypt) que não pode ser desfeito.
 create or replace function public.admin_painel() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not exists (select 1 from public.admins where user_id = auth.uid()) or not public.mfa_ok() then
-    raise exception 'Acesso negado';
-  end if;
+  if not public.sou_admin() then raise exception 'Acesso negado'; end if;
   return jsonb_build_object(
     'empresas', coalesce((select jsonb_agg(jsonb_build_object(
-        'nome', e.nome, 'criado_em', e.criado_em,
+        'id', e.dono_id, 'nome', e.nome, 'criado_em', e.criado_em,
         'funcionarios', (select count(*) from public.vinculos v where v.empresa_id = e.id and v.status = 'aprovado'),
-        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false)) order by e.nome)
-      from public.empresas e join public.perfis p on p.id = e.dono_id), '[]'),
+        'pedidos', (select count(*) from public.pedidos x where x.empresa_id = e.id),
+        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
+        'confirmado', u.email_confirmed_at is not null,
+        'ultimo_login', u.last_sign_in_at,
+        'duas_etapas', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
+        'bloqueado', coalesce(u.banned_until > now(), false)) order by e.nome)
+      from public.empresas e join public.perfis p on p.id = e.dono_id join auth.users u on u.id = e.dono_id), '[]'),
     'pessoas', coalesce((select jsonb_agg(jsonb_build_object(
-        'nome', p.nome, 'empresa', e.nome, 'vinculo', coalesce(v.status, 'nenhum'),
-        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false)) order by p.nome)
+        'id', p.id, 'nome', p.nome, 'empresa', e.nome, 'vinculo', coalesce(v.status, 'nenhum'),
+        'criado_em', p.criado_em,
+        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
+        'confirmado', u.email_confirmed_at is not null,
+        'ultimo_login', u.last_sign_in_at,
+        'duas_etapas', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
+        'bloqueado', coalesce(u.banned_until > now(), false),
+        'admin', exists (select 1 from public.admins a where a.user_id = p.id),
+        'voce', p.id = auth.uid()) order by p.nome)
       from public.perfis p
+      join auth.users u on u.id = p.id
       left join public.vinculos v on v.user_id = p.id
       left join public.empresas e on e.id = v.empresa_id
       where p.tipo = 'pessoa'), '[]'),
-    'total_pedidos', (select count(*) from public.pedidos)
+    'total_pedidos', (select count(*) from public.pedidos),
+    'historico', coalesce((select jsonb_agg(jsonb_build_object('alvo', l.alvo_nome, 'acao', l.acao, 'quando', l.quando) order by l.quando desc)
+      from (select * from public.admin_log order by quando desc limit 30) l), '[]')
   );
+end $$;
+
+-- Ações do administrador sobre uma conta (pessoa ou empresa).
+--   remover           apaga a conta. Se for empresa, apaga também os pedidos dela e desfaz os vínculos.
+--   bloquear          impede de entrar e derruba quem estiver conectado.
+--   desbloquear       libera de novo.
+--   encerrar_sessoes  desconecta a conta em todos os aparelhos (útil se a senha vazou:
+--                     a pessoa entra de novo usando "Esqueci a senha").
+-- Não age sobre você mesmo nem sobre outro administrador.
+create or replace function public.admin_acao(alvo uuid, acao text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare nm text;
+begin
+  if not public.sou_admin() then raise exception 'Acesso negado'; end if;
+  if acao not in ('remover','bloquear','desbloquear','encerrar_sessoes') then raise exception 'Ação inválida'; end if;
+  if alvo = auth.uid() then raise exception 'Você não pode fazer isso na sua própria conta'; end if;
+  if exists (select 1 from public.admins where user_id = alvo) then raise exception 'Não é possível agir sobre outro administrador'; end if;
+  select coalesce((select e.nome || ' (empresa)' from public.empresas e where e.dono_id = alvo), p.nome) into nm
+    from public.perfis p where p.id = alvo;
+  if nm is null then raise exception 'Conta não encontrada'; end if;
+
+  if acao in ('bloquear','encerrar_sessoes','remover') then
+    delete from auth.sessions where user_id = alvo;
+  end if;
+  if acao = 'bloquear' then update auth.users set banned_until = 'infinity' where id = alvo; end if;
+  if acao = 'desbloquear' then update auth.users set banned_until = null where id = alvo; end if;
+  if acao = 'remover' then delete from auth.users where id = alvo; end if;
+
+  insert into public.admin_log(admin_id, alvo_nome, acao) values (auth.uid(), nm, acao);
 end $$;
 
 -- LGPD: a pessoa exclui a própria conta e todos os dados ligados a ela
@@ -304,13 +363,14 @@ revoke all on all tables in schema public from anon;
 revoke execute on all functions in schema public from anon, public;
 grant execute on function public.meu_estado(), public.heartbeat(), public.solicitar_vinculo(text),
   public.criar_pedido(jsonb, text, text), public.registrar_leitura(), public.admin_painel(),
+  public.admin_acao(uuid, text), public.sou_admin(),
   public.excluir_minha_conta(), public.mfa_ok(), public.dono_da_empresa(uuid), public.membro_aprovado(uuid)
   to authenticated;
 grant execute on function public.novo_usuario() to supabase_auth_admin;
 grant select, update on public.dados_pessoais to authenticated;
 grant select on public.perfis, public.empresas, public.empresa_dados, public.pedidos to authenticated;
 grant select, update, delete on public.vinculos to authenticated;
-revoke all on public.admins, public.leituras_foto from authenticated;
+revoke all on public.admins, public.leituras_foto, public.admin_log from authenticated;
 
 -- =====================================================================
 -- DEPOIS de criar a sua conta pessoal no app, rode a linha abaixo

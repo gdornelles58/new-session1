@@ -123,13 +123,24 @@ Sempre que mudar algum arquivo da pasta `web`, arraste a pasta de novo em **Depl
    insert into public.admins(user_id) select id from auth.users where email = 'seu-email@exemplo.com';
    ```
 
-4. Saia do app e entre de novo. Agora aparece o painel de administração. Ele mostra:
-   - empresas cadastradas;
-   - pessoas cadastradas;
-   - quem está online;
-   - total de pedidos.
-   
-   Nenhum dado pessoal aparece nesse painel.
+4. Saia do app e entre de novo. Agora aparece o **Painel** de administração. Ele mostra:
+   - empresas e pessoas cadastradas, quem está online e o total de pedidos;
+   - a situação de cada conta: e-mail confirmado ou não, último login, verificação em duas etapas, bloqueada ou não.
+
+   E em cada conta você pode:
+   - **Bloquear / Desbloquear**: impede a conta de entrar (você pode liberar depois);
+   - **Desconectar**: tira a conta de todos os aparelhos (use se a senha vazou ou um celular foi perdido);
+   - **Remover**: apaga a conta. Se for empresa, apaga também os pedidos dela e desfaz os vínculos dos funcionários. Pede confirmação duas vezes.
+
+   Tudo que você faz fica no **Histórico do administrador**. Não dá para agir sobre a sua própria conta nem sobre outro administrador.
+
+   **Senhas não podem ser vistas** por ninguém (nem pelo administrador, nem pelo Supabase): o sistema guarda só um código embaralhado. Quem esqueceu usa **Esqueci a senha**.
+
+   CPF, e-mail, telefone, nascimento e endereço continuam fora do painel (LGPD).
+
+   **Recomendado:** ative a **verificação em duas etapas** na sua conta de administrador (botão no fim do painel). Assim, mesmo que alguém descubra sua senha, não consegue remover cadastros.
+
+**Atualizou o app?** Sempre que o arquivo `supabase/schema.sql` mudar, rode ele de novo inteiro no **SQL Editor** (pode rodar quantas vezes quiser, não apaga nada) e arraste a pasta `web` de novo no Netlify.
 
 ## Passo 10: instalar no celular e no computador
 

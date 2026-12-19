@@ -233,10 +233,13 @@
 <!-- ADMIN -->
 <section id="v-admin" class="hide">
   <h1>Administração geral</h1>
-  <p class="mute">Você vê quem está cadastrado, quem está online e quais empresas existem. CPF, telefone, e-mail, nascimento e endereço ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
+  <p class="mute">Você vê quem está cadastrado, quem está online e a situação de cada conta, e pode bloquear, desconectar ou remover cadastros. CPF, telefone, e-mail, nascimento e endereço ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
   <div class="stats" id="adStats"></div>
+  <div class="msg" id="adMsg"></div>
   <div class="card"><h3>Empresas cadastradas</h3><div id="adCos"></div></div>
   <div class="card"><h3>Pessoas cadastradas</h3><div id="adUsers"></div></div>
+  <div class="card"><h3>Senhas</h3><p class="mute" style="margin:0">Nenhuma senha pode ser vista, nem por você, nem pelo Supabase: o sistema guarda só um código embaralhado que não volta a ser a senha. Se alguém esqueceu a senha, a pessoa usa <b>Esqueci a senha</b> na tela de login. Se a senha pode ter vazado, use <b>Desconectar</b> e peça para a pessoa criar uma nova pelo <b>Esqueci a senha</b>.</p></div>
+  <div class="card"><h3>Histórico do administrador</h3><div id="adLog"></div></div>
   <div class="card" id="secAd"></div>
 </section>
 
