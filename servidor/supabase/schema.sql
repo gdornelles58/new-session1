@@ -319,7 +319,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Painel do administrador geral: nomes, empresas, quem está online e a situação de cada conta.
--- CPF, e-mail, telefone, endereço e senha NÃO saem daqui. Senha ninguém consegue ver:
+-- O e-mail de login aparece (decisão do dono do app). CPF, CNPJ, telefone, endereço e senha NÃO saem daqui. Senha ninguém consegue ver:
 -- o Supabase guarda só um "resumo" (hash bcrypt) que não pode ser desfeito.
 create or replace function public.admin_painel() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -327,7 +327,7 @@ begin
   if not public.sou_admin() then raise exception 'Acesso negado'; end if;
   return jsonb_build_object(
     'empresas', coalesce((select jsonb_agg(jsonb_build_object(
-        'id', e.dono_id, 'nome', e.nome, 'criado_em', e.criado_em,
+        'id', e.dono_id, 'nome', e.nome, 'email', u.email, 'criado_em', e.criado_em,
         'funcionarios', (select count(*) from public.vinculos v where v.empresa_id = e.id and v.status = 'aprovado'),
         'pedidos', (select count(*) from public.pedidos x where x.empresa_id = e.id),
         'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
@@ -337,7 +337,7 @@ begin
         'bloqueado', coalesce(u.banned_until > now(), false)) order by e.nome)
       from public.empresas e join public.perfis p on p.id = e.dono_id join auth.users u on u.id = e.dono_id), '[]'),
     'pessoas', coalesce((select jsonb_agg(jsonb_build_object(
-        'id', p.id, 'nome', p.nome, 'empresa', e.nome, 'vinculo', coalesce(v.status, 'nenhum'),
+        'id', p.id, 'nome', p.nome, 'email', u.email, 'empresa', e.nome, 'vinculo', coalesce(v.status, 'nenhum'),
         'criado_em', p.criado_em,
         'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
         'confirmado', u.email_confirmed_at is not null,
