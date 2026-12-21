@@ -2391,7 +2391,7 @@ dependencies = [
 
 [[package]]
 name = "pedidos-dorneles"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "serde_json",
  "tauri",

@@ -1,11 +1,11 @@
 {
-  "version": "1.0.3",
-  "notes": "Nova aba Engates / Pinos: catálogo Hidrauservice, busca, identificação pela foto e pedido com a quantidade no fim de cada item.",
-  "pub_date": "2026-12-21T17:22:38Z",
+  "version": "1.0.4",
+  "notes": "Pedido de Engates / Pinos com a quantidade no fim de cada item, ex.: (10 unidades).",
+  "pub_date": "2026-12-21T17:30:55Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QlhPRnl5eWI0VGE3ZWQrZ1MyU0txZTBGVWJ1aWhvMk0wb3NvZ1ovOHNxQ0RpNzY5OXR6M0JQemtNVlZhMlZUN3RTazA4d1NpbUFmVDlQUTRDaVdQN1FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODczNzUzCWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjMKb2FnY0c2V0FVcjk0OWVJaGE1VDZMaHRMb2RMTHhDWkVNSnpnWUdvTDh5RlRwaEJJTmcwRk8yNE12ei9idTVCMVdtU3VYYVVVUWVkbjdBbTBiemgxRHc9PQo=",
-      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.3-instalador.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QlpoRml3dzh6T3dXOXNqTk9BT0pSNFZPTGpUYzZNYlZ6OUZpeWpXMzA0ZC9PZG9KNTJOcUplcjdmS1lVY3dJOTlEUzNib21vRVRSdElWbU8rZDNWRWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODc0MjM5CWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjQKalZ1cXA2RklpclV5Y016RWVaeDdPZ21zbnFjZVFoOGl0Y3dQU1hSY1hCZ2NmMy8rc3E2d0s4YU9HNldQMWVqTUtiOEdMWHZDYmtQWnBobFZXL2VxQVE9PQo=",
+      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.4-instalador.exe"
     }
   }
 }

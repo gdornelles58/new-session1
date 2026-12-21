@@ -39,7 +39,7 @@ python3 scripts/nova-versao.py 1.0.2 "O que mudou" --teste   # só gera, em dist
 python3 scripts/nova-versao.py 1.0.2 "O que mudou"           # gera e publica em dist/
 git add -A dist apps app-src && git add -f dist/*.zip && git commit -m "Versão 1.0.2" && git push
 ```
-O script recusa número igual ou menor que o publicado, sobe a versão uma vez só (pode testar e depois publicar o mesmo número), troca o `?v=` dos arquivos em `app-src/index.html` (para o WebView nunca usar CSS/JS antigo), gera o instalador e o `.apk` assinados, troca os arquivos de `dist/` e escreve os dois `.json`. Em poucos minutos depois do push, os apps instalados mostram "Nova versão disponível".
+O script recusa número igual ou menor que o publicado, sobe a versão uma vez só (pode testar e depois publicar o mesmo número, desde que ninguém tenha instalado o teste; se instalou e o código mudou, publique um número maior, senão esse aparelho não atualiza), troca o `?v=` dos arquivos em `app-src/index.html` (para o WebView nunca usar CSS/JS antigo), gera o instalador e o `.apk` assinados, troca os arquivos de `dist/` e escreve os dois `.json`. Em poucos minutos depois do push, os apps instalados mostram "Nova versão disponível".
 
 **As chaves (guarde com cuidado, NUNCA no GitHub):**
 

@@ -1,8 +1,8 @@
 {
-  "versao": "1.0.3",
-  "codigo": 4,
-  "notas": "Nova aba Engates / Pinos: catálogo Hidrauservice, busca, identificação pela foto e pedido com a quantidade no fim de cada item.",
-  "data": "2026-12-21T17:22:38Z",
-  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.3.apk",
-  "sha256": "402864f08faf0d97dda3f4b5c8cab62eb5ef25d41d37adff489049f348ceb40e"
+  "versao": "1.0.4",
+  "codigo": 5,
+  "notas": "Pedido de Engates / Pinos com a quantidade no fim de cada item, ex.: (10 unidades).",
+  "data": "2026-12-21T17:30:55Z",
+  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.4.apk",
+  "sha256": "90c4f559582ad6ba373183b3446a2592330c7026bb3d2b895b41a50bd5cfde33"
 }

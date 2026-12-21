@@ -6,7 +6,9 @@ Uso (na raiz do repositório):
         Só gera e põe em dist-teste/ (fora do GitHub). Ninguém recebe nada.
     python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão"
         Gera e publica em dist/ (depois do push, os apps instalados atualizam).
-Pode rodar --teste e depois publicar com o MESMO número: a versão só sobe uma vez.
+Pode rodar --teste e depois publicar com o MESMO número só se ninguém instalou o teste.
+Se a versão de teste foi instalada e o código mudou depois, publique com um número
+maior: um aparelho com o teste já se acha nessa versão e não atualiza.
 
 O que faz:
   1. Sobe o número da versão (Tauri, Cargo, package.json e Android: versionCode +1).
