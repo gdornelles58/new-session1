@@ -41,9 +41,9 @@ const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'engates', 'egpedido',
 let lastView = 'welcome';
 function view(v) { VIEWS.forEach(x => show($('v-' + x), x === v)); if (v !== 'politica') lastView = v; scrollTo(0, 0); renderNav(v); }
 function renderNav(v) {
-  const it = []; const I = (k, label, icon, go) => it.push({ k, label, icon, go });
+  const it = []; const I = (k, label, icon, go, badge) => it.push({ k, label, icon, go, badge });
   if (!ST) { I('welcome', 'Início', 'home', () => view('welcome')); I('auth', 'Entrar', 'login', () => openAuth('login')); }
-  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('admin', 'Funcionários', 'building', () => renderAdmin()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('admin', 'Funcionários', 'building', () => renderAdmin(), ST.aguardando || 0); I('priv', 'Meus dados', 'user', () => openPriv()); }
   else if (ST.ativo) { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('priv', 'Meus dados', 'user', () => openPriv()); }
   else { I('link', 'Aguardando', 'link', () => renderLink()); I('priv', 'Meus dados', 'user', () => openPriv()); }
   I('politica', 'Privacidade', 'shield', () => view('politica'));
@@ -139,7 +139,7 @@ async function posLogin(fromLoginForm) {
   ST = data; touch();
   const { data: { user } } = await sb.auth.getUser(); ST.email = user?.email; ST.phone = user?.phone;
   show($('btnSair'), true); $('whoami').textContent = ST.nome;
-  clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => sb.rpc('heartbeat'), 60000);
+  clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => { sb.rpc('heartbeat'); if (ST && ST.admin) checarAguardando(); }, 60000);
   route(true);
 }
 $('f2fa').onsubmit = async e => {
@@ -240,6 +240,27 @@ function route(inicial) {
   if (inicial === true && Prefs.abrirTerminais()) return openTerm();
   renderHome();
 }
+
+/* ---------- administrador: cadastros aguardando liberação ---------- */
+// Todo funcionário que se cadastra nasce SEM acesso: só o administrador libera.
+function avisoAguardando() {
+  const n = (ST && ST.admin && ST.aguardando) || 0;
+  for (const id of ['pdAguarda', 'adAguarda']) {
+    const el = $(id); if (!el) continue;
+    show(el, n > 0);
+    el.innerHTML = n ? `<b>${n} ${n === 1 ? 'funcionário se cadastrou e aguarda' : 'funcionários se cadastraram e aguardam'} a sua liberação.</b> ${id === 'pdAguarda' ? '<button class="mini pri" type="button" data-ir-admin>Ver cadastros</button>' : 'Use <b>Liberar</b> ou <b>Negar</b> na lista abaixo.'}` : '';
+  }
+}
+async function checarAguardando() {
+  const { data } = await sb.rpc('meu_estado');
+  if (!data || !ST || !data.admin) return;
+  const antes = ST.aguardando || 0; ST.aguardando = data.aguardando || 0;
+  if (ST.aguardando !== antes) {
+    renderNav(lastView); avisoAguardando();
+    if (ST.aguardando > antes && !$('v-admin').classList.contains('hide')) renderAdmin();
+  }
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-ir-admin]')) renderAdmin(); });
 
 /* ---------- aguardando liberação ---------- */
 function renderLink() {
@@ -524,7 +545,7 @@ function renderConvTable() {
 /* ---------- todos os pedidos (administrador) ---------- */
 let PD_USERS = null;
 async function renderPedidos() {
-  view('pedidos'); msg($('pdMsg'), '');
+  view('pedidos'); msg($('pdMsg'), ''); avisoAguardando();
   if (!PD_USERS) {
     const { data } = await sb.rpc('admin_painel');
     PD_USERS = data?.pessoas || [];
@@ -548,11 +569,12 @@ $('pdWa').onclick = () => {
   window.abrirExterno('https://wa.me/?text=' + encodeURIComponent(t));
 };
 
-const ACAO_TXT = { liberar: 'liberou', suspender: 'suspendeu', remover: 'removeu', bloquear: 'bloqueou', desbloquear: 'desbloqueou', encerrar_sessoes: 'desconectou' };
+const ACAO_TXT = { liberar: 'liberou', negar: 'negou o acesso de', cadastrou: 'cadastrou e liberou', suspender: 'suspendeu', remover: 'removeu', bloquear: 'bloqueou', desbloquear: 'desbloqueou', encerrar_sessoes: 'desconectou' };
 let adOcupado = false;
 function adConta(c) {
+  const empresa = c.tipo && c.tipo !== 'pessoa';
   const tags = [
-    c.admin ? '' : (c.ativo ? '<span class="pill on">liberado</span>' : '<span class="pill pend">aguardando liberação</span>'),
+    empresa ? '<span class="pill bad">conta de empresa (desativada)</span>' : c.admin ? '' : (c.ativo ? '<span class="pill on">liberado</span>' : c.liberado_em ? '<span class="pill bad">suspenso</span>' : '<span class="pill pend">aguardando liberação</span>'),
     c.online ? '<span class="pill on">online</span>' : '<span class="pill">offline</span>',
     c.bloqueado ? '<span class="pill bad">bloqueado</span>' : '',
     c.confirmado ? '' : '<span class="pill pend">e-mail não confirmado</span>',
@@ -560,6 +582,9 @@ function adConta(c) {
     c.admin ? '<span class="pill">administrador</span>' : '',
   ].join(' ');
   const ult = `<div class="mute" style="font-size:13px;margin-top:4px">Último login: ${c.ultimo_login ? esc(fmtDate(c.ultimo_login)) : 'nunca'}</div>`;
+  const dd = `data-id="${esc(c.id)}" data-nome="${esc(c.nome)}"`;
+  if (!c.admin && !c.voce && empresa) return { tags: tags + ult, acoes: `<div class="row" style="gap:6px"><button class="mini perigo" data-ad="remover" ${dd}>Remover</button></div>` };
+  if (!c.admin && !c.voce && !c.ativo && !c.liberado_em) return { tags: tags + ult, acoes: `<div class="row" style="gap:6px"><button class="mini pri" data-ad="liberar" ${dd}>Liberar</button><button class="mini perigo" data-ad="negar" ${dd}>Negar</button></div>` };
   const acoes = (c.admin || c.voce) ? '<span class="mute" style="font-size:13px">—</span>' : `<div class="row" style="gap:6px">
     <button class="mini${c.ativo ? '' : ' pri'}" data-ad="${c.ativo ? 'suspender' : 'liberar'}" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">${c.ativo ? 'Suspender' : 'Liberar'}</button>
     <button class="mini" data-ad="${c.bloqueado ? 'desbloquear' : 'bloquear'}" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">${c.bloqueado ? 'Desbloquear' : 'Bloquear'}</button>
@@ -573,16 +598,45 @@ async function renderAdmin() {
   const { data: A, error } = await sb.rpc('admin_painel');
   if (error) { $('adStats').innerHTML = `<div class="msg err">${esc(tr(error))}</div>`; return; }
   PD_USERS = null;
-  $('adStats').innerHTML = [[A.pessoas.length, 'contas'], [A.aguardando || 0, 'aguardando liberação'], [A.pessoas.filter(p => p.online).length, 'online agora'], [A.total_pedidos, 'pedidos']].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('');
+  ST.aguardando = A.aguardando || 0; renderNav('admin'); avisoAguardando();
+  $('adStats').innerHTML = [[A.pessoas.filter(p => !p.tipo || p.tipo === 'pessoa').length, 'contas'], [A.aguardando || 0, 'aguardando liberação'], [A.pessoas.filter(p => p.online).length, 'online agora'], [A.total_pedidos, 'pedidos']].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('');
   $('adUsers').innerHTML = A.pessoas.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Pedidos</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${A.pessoas.map(p => { const x = adConta(p); return `<tr><td><b>${esc(p.nome)}</b>${p.voce ? ' <span class="mute">(você)</span>' : ''}<div class="ademail">${esc(p.email || '')}</div><div class="mute" style="font-size:13px">cadastro em ${esc(fmtDate(p.criado_em))}</div></td><td class="num">${p.pedidos ?? 0}</td><td>${x.tags}</td><td>${x.acoes}</td></tr>`; }).join('')}</tbody></table>` : '<p class="mute">Nenhuma conta ainda.</p>';
   $('adLog').innerHTML = A.historico.length ? `<ul class="adlog">${A.historico.map(h => `<li><span class="mute">${esc(fmtDate(h.quando))}</span> · Você ${esc(ACAO_TXT[h.acao] || h.acao)} <b>${esc(h.alvo)}</b></li>`).join('')}</ul>` : '<p class="mute">Nenhuma ação ainda.</p>';
   renderSec($('secAd'));
 }
+/* administrador cadastra um funcionário (a conta já nasce liberada) */
+function gerarSenha() {
+  const G = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%&*?'];
+  const r = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+  const ch = []; for (let i = 0; i < 12; i++) { const g = G[i < 4 ? i : r(4)]; ch.push(g[r(g.length)]); }
+  for (let i = ch.length - 1; i > 0; i--) { const j = r(i + 1); [ch[i], ch[j]] = [ch[j], ch[i]]; }
+  return ch.join('');
+}
+$('ncGerar').onclick = () => { $('ncSenha').value = gerarSenha(); $('ncSenha').type = 'text'; };
+$('fNovaConta').onsubmit = async e => {
+  e.preventDefault(); const M = $('ncMsg');
+  const nome = $('ncNome').value.trim(), email = $('ncEmail').value.trim().toLowerCase(), senha = $('ncSenha').value;
+  if (nome.length < 3) return msg(M, 'Escreva o nome completo do funcionário.');
+  if (!pwRule(senha)) return msg(M, 'A senha precisa de 10 caracteres ou mais, com maiúscula, minúscula, número e símbolo. Use "Gerar senha".');
+  const b = $('ncBtn'); b.disabled = true; msg(M, 'Criando a conta…', 'warn');
+  const { data, error } = await sb.functions.invoke('admin-contas', { body: { nome, email, senha } });
+  b.disabled = false;
+  let erro = data?.erro;
+  if (error && !erro) { try { erro = (await error.context.json()).erro; } catch { erro = 'Não foi possível criar a conta. Verifique a internet e tente de novo.'; } }
+  if (erro) return msg(M, erro);
+  $('fNovaConta').reset(); $('ncSenha').type = 'password';
+  M.className = 'msg ' + (data.aviso ? 'warn' : 'ok');
+  M.innerHTML = `<b>Conta criada${data.aviso ? '' : ' e liberada'}.</b> ${data.aviso ? esc(data.aviso) + ' ' : ''}Passe ao funcionário:<br>E-mail: <b>${esc(email)}</b><br>Senha: <b class="nc-senha">${esc(senha)}</b><br><span class="mute">Ele entra com esses dados e pode trocar a senha em "Esqueci a senha". Esta senha não aparece de novo.</span> <button class="mini" type="button" id="ncCopiar">Copiar</button>`;
+  show(M, true);
+  $('ncCopiar').onclick = async () => { try { await navigator.clipboard.writeText(`Pedidos Dorneles\nE-mail: ${email}\nSenha: ${senha}`); $('ncCopiar').textContent = 'Copiado'; } catch {} };
+  adOcupado = false; renderAdmin();
+};
 $('v-admin').addEventListener('click', async e => {
   const b = e.target.closest('[data-ad]'); if (!b) return;
   const { ad, id, nome } = b.dataset;
   const pergunta = {
     liberar: `Liberar "${nome}" para fazer pedidos?`,
+    negar: `Negar o acesso de "${nome}"?\n\nO cadastro é apagado e a pessoa não entra no aplicativo. Se foi engano, ela pode se cadastrar de novo.`,
     suspender: `Suspender o acesso de "${nome}" aos pedidos?\n\nA conta continua existindo e os pedidos dela também. Você pode liberar de novo depois.`,
     remover: `Remover a conta de "${nome}"?\n\nA pessoa perde o acesso e os dados pessoais dela são apagados. Os pedidos que ela fez continuam visíveis para você. Não dá para desfazer.`,
     bloquear: `Bloquear "${nome}"?\n\nA conta não consegue mais entrar e é desconectada em até 1 hora em todos os aparelhos. Você pode desbloquear depois.`,

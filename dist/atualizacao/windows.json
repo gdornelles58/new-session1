@@ -1,11 +1,11 @@
 {
-  "version": "1.0.4",
-  "notes": "Pedido de Engates / Pinos com a quantidade no fim de cada item, ex.: (10 unidades).",
-  "pub_date": "2026-12-21T17:30:55Z",
+  "version": "1.0.5",
+  "notes": "Administrador: aviso quando um funcionário se cadastra, botões Liberar e Negar, cadastro de funcionário pelo administrador.",
+  "pub_date": "2026-12-21T17:43:35Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QlpoRml3dzh6T3dXOXNqTk9BT0pSNFZPTGpUYzZNYlZ6OUZpeWpXMzA0ZC9PZG9KNTJOcUplcjdmS1lVY3dJOTlEUzNib21vRVRSdElWbU8rZDNWRWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODc0MjM5CWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuNF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjQKalZ1cXA2RklpclV5Y016RWVaeDdPZ21zbnFjZVFoOGl0Y3dQU1hSY1hCZ2NmMy8rc3E2d0s4YU9HNldQMWVqTUtiOEdMWHZDYmtQWnBobFZXL2VxQVE9PQo=",
-      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.4-instalador.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QmFGWWVNd1NRRlExWCtPSGY2UzBaa3dTL3RGZnJsYlFwNUJkaHRIM2pKTjBXQlg3SnNNdG9JcmRDNmRDdGhqNzY1WTRSb09PSVNSOXgreUtsVVBkQ3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODc0OTk0CWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuNV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjUKaXg1NzhqYWVLUnMzM1JrSEpuRldMTmhFdHlEMVdLMWl0Yy9aZGljNWRMaWV3TzVuMmViTFlCcHhkZzNPU2xtZDhLemRYWVhkbEc3Y3pGSUlLVCs5RHc9PQo=",
+      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.5-instalador.exe"
     }
   }
 }

@@ -18,6 +18,8 @@ Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O 
 | `scripts/nova-versao.py` | Lança uma versão nova (gera, assina e publica em `dist/`) |
 | `capacitor.config.json` | Configuração do Capacitor (`appId` `com.dornelesmango.pedidos`, `webDir` `app-src`) |
 | `supabase/migrations/001_pedidos_por_usuario.sql` | Regras de acesso novas (administrador e funcionários). Rode depois de `servidor/supabase/schema.sql` |
+| `supabase/migrations/002_admin_total.sql` | Sem contas de empresa: só pede quem o administrador liberou; ações Negar e Cadastrou; contador de cadastros aguardando. Rode depois da 001 |
+| `servidor/supabase/functions/admin-contas/` | O administrador cria a conta de um funcionário, já liberada (usa a chave de serviço, que só existe no servidor do Supabase). Deploy: `npx supabase functions deploy admin-contas --project-ref ffacfcfinlkwkjeccvxo` |
 | `servidor/supabase/functions/ler-foto/` | Função que lê a foto (exige login; aceita os apps Windows e Android). Modo padrão: código do terminal. `modo: "engates"`: os 3 a 5 itens do catálogo mais parecidos com a peça (`engates.ts`, gerado) |
 | `servidor/web/` | **Site antigo (descontinuado)**: veja abaixo |
 | `prototipo/` | Primeira versão (artefato do Claude), só para referência |
@@ -65,7 +67,7 @@ Os arquivos já compilados ficam em `dist/` (veja `dist/LEIA-ME.txt`).
 
 ## Primeira configuração do Supabase (uma vez)
 
-1. No **SQL Editor**, rode `servidor/supabase/schema.sql` (se ainda não rodou) e depois `supabase/migrations/001_pedidos_por_usuario.sql`.
+1. No **SQL Editor**, rode `servidor/supabase/schema.sql` (se ainda não rodou) depois `supabase/migrations/001_pedidos_por_usuario.sql` e `supabase/migrations/002_admin_total.sql`.
 2. Se ainda não é administrador, rode a linha do fim da migração com o seu e-mail.
 3. Envie a função de foto de novo, porque ela agora aceita os apps: `npx supabase functions deploy ler-foto --project-ref ffacfcfinlkwkjeccvxo` (na pasta `servidor`).
 

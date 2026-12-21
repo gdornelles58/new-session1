@@ -8,10 +8,10 @@
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
-<link rel="stylesheet" href="estilo.css?v=1.0.4">
+<link rel="stylesheet" href="estilo.css?v=1.0.5">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<script src="tema.js?v=1.0.4"></script>
+<script src="tema.js?v=1.0.5"></script>
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
@@ -272,6 +272,7 @@
 <section id="v-pedidos" class="hide">
   <h1>Pedidos</h1>
   <p class="mute">Todos os pedidos de todos os funcionários. Só você (administrador) vê esta tela.</p>
+  <div class="msg warn aguarda hide" id="pdAguarda" role="status"></div>
   <div class="card">
     <div class="filtros">
       <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
@@ -290,10 +291,22 @@
 <!-- ADMIN -->
 <section id="v-admin" class="hide">
   <h1>Funcionários</h1>
-  <p class="mute">Libere quem acabou de se cadastrar, suspenda o acesso aos pedidos, bloqueie, desconecte ou remova contas. CPF, telefone, nascimento e senhas ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
+  <p class="mute">Todo funcionário que se cadastra fica sem acesso até você liberar. Aqui você libera ou nega cadastros, cria contas, suspende, bloqueia, desconecta ou remove. CPF, telefone, nascimento e senhas ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
+  <div class="msg warn aguarda hide" id="adAguarda" role="status"></div>
   <div class="stats" id="adStats"></div>
   <div class="msg" id="adMsg"></div>
   <div class="card"><h3>Contas</h3><div id="adUsers"></div></div>
+  <div class="card">
+    <h3>Adicionar funcionário</h3>
+    <p class="mute" style="margin-top:0;font-size:14px">A conta já nasce liberada para fazer pedidos. Passe o e-mail e a senha ao funcionário.</p>
+    <form id="fNovaConta" class="nc-form" autocomplete="off">
+      <div><label for="ncNome">Nome completo</label><input id="ncNome" required maxlength="80" autocomplete="off"></div>
+      <div><label for="ncEmail">E-mail</label><input id="ncEmail" type="email" required maxlength="254" autocomplete="off"></div>
+      <div><label for="ncSenha">Senha inicial</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="ncSenha" type="password" required maxlength="72" autocomplete="new-password" style="flex:1;min-width:0"><button class="mini" type="button" id="ncGerar">Gerar senha</button></div></div>
+      <div><button class="pri" id="ncBtn" type="submit">Criar conta</button></div>
+    </form>
+    <div class="msg" id="ncMsg" aria-live="polite"></div>
+  </div>
   <div class="card"><h3>Senhas</h3><p class="mute" style="margin:0">Nenhuma senha pode ser vista, nem por você, nem pelo Supabase: o sistema guarda só um código embaralhado que não volta a ser a senha. Se alguém esqueceu a senha, a pessoa usa <b>Esqueci a senha</b> na tela de login. Se a senha pode ter vazado, use <b>Desconectar</b> e peça para a pessoa criar uma nova pelo <b>Esqueci a senha</b>.</p></div>
   <div class="card"><h3>Histórico do administrador</h3><div id="adLog"></div></div>
   <div class="card" id="secAd"></div>
@@ -363,14 +376,14 @@
 </main>
 
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=1.0.4"></script>
-<script src="catalogo.js?v=1.0.4"></script>
-<script src="lote.js?v=1.0.4"></script>
-<script src="olho.js?v=1.0.4"></script>
-<script src="nav.js?v=1.0.4"></script>
-<script src="nativo.js?v=1.0.4"></script>
-<script src="atualizacao.js?v=1.0.4"></script>
-<script src="engates.js?v=1.0.4"></script>
-<script src="app.js?v=1.0.4"></script>
+<script src="config.js?v=1.0.5"></script>
+<script src="catalogo.js?v=1.0.5"></script>
+<script src="lote.js?v=1.0.5"></script>
+<script src="olho.js?v=1.0.5"></script>
+<script src="nav.js?v=1.0.5"></script>
+<script src="nativo.js?v=1.0.5"></script>
+<script src="atualizacao.js?v=1.0.5"></script>
+<script src="engates.js?v=1.0.5"></script>
+<script src="app.js?v=1.0.5"></script>
 </body>
 </html>

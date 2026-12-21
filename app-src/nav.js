@@ -21,7 +21,7 @@
     render(items, ativo) {
       for (const id of ['sideNav', 'pillNav']) {
         const el = document.getElementById(id); if (!el) continue;
-        el.innerHTML = items.map(i => `<button type="button" data-k="${esc(i.k)}" class="${i.k === ativo ? 'on' : ''}"${i.k === ativo ? ' aria-current="page"' : ''}>${ICON[i.icon] || ''}<span>${esc(i.label)}</span></button>`).join('');
+        el.innerHTML = items.map(i => `<button type="button" data-k="${esc(i.k)}" class="${i.k === ativo ? 'on' : ''}"${i.k === ativo ? ' aria-current="page"' : ''}>${ICON[i.icon] || ''}<span>${esc(i.label)}</span>${i.badge ? `<b class="nav-badge" aria-label="${esc(i.badge)} aguardando">${esc(i.badge)}</b>` : ''}</button>`).join('');
         el.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) items.find(x => String(x.k) === b.dataset.k)?.go(); };
         if (id === 'pillNav') el.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
       }

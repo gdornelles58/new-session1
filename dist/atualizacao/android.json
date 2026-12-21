@@ -1,8 +1,8 @@
 {
-  "versao": "1.0.4",
-  "codigo": 5,
-  "notas": "Pedido de Engates / Pinos com a quantidade no fim de cada item, ex.: (10 unidades).",
-  "data": "2026-12-21T17:30:55Z",
-  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.4.apk",
-  "sha256": "90c4f559582ad6ba373183b3446a2592330c7026bb3d2b895b41a50bd5cfde33"
+  "versao": "1.0.5",
+  "codigo": 6,
+  "notas": "Administrador: aviso quando um funcionário se cadastra, botões Liberar e Negar, cadastro de funcionário pelo administrador.",
+  "data": "2026-12-21T17:43:35Z",
+  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.5.apk",
+  "sha256": "de1943fe33ab4e6503209c5c6e62ac2ebb719ee88d2f5b81e0883e0be2bbfe3c"
 }
