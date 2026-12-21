@@ -1,8 +1,9 @@
 # bundle_repo.txt — gdornelles58/new-session1
-# 42 arquivos
+# 48 arquivos
 
 #   .mcp.json
 #   app-src/app.js
+#   app-src/atualizacao.js
 #   app-src/catalogo.js
 #   app-src/config.js
 #   app-src/estilo.css
@@ -12,6 +13,10 @@
 #   app-src/nav.js
 #   app-src/olho.js
 #   app-src/tema.js
+#   apps/android/app/build.gradle
+#   apps/android/app/src/main/AndroidManifest.xml
+#   apps/android/app/src/main/java/com/dornelesmango/pedidos/AtualizadorPlugin.java
+#   apps/android/app/src/main/java/com/dornelesmango/pedidos/MainActivity.java
 #   apps/desktop/package.json
 #   apps/desktop/src-tauri/Cargo.toml
 #   apps/desktop/src-tauri/build.rs
@@ -28,6 +33,7 @@
 #   prototipo/lote.js
 #   prototipo/nav.js
 #   prototipo/olho.js
+#   scripts/nova-versao.py
 #   servidor/supabase/functions/ler-foto/index.ts
 #   servidor/supabase/schema.sql
 #   servidor/web/app.js
@@ -48,7 +54,6 @@
 ================================================================================
 # ARQUIVO: .mcp.json
 ================================================================================
-
 {
   "mcpServers": {
     "supabase": {
@@ -62,7 +67,6 @@
 ================================================================================
 # ARQUIVO: app-src/app.js
 ================================================================================
-
 /* Pedidos Dorneles: versão interna (apps Windows e Android) com Supabase.
    Administrador vê/edita/exclui todos os pedidos; funcionário vê e cria só os próprios. */
 'use strict';
@@ -639,9 +643,135 @@ setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAd
 
 
 ================================================================================
+# ARQUIVO: app-src/atualizacao.js
+================================================================================
+/* Atualização automática dos aplicativos.
+   - Windows (Tauri): o plugin "updater" lê dist/atualizacao/windows.json no GitHub,
+     confere a assinatura digital do instalador e instala por cima da versão antiga.
+   - Android (Capacitor): lê dist/atualizacao/android.json, baixa o .apk, confere o
+     SHA-256 e abre o instalador do Android ("Atualizar"). O Android também só aceita
+     se o .apk tiver a mesma assinatura da versão instalada.
+   - No navegador comum, não faz nada. */
+(function () {
+  const BASE = 'https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/atualizacao/';
+  const T = window.__TAURI__;
+  const CAP = window.Capacitor;
+  const PLAT = T && T.updater ? 'windows'
+    : (CAP && CAP.isNativePlatform && CAP.isNativePlatform() && CAP.Plugins && CAP.Plugins.Atualizador ? 'android' : null);
+  if (!PLAT) return;
+
+  const $ = id => document.getElementById(id);
+  let pendente = null;      // atualização encontrada
+  let instalando = false;
+  let versaoAtual = '';
+
+  // compara "1.2.10" com "1.2.9"
+  function maior(a, b) {
+    const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+    const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d > 0;
+    }
+    return false;
+  }
+
+  async function lerVersao() {
+    try {
+      if (PLAT === 'windows') versaoAtual = await T.app.getVersion();
+      else versaoAtual = (await CAP.Plugins.Atualizador.info()).versao;
+    } catch (e) { versaoAtual = ''; }
+    const el = $('verAtual');
+    if (el) el.textContent = 'Versão ' + (versaoAtual || '—');
+    const card = $('privVersao');
+    if (card) card.hidden = false;
+  }
+
+  async function procurar() {
+    if (PLAT === 'windows') {
+      const up = await T.updater.check();
+      return up ? { versao: up.version, notas: up.body || '', win: up } : null;
+    }
+    const r = await fetch(BASE + 'android.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!j || !j.versao || !j.url || !j.sha256) return null;
+    if (!/^https:\/\/(raw\.githubusercontent\.com|github\.com)\//.test(j.url)) return null;
+    return maior(j.versao, versaoAtual) ? { versao: j.versao, notas: j.notas || '', url: j.url, sha256: j.sha256 } : null;
+  }
+
+  function mostrar(up) {
+    pendente = up;
+    $('atuTit').textContent = 'Nova versão ' + up.versao + ' disponível';
+    $('atuTxt').textContent = up.notas || 'Toque em Atualizar para instalar. Seus dados e o login continuam.';
+    $('atuOk').disabled = false; $('atuDepois').disabled = false;
+    $('atuOk').textContent = 'Atualizar';
+    $('atuBar').hidden = false;
+  }
+
+  function info(txt) { const el = $('verInfo'); if (el) el.textContent = txt; }
+
+  async function verificar(manual) {
+    if (instalando) return;
+    try {
+      if (manual) info('Procurando…');
+      const up = await procurar();
+      if (up) { mostrar(up); info('Versão ' + up.versao + ' disponível.'); }
+      else if (manual) info('Você já está com a versão mais nova.');
+    } catch (e) {
+      if (manual) info('Não deu para procurar agora. Confira a internet e tente de novo.');
+    }
+  }
+
+  async function instalar() {
+    if (!pendente || instalando) return;
+    instalando = true;
+    $('atuOk').disabled = true; $('atuDepois').disabled = true;
+    const txt = $('atuTxt');
+    try {
+      if (PLAT === 'windows') {
+        let total = 0, baixado = 0;
+        await pendente.win.downloadAndInstall(ev => {
+          if (ev.event === 'Started') total = ev.data.contentLength || 0;
+          else if (ev.event === 'Progress') {
+            baixado += ev.data.chunkLength || 0;
+            txt.textContent = total ? 'Baixando… ' + Math.min(100, Math.round(baixado * 100 / total)) + '%' : 'Baixando…';
+          } else if (ev.event === 'Finished') txt.textContent = 'Instalando… o aplicativo vai reabrir sozinho.';
+        });
+        await T.process.relaunch();
+      } else {
+        txt.textContent = 'Baixando a nova versão…';
+        await CAP.Plugins.Atualizador.instalar({ url: pendente.url, sha256: pendente.sha256 });
+        txt.textContent = 'Confirme em "Atualizar" na tela do Android.';
+        instalando = false;
+        $('atuOk').disabled = false; $('atuDepois').disabled = false;
+        $('atuOk').textContent = 'Tentar de novo';
+      }
+    } catch (e) {
+      instalando = false;
+      $('atuOk').disabled = false; $('atuDepois').disabled = false;
+      $('atuOk').textContent = 'Tentar de novo';
+      txt.textContent = 'Não deu para atualizar (' + ((e && e.message) || e || 'erro') + '). Confira a internet e tente de novo.';
+    }
+  }
+
+  function iniciar() {
+    $('atuOk').addEventListener('click', instalar);
+    $('atuDepois').addEventListener('click', () => { $('atuBar').hidden = true; });
+    const btn = $('verBtn');
+    if (btn) btn.addEventListener('click', () => verificar(true));
+    lerVersao().then(() => setTimeout(() => verificar(false), 2500));
+    setInterval(() => verificar(false), 6 * 60 * 60 * 1000); // de 6 em 6 horas
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+  else iniciar();
+})();
+
+
+================================================================================
 # ARQUIVO: app-src/catalogo.js
 ================================================================================
-
 /* Catálogo Multi Conexões: terminais prensáveis e adaptadores usados pela empresa.
    Fonte: catálogo "multiconexoes141014" (páginas 04 a 10).
    Usado pelo protótipo e pela versão com servidor. */
@@ -813,7 +943,6 @@ Responda só JSON: {"codigo":"string ou null","origem":"etiqueta|peca","confianc
 ================================================================================
 # ARQUIVO: app-src/config.js
 ================================================================================
-
 // Preencha com os dados do SEU projeto Supabase
 // (botão Connect do projeto, ou Project Settings > Data API e > API Keys).
 // A chave pública ("Publishable key" sb_publishable_... ou a antiga "anon public") pode ficar aqui:
@@ -831,7 +960,6 @@ window.CONFIG = {
 ================================================================================
 # ARQUIVO: app-src/estilo.css
 ================================================================================
-
 /* Dorneles Mango Hidráulica · Pedidos de terminais
    Visual claro no estilo Apple: fundo #F5F5F7, cartões brancos, bordas finíssimas,
    vidro fosco no menu. Azul = ações. Aço #3A5A78 = detalhes secundários.
@@ -1104,11 +1232,19 @@ button.perigo:hover{background:var(--badSoft)}
 details.colar{margin-top:16px;padding:12px 14px;border:var(--hair) solid var(--line);border-radius:14px;background:var(--tile)}
 details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 
+/* Aviso de atualização (apps Windows/Android) */
+.atu-bar{position:fixed;left:50%;transform:translateX(-50%);top:max(12px,env(safe-area-inset-top));z-index:50;width:min(560px,calc(100% - 24px));display:flex;align-items:center;gap:14px;background:var(--card);border:var(--hair) solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 10px 34px rgba(0,0,0,.18)}
+.atu-bar[hidden]{display:none}
+.atu-bar>div:first-child{flex:1;min-width:0}
+.atu-bar b{display:block;font-weight:600;font-size:16px}
+.atu-bar small{display:block;font-size:14px;color:var(--mute);line-height:1.35}
+.atu-acoes{display:flex;gap:8px;flex-shrink:0}
+@media(max-width:480px){.atu-bar{flex-direction:column;align-items:stretch}.atu-acoes button{flex:1}}
+
 
 ================================================================================
 # ARQUIVO: app-src/index.html
 ================================================================================
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -1117,7 +1253,7 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 <meta name="robots" content="noindex">
 <!-- Segurança: só carrega arquivos do próprio app e só conversa com o Supabase do projeto.
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
 <link rel="stylesheet" href="estilo.css">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
@@ -1127,6 +1263,10 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
 <body>
+<div id="atuBar" class="atu-bar" role="status" hidden>
+  <div><b id="atuTit">Nova versão disponível</b><small id="atuTxt"></small></div>
+  <div class="atu-acoes"><button type="button" id="atuDepois">Depois</button><button type="button" class="pri" id="atuOk">Atualizar</button></div>
+</div>
 <aside id="side">
   <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>Dorneles Mango</i></b></div>
   <nav id="sideNav" aria-label="Menu"></nav>
@@ -1400,6 +1540,14 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
       </div>
     </div>
 
+    <div class="card cfg app-only" id="privVersao" hidden>
+      <h3>Versão do aplicativo</h3>
+      <div class="cfg-linha">
+        <div><b id="verAtual">Versão</b><small class="mute" id="verInfo">O aplicativo procura atualizações sozinho ao abrir.</small></div>
+        <button type="button" id="verBtn">Procurar atualização</button>
+      </div>
+    </div>
+
     <div class="card zona-perigo">
       <h3>Excluir conta</h3>
       <p class="mute" style="font-size:15px">Apaga sua conta e seus dados. Não dá para desfazer.</p>
@@ -1431,6 +1579,7 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 <script src="olho.js"></script>
 <script src="nav.js"></script>
 <script src="nativo.js"></script>
+<script src="atualizacao.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
@@ -1439,7 +1588,6 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 ================================================================================
 # ARQUIVO: app-src/lote.js
 ================================================================================
-
 /* Leitura de várias fotos de terminais de uma vez.
    Usado pelo protótipo e pela versão com servidor.
    Lote({ root, read, onAdd, convert })
@@ -1613,7 +1761,6 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 ================================================================================
 # ARQUIVO: app-src/nativo.js
 ================================================================================
-
 /* Ajustes para rodar como aplicativo (Windows/Tauri e Android/Capacitor).
    - Links externos (WhatsApp, e-mail, telefone) abrem no navegador/app do sistema.
    - No navegador comum, nada muda. */
@@ -1643,7 +1790,6 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 ================================================================================
 # ARQUIVO: app-src/nav.js
 ================================================================================
-
 /* Menu: lateral no computador, pílula flutuante no celular.
    Nav.render([{k, label, icon, go}], ativo) */
 (function () {
@@ -1686,7 +1832,6 @@ new MutationObserver(() => {
 ================================================================================
 # ARQUIVO: app-src/olho.js
 ================================================================================
-
 /* Botão de olho para mostrar ou esconder a senha em todos os campos de senha. */
 (function () {
   const ABERTO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1714,7 +1859,6 @@ new MutationObserver(() => {
 ================================================================================
 # ARQUIVO: app-src/tema.js
 ================================================================================
-
 /* Preferências locais deste aparelho (não vão para o servidor).
    Carregado no <head> para aplicar o tema antes de a página aparecer.
    dm_theme: 'auto' | 'light' | 'dark'
@@ -1751,13 +1895,264 @@ new MutationObserver(() => {
 
 
 ================================================================================
+# ARQUIVO: apps/android/app/build.gradle
+================================================================================
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "com.dornelesmango.pedidos"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.dornelesmango.pedidos"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode 2
+        versionName "1.0.1"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Assinatura: apps/android/keystore.properties (fora do GitHub). Toda versão nova
+    // TEM que usar a mesma chave, senão o Android recusa atualizar por cima.
+    def ksFile = rootProject.file('keystore.properties')
+    signingConfigs {
+        if (ksFile.exists()) {
+            def ks = new Properties()
+            ksFile.withInputStream { ks.load(it) }
+            release {
+                storeFile file(ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (ksFile.exists()) signingConfig signingConfigs.release
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+
+================================================================================
+# ARQUIVO: apps/android/app/src/main/AndroidManifest.xml
+================================================================================
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permissões -->
+    <!-- Internet: falar com o Supabase (login, pedidos, leitura de foto) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Câmera: botão "Tirar foto" da caixinha em Terminais -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Atualização: abrir o instalador do Android com a versão nova baixada do GitHub -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>
+
+
+================================================================================
+# ARQUIVO: apps/android/app/src/main/java/com/dornelesmango/pedidos/AtualizadorPlugin.java
+================================================================================
+package com.dornelesmango.pedidos;
+
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import android.os.Build;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
+/**
+ * Atualização do app pelo próprio app (sem Play Store).
+ * info(): versão instalada.
+ * instalar({url, sha256}): baixa o .apk (só do GitHub, por HTTPS), confere o SHA-256
+ * e abre o instalador do Android. O Android ainda pede a confirmação da pessoa e só
+ * aceita se o .apk tiver a mesma assinatura digital da versão instalada.
+ */
+@CapacitorPlugin(name = "Atualizador")
+public class AtualizadorPlugin extends Plugin {
+
+    @PluginMethod
+    public void info(PluginCall call) {
+        try {
+            PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            long codigo = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            JSObject r = new JSObject();
+            r.put("versao", pi.versionName);
+            r.put("codigo", codigo);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Não deu para ler a versão", e);
+        }
+    }
+
+    @PluginMethod
+    public void instalar(PluginCall call) {
+        final String url = call.getString("url", "");
+        final String sha = call.getString("sha256", "").toLowerCase();
+        if (!url.startsWith("https://raw.githubusercontent.com/") && !url.startsWith("https://github.com/")) {
+            call.reject("Endereço de atualização não permitido");
+            return;
+        }
+        if (!sha.matches("[0-9a-f]{64}")) {
+            call.reject("Atualização sem código de conferência");
+            return;
+        }
+        new Thread(() -> {
+            File dir = new File(getContext().getCacheDir(), "atualizacao");
+            File apk = new File(dir, "pedidos-dorneles.apk");
+            try {
+                dir.mkdirs();
+                for (File f : dir.listFiles()) f.delete();
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                con.setInstanceFollowRedirects(true);
+                con.setConnectTimeout(20000);
+                con.setReadTimeout(60000);
+                if (con.getResponseCode() != 200) throw new Exception("HTTP " + con.getResponseCode());
+                if (!con.getURL().getProtocol().equals("https")) throw new Exception("Conexão não segura");
+                try (InputStream in = con.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    long total = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > 200L * 1024 * 1024) throw new Exception("Arquivo grande demais");
+                        md.update(buf, 0, n);
+                        out.write(buf, 0, n);
+                    }
+                } finally {
+                    con.disconnect();
+                }
+                StringBuilder hex = new StringBuilder();
+                for (byte b : md.digest()) hex.append(String.format("%02x", b));
+                if (!hex.toString().equals(sha)) {
+                    apk.delete();
+                    throw new Exception("Arquivo baixado não confere");
+                }
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+                Intent it = new Intent(Intent.ACTION_VIEW);
+                it.setDataAndType(uri, "application/vnd.android.package-archive");
+                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(it);
+                call.resolve();
+            } catch (Exception e) {
+                apk.delete();
+                call.reject(e.getMessage() != null ? e.getMessage() : "Falha ao baixar", e);
+            }
+        }).start();
+    }
+}
+
+
+================================================================================
+# ARQUIVO: apps/android/app/src/main/java/com/dornelesmango/pedidos/MainActivity.java
+================================================================================
+package com.dornelesmango.pedidos;
+
+import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(AtualizadorPlugin.class);
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+    }
+}
+
+
+================================================================================
 # ARQUIVO: apps/desktop/package.json
 ================================================================================
-
 {
   "name": "pedidos-dorneles-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pedidos Dorneles para Windows (Tauri). A interface fica em ../../app-src.",
   "scripts": {
     "tauri": "tauri",
@@ -1775,10 +2170,9 @@ new MutationObserver(() => {
 ================================================================================
 # ARQUIVO: apps/desktop/src-tauri/Cargo.toml
 ================================================================================
-
 [package]
 name = "pedidos-dorneles"
-version = "1.0.0"
+version = "1.0.1"
 description = "Pedidos Dorneles - Dorneles Mango Hidráulica"
 authors = ["Dorneles Mango Hidráulica"]
 edition = "2021"
@@ -1793,6 +2187,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+serde_json = "1"
 
 [profile.release]
 codegen-units = 1
@@ -1805,7 +2202,6 @@ strip = true
 ================================================================================
 # ARQUIVO: apps/desktop/src-tauri/build.rs
 ================================================================================
-
 fn main() {
     tauri_build::build()
 }
@@ -1814,23 +2210,34 @@ fn main() {
 ================================================================================
 # ARQUIVO: apps/desktop/src-tauri/capabilities/default.json
 ================================================================================
-
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões da janela principal: só abrir links externos (WhatsApp, e-mail, telefone).",
-  "windows": ["main"],
+  "description": "Permissões da janela principal: abrir links externos (WhatsApp, e-mail, telefone), procurar/instalar atualização e reabrir o app.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://wa.me/*" },
-        { "url": "https://api.whatsapp.com/*" },
-        { "url": "mailto:*" },
-        { "url": "tel:*" }
+        {
+          "url": "https://wa.me/*"
+        },
+        {
+          "url": "https://api.whatsapp.com/*"
+        },
+        {
+          "url": "mailto:*"
+        },
+        {
+          "url": "tel:*"
+        }
       ]
-    }
+    },
+    "updater:default",
+    "process:allow-restart"
   ]
 }
 
@@ -1838,14 +2245,16 @@ fn main() {
 ================================================================================
 # ARQUIVO: apps/desktop/src-tauri/src/lib.rs
 ================================================================================
-
 // Pedidos Dorneles (Windows). A interface é a pasta app-src/ (HTML/CSS/JS):
 // edite lá e rode o build de novo. Aqui só abre a janela e permite abrir
-// links externos (WhatsApp, e-mail) no navegador do sistema.
+// links externos (WhatsApp, e-mail) no navegador do sistema e se atualizar
+// sozinho (plugin updater; ver dist/atualizacao/windows.json).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .run(tauri::generate_context!())
         .expect("erro ao abrir o Pedidos Dorneles");
 }
@@ -1854,7 +2263,6 @@ pub fn run() {
 ================================================================================
 # ARQUIVO: apps/desktop/src-tauri/src/main.rs
 ================================================================================
-
 // Sem janela de console no Windows (release)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -1866,11 +2274,10 @@ fn main() {
 ================================================================================
 # ARQUIVO: apps/desktop/src-tauri/tauri.conf.json
 ================================================================================
-
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pedidos Dorneles",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "com.dornelesmango.pedidos",
   "build": {
     "frontendDist": "../../../app-src"
@@ -1894,7 +2301,9 @@ fn main() {
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "Dorneles Mango Hidráulica",
     "shortDescription": "Pedidos de terminais",
     "icon": [
@@ -1904,10 +2313,26 @@ fn main() {
       "icons/icon.ico"
     ],
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
       "nsis": {
-        "languages": ["PortugueseBR"],
+        "languages": [
+          "PortugueseBR"
+        ],
         "installMode": "currentUser"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA1NzA4ODFGRTUyQkQzNjIKUldSaTB5dmxINGh3QlZWRGw4NEUwejRWcEpMMktXcmZKcno5ZTZFQVdRN3Q3UGZ4dThMdktHMTAK",
+      "endpoints": [
+        "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/atualizacao/windows.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }
@@ -1917,7 +2342,6 @@ fn main() {
 ================================================================================
 # ARQUIVO: capacitor.config.json
 ================================================================================
-
 {
   "appId": "com.dornelesmango.pedidos",
   "appName": "Pedidos Dorneles",
@@ -1937,7 +2361,6 @@ fn main() {
 ================================================================================
 # ARQUIVO: netlify.toml
 ================================================================================
-
 # DESCONTINUADO: o site foi substituído pelos apps Windows/Android (veja README.md).
 # Este arquivo só vale enquanto o projeto existir na Netlify.
 # Netlify: publica só a pasta do site. Não há etapa de build.
@@ -1949,7 +2372,6 @@ fn main() {
 ================================================================================
 # ARQUIVO: package.json
 ================================================================================
-
 {
   "name": "pedidos-dorneles",
   "private": true,
@@ -1975,7 +2397,6 @@ fn main() {
 ================================================================================
 # ARQUIVO: prototipo/catalogo.js
 ================================================================================
-
 /* Catálogo Multi Conexões: terminais prensáveis e adaptadores usados pela empresa.
    Fonte: catálogo "multiconexoes141014" (páginas 04 a 10).
    Usado pelo protótipo e pela versão com servidor. */
@@ -2147,7 +2568,6 @@ Responda só JSON: {"codigo":"string ou null","origem":"etiqueta|peca","confianc
 ================================================================================
 # ARQUIVO: prototipo/estilo.css
 ================================================================================
-
 /* Pedidos de terminais: visual de galeria (branco limpo, títulos serifados,
    cartões em moldura, pílulas). Vale para o protótipo e para a versão com servidor. */
 :root{color-scheme:light dark;
@@ -2295,7 +2715,6 @@ button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 ================================================================================
 # ARQUIVO: prototipo/index.html
 ================================================================================
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -2883,7 +3302,6 @@ $('fLink').addEventListener('submit',()=>{const u=S&&DB.users[S.id];if(u){u.link
 ================================================================================
 # ARQUIVO: prototipo/lote.js
 ================================================================================
-
 /* Leitura de várias fotos de terminais de uma vez.
    Usado pelo protótipo e pela versão com servidor.
    Lote({ root, read, onAdd, convert })
@@ -3051,7 +3469,6 @@ $('fLink').addEventListener('submit',()=>{const u=S&&DB.users[S.id];if(u){u.link
 ================================================================================
 # ARQUIVO: prototipo/nav.js
 ================================================================================
-
 /* Menu: lateral no computador, pílula flutuante no celular.
    Nav.render([{k, label, icon, go}], ativo) */
 (function () {
@@ -3092,7 +3509,6 @@ new MutationObserver(() => {
 ================================================================================
 # ARQUIVO: prototipo/olho.js
 ================================================================================
-
 /* Botão de olho para mostrar ou esconder a senha em todos os campos de senha. */
 (function () {
   const ABERTO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -3118,9 +3534,112 @@ new MutationObserver(() => {
 
 
 ================================================================================
+# ARQUIVO: scripts/nova-versao.py
+================================================================================
+#!/usr/bin/env python3
+"""Lança uma versão nova dos aplicativos (Windows + Android) com atualização automática.
+
+Uso (na raiz do repositório):
+    python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão"
+
+O que faz:
+  1. Sobe o número da versão (Tauri, Cargo, package.json e Android: versionCode +1).
+  2. Gera o instalador do Windows assinado para atualização (precisa das variáveis
+     TAURI_SIGNING_PRIVATE_KEY e TAURI_SIGNING_PRIVATE_KEY_PASSWORD).
+  3. Gera o .apk release assinado (precisa de apps/android/keystore.properties).
+  4. Copia para dist/, apaga os da versão anterior e escreve
+     dist/atualizacao/windows.json e android.json.
+Depois é só: git add -A dist apps app-src && git add -f dist/*.zip && git commit && git push.
+Os apps instalados veem a versão nova em até alguns minutos (ao abrir ou a cada 6 horas).
+
+As chaves NUNCA vão para o GitHub. Sem a mesma chave, os apps instalados recusam a atualização.
+"""
+import datetime, glob, hashlib, json, os, re, shutil, subprocess, sys
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+URL = "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/"
+DESK = os.path.join(RAIZ, "apps/desktop")
+ANDR = os.path.join(RAIZ, "apps/android")
+
+
+def sh(cmd, cwd, env=None):
+    print("$", cmd)
+    subprocess.run(cmd, shell=True, cwd=cwd, check=True, env=env)
+
+
+def trocar(caminho, padrao, novo):
+    s = open(caminho, encoding="utf-8").read()
+    s2, n = re.subn(padrao, novo, s, count=1, flags=re.M)
+    if not n:
+        sys.exit(f"Não achei {padrao!r} em {caminho}")
+    open(caminho, "w", encoding="utf-8").write(s2)
+
+
+def main():
+    if len(sys.argv) < 2 or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
+        sys.exit(__doc__)
+    v = sys.argv[1]
+    notas = sys.argv[2] if len(sys.argv) > 2 else f"Versão {v}"
+    for var in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
+        if not os.environ.get(var):
+            sys.exit(f"Falta a variável {var} (chave de atualização do Windows). Veja README.md.")
+    if not os.path.exists(os.path.join(ANDR, "keystore.properties")):
+        sys.exit("Falta apps/android/keystore.properties (assinatura do Android). Veja README.md.")
+
+    # 1. versões
+    conf = os.path.join(DESK, "src-tauri/tauri.conf.json")
+    c = json.load(open(conf, encoding="utf-8")); c["version"] = v
+    json.dump(c, open(conf, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    pj = os.path.join(DESK, "package.json")
+    j = json.load(open(pj, encoding="utf-8")); j["version"] = v
+    json.dump(j, open(pj, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    trocar(os.path.join(DESK, "src-tauri/Cargo.toml"), r'^version = "[^"]+"', f'version = "{v}"')
+    gradle = os.path.join(ANDR, "app/build.gradle")
+    codigo = int(re.search(r"versionCode (\d+)", open(gradle).read()).group(1)) + 1
+    trocar(gradle, r"versionCode \d+", f"versionCode {codigo}")
+    trocar(gradle, r'versionName "[^"]+"', f'versionName "{v}"')
+
+    # 2. Windows
+    sh("npm install --no-audit --no-fund", DESK)
+    sh("./node_modules/.bin/tauri build --target x86_64-pc-windows-gnu", DESK)
+    nsis = os.path.join(DESK, "src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis")
+    exe = os.path.join(nsis, f"Pedidos Dorneles_{v}_x64-setup.exe")
+
+    # 3. Android
+    sh("npx cap sync android", RAIZ)
+    sh("./gradlew assembleRelease", ANDR)
+    apk = os.path.join(ANDR, "app/build/outputs/apk/release/app-release.apk")
+
+    # 4. dist/
+    for f in glob.glob(os.path.join(RAIZ, "dist/windows/*.exe")) + glob.glob(os.path.join(RAIZ, "dist/android/*.apk")):
+        os.remove(f)
+    nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
+    nome_apk = f"Pedidos-Dorneles-{v}.apk"
+    shutil.copy(exe, os.path.join(RAIZ, "dist/windows", nome_exe))
+    shutil.copy(apk, os.path.join(RAIZ, "dist/android", nome_apk))
+    agora = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    json.dump({"version": v, "notes": notas, "pub_date": agora, "platforms": {"windows-x86_64": {
+        "signature": open(exe + ".sig").read().strip(), "url": URL + "windows/" + nome_exe}}},
+        open(os.path.join(RAIZ, "dist/atualizacao/windows.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump({"versao": v, "codigo": codigo, "notas": notas, "data": agora, "url": URL + "android/" + nome_apk,
+               "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest()},
+              open(os.path.join(RAIZ, "dist/atualizacao/android.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    # pacote .zip para baixar no navegador (passa melhor pelos bloqueios de .exe)
+    import zipfile
+    zp = os.path.join(RAIZ, "dist/Pedidos-Dorneles-Windows.zip")
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(os.path.join(RAIZ, "dist/windows", nome_exe), "Pedidos Dorneles/" + nome_exe)
+        z.write(os.path.join(RAIZ, "dist/LEIA-ME.txt"), "Pedidos Dorneles/LEIA-ME.txt")
+    print(f"\nPronto: versão {v} (Android versionCode {codigo}) em dist/. Agora faça commit e push.")
+
+
+if __name__ == "__main__":
+    main()
+
+
+================================================================================
 # ARQUIVO: servidor/supabase/functions/ler-foto/index.ts
 ================================================================================
-
 // Função "ler-foto" (Supabase Edge Function).
 // Recebe a foto da caixinha, confere se a pessoa pode fazer pedidos
 // e pede ao Claude para ler o código do terminal.
@@ -3227,7 +3746,6 @@ Deno.serve(async (req) => {
 ================================================================================
 # ARQUIVO: servidor/supabase/schema.sql
 ================================================================================
-
 -- =====================================================================
 -- Pedidos de terminais: banco de dados (Supabase / PostgreSQL)
 -- Cole este arquivo inteiro em Supabase > SQL Editor > New query > Run.
@@ -3650,7 +4168,6 @@ revoke all on public.admins, public.leituras_foto, public.admin_log from authent
 ================================================================================
 # ARQUIVO: servidor/web/app.js
 ================================================================================
-
 /* Pedidos de terminais: versão com servidor (Supabase). */
 'use strict';
 {
@@ -4212,7 +4729,6 @@ setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAd
 ================================================================================
 # ARQUIVO: servidor/web/catalogo.js
 ================================================================================
-
 /* Catálogo Multi Conexões: terminais prensáveis e adaptadores usados pela empresa.
    Fonte: catálogo "multiconexoes141014" (páginas 04 a 10).
    Usado pelo protótipo e pela versão com servidor. */
@@ -4384,7 +4900,6 @@ Responda só JSON: {"codigo":"string ou null","origem":"etiqueta|peca","confianc
 ================================================================================
 # ARQUIVO: servidor/web/config.js
 ================================================================================
-
 // Preencha com os dados do SEU projeto Supabase
 // (botão Connect do projeto, ou Project Settings > Data API e > API Keys).
 // A chave pública ("Publishable key" sb_publishable_... ou a antiga "anon public") pode ficar aqui:
@@ -4398,7 +4913,6 @@ window.CONFIG = {
 ================================================================================
 # ARQUIVO: servidor/web/estilo.css
 ================================================================================
-
 /* Dorneles Mango Hidráulica · Pedidos de terminais
    Visual claro no estilo Apple: fundo #F5F5F7, cartões brancos, bordas finíssimas,
    vidro fosco no menu. Azul = ações. Aço #3A5A78 = detalhes secundários.
@@ -4667,7 +5181,6 @@ button.perigo:hover{background:var(--badSoft)}
 ================================================================================
 # ARQUIVO: servidor/web/index.html
 ================================================================================
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -5010,7 +5523,6 @@ button.perigo:hover{background:var(--badSoft)}
 ================================================================================
 # ARQUIVO: servidor/web/instalar.js
 ================================================================================
-
 /* Instalar como aplicativo (celular e computador).
    Chrome/Edge/Android: usa o convite de instalação do navegador.
    iPhone/iPad (Safari): mostra o passo a passo, porque a Apple não tem botão automático. */
@@ -5058,7 +5570,6 @@ button.perigo:hover{background:var(--badSoft)}
 ================================================================================
 # ARQUIVO: servidor/web/lote.js
 ================================================================================
-
 /* Leitura de várias fotos de terminais de uma vez.
    Usado pelo protótipo e pela versão com servidor.
    Lote({ root, read, onAdd, convert })
@@ -5232,7 +5743,6 @@ button.perigo:hover{background:var(--badSoft)}
 ================================================================================
 # ARQUIVO: servidor/web/manifest.json
 ================================================================================
-
 {
   "id": "./",
   "name": "Pedidos de terminais",
@@ -5288,7 +5798,6 @@ button.perigo:hover{background:var(--badSoft)}
 ================================================================================
 # ARQUIVO: servidor/web/nav.js
 ================================================================================
-
 /* Menu: lateral no computador, pílula flutuante no celular.
    Nav.render([{k, label, icon, go}], ativo) */
 (function () {
@@ -5330,7 +5839,6 @@ new MutationObserver(() => {
 ================================================================================
 # ARQUIVO: servidor/web/olho.js
 ================================================================================
-
 /* Botão de olho para mostrar ou esconder a senha em todos os campos de senha. */
 (function () {
   const ABERTO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -5358,7 +5866,6 @@ new MutationObserver(() => {
 ================================================================================
 # ARQUIVO: servidor/web/sw.js
 ================================================================================
-
 /* Deixa o aplicativo instalável e abre rápido mesmo com internet fraca.
    Só guarda os arquivos do próprio app. Nunca guarda dados de login,
    pedidos ou qualquer resposta do servidor (Supabase). */
@@ -5389,7 +5896,6 @@ self.addEventListener('fetch', e => {
 ================================================================================
 # ARQUIVO: servidor/web/tema.js
 ================================================================================
-
 /* Preferências locais deste aparelho (não vão para o servidor).
    Carregado no <head> para aplicar o tema antes de a página aparecer.
    dm_theme: 'auto' | 'light' | 'dark'
@@ -5428,7 +5934,6 @@ self.addEventListener('fetch', e => {
 ================================================================================
 # ARQUIVO: supabase/migrations/001_pedidos_por_usuario.sql
 ================================================================================
-
 -- =====================================================================
 -- 001: pedidos por usuário (apps internos Windows / Android)
 --

@@ -269,3 +269,12 @@ button.perigo:hover{background:var(--badSoft)}
 @media(max-width:720px){.filtros{grid-template-columns:1fr 1fr}.filtros>div:first-child,.filtros-btn{grid-column:1/-1}}
 details.colar{margin-top:16px;padding:12px 14px;border:var(--hair) solid var(--line);border-radius:14px;background:var(--tile)}
 details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
+
+/* Aviso de atualização (apps Windows/Android) */
+.atu-bar{position:fixed;left:50%;transform:translateX(-50%);top:max(12px,env(safe-area-inset-top));z-index:50;width:min(560px,calc(100% - 24px));display:flex;align-items:center;gap:14px;background:var(--card);border:var(--hair) solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 10px 34px rgba(0,0,0,.18)}
+.atu-bar[hidden]{display:none}
+.atu-bar>div:first-child{flex:1;min-width:0}
+.atu-bar b{display:block;font-weight:600;font-size:16px}
+.atu-bar small{display:block;font-size:14px;color:var(--mute);line-height:1.35}
+.atu-acoes{display:flex;gap:8px;flex-shrink:0}
+@media(max-width:480px){.atu-bar{flex-direction:column;align-items:stretch}.atu-acoes button{flex:1}}

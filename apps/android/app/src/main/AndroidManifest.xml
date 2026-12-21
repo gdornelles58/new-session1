@@ -43,4 +43,6 @@
     <!-- Câmera: botão "Tirar foto" da caixinha em Terminais -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Atualização: abrir o instalador do Android com a versão nova baixada do GitHub -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

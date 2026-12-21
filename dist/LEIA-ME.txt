@@ -1,24 +1,30 @@
-PEDIDOS DORNELES - aplicativos prontos (versão 1.0.0)
+PEDIDOS DORNELES - aplicativos prontos
+
+A PARTIR DA VERSÃO 1.0.1 O APLICATIVO SE ATUALIZA SOZINHO.
+Quem tem a 1.0.0 precisa instalar a versão nova uma única vez (por cima, sem
+desinstalar). Depois disso, quando sair versão nova, o app mostra
+"Nova versão disponível" > "Atualizar". Em "Meus dados" aparece a versão atual
+e o botão "Procurar atualização".
 
 WINDOWS (10 ou 11)
-  Opção 1 (recomendada): windows/Pedidos-Dorneles-1.0.0-instalador.exe
-    Dê dois cliques e siga. Cria atalho no menu Iniciar. Não precisa ser administrador.
-    Como o instalador não tem assinatura digital, o Windows pode mostrar
-    "O Windows protegeu o computador": clique em "Mais informações" > "Executar assim mesmo".
-  Opção 2 (sem instalar): pasta windows/portatil/
-    Copie a pasta inteira e abra "Pedidos Dorneles.exe".
-    O arquivo WebView2Loader.dll precisa ficar junto do .exe.
-  O app usa o Microsoft Edge WebView2, que já vem no Windows 10/11 atualizado
-  (o instalador baixa sozinho se faltar).
+  windows/Pedidos-Dorneles-<versão>-instalador.exe
+  (ou o pacote Pedidos-Dorneles-Windows.zip: extraia e rode o instalador)
+    Dê dois cliques e siga. Instala por cima da versão antiga, sem desinstalar.
+    Não precisa ser administrador.
+    Se aparecer "O Windows protegeu o computador":
+    "Mais informações" > "Executar assim mesmo".
+  Use o instalador: a antiga versão "sem instalar" (portátil) não se atualiza.
+  Se você usava a portátil, instale e pode apagar a pasta dela.
+  Atualização: o app baixa, confere a assinatura digital, instala e reabre sozinho.
 
 ANDROID (8.0 ou mais novo)
-  android/Pedidos-Dorneles-1.0.0.apk
+  android/Pedidos-Dorneles-<versão>.apk
     Mande o arquivo para o celular (WhatsApp, cabo, Google Drive) e toque nele.
-    O Android pede para permitir "instalar apps desconhecidos" do app usado para abrir: permita.
-    Na primeira foto, permita o uso da câmera.
-  Este APK é de teste (assinado com a chave de depuração). Funciona normalmente,
-  mas para publicar na Play Store é preciso gerar uma versão "release" assinada
-  (veja README.md).
+    Instala por cima da versão antiga, sem desinstalar; dados e login continuam.
+    O Android pede para permitir "instalar apps desconhecidos": permita.
+  Atualização: toque em "Atualizar" no aviso do app. Na primeira vez o Android
+  pede para permitir que o "Pedidos Dorneles" instale apps: permita e volte.
+  Depois confirme "Atualizar" na tela do Android.
 
-Estes arquivos foram gerados a partir da pasta app-src/. Mudou algo lá?
-Gere de novo (README.md, seção "Mudou algo na interface?").
+Estes arquivos foram gerados a partir da pasta app-src/ (veja README.md,
+seção "Lançar uma versão nova").

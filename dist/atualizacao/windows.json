@@ -1,0 +1,11 @@
+{
+  "version": "1.0.1",
+  "notes": "Atualização automática: a partir desta versão o aplicativo avisa e instala as novas versões sozinho.",
+  "pub_date": "2026-12-21T15:52:49Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QlNYc0lIb1llZXl1VnVuZURPUDBHWmlIN3lRbWlhTkFVZ0FlYlFaaWM2YXNIdEhLRU5VanBhb2lXUW01R1k3QlcyZk13WGhiUjhaUFg5S1RDR1didndNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODY4MjA2CWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjEKQVV2Uno4TTEwbGlPcDM0V0VKRHF2dDRmYUljcFY4cWlMNkIrcEdVSE5zeHdCa2IzOEpMazV0Q1VFREtEdjVsbGNwRngvKzFrTXE4VVUyYUVlVWFYQ0E9PQo=",
+      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.1-instalador.exe"
+    }
+  }
+}

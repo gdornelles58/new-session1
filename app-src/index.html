@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <!-- Segurança: só carrega arquivos do próprio app e só conversa com o Supabase do projeto.
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
 <link rel="stylesheet" href="estilo.css">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
@@ -16,6 +16,10 @@
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
 <body>
+<div id="atuBar" class="atu-bar" role="status" hidden>
+  <div><b id="atuTit">Nova versão disponível</b><small id="atuTxt"></small></div>
+  <div class="atu-acoes"><button type="button" id="atuDepois">Depois</button><button type="button" class="pri" id="atuOk">Atualizar</button></div>
+</div>
 <aside id="side">
   <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>Dorneles Mango</i></b></div>
   <nav id="sideNav" aria-label="Menu"></nav>
@@ -289,6 +293,14 @@
       </div>
     </div>
 
+    <div class="card cfg app-only" id="privVersao" hidden>
+      <h3>Versão do aplicativo</h3>
+      <div class="cfg-linha">
+        <div><b id="verAtual">Versão</b><small class="mute" id="verInfo">O aplicativo procura atualizações sozinho ao abrir.</small></div>
+        <button type="button" id="verBtn">Procurar atualização</button>
+      </div>
+    </div>
+
     <div class="card zona-perigo">
       <h3>Excluir conta</h3>
       <p class="mute" style="font-size:15px">Apaga sua conta e seus dados. Não dá para desfazer.</p>
@@ -320,6 +332,7 @@
 <script src="olho.js"></script>
 <script src="nav.js"></script>
 <script src="nativo.js"></script>
+<script src="atualizacao.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

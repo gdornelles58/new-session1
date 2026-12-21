@@ -9,33 +9,54 @@ Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O 
 
 | Pasta | O que é |
 |---|---|
-| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
+| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
 | `apps/desktop/` | App **Windows** (Tauri). Configuração em `apps/desktop/src-tauri/tauri.conf.json` |
 | `apps/android/` | App **Android** (Capacitor). Projeto Android Studio normal |
+| `dist/atualizacao/` | Arquivos que os apps leem para saber se há versão nova |
+| `scripts/nova-versao.py` | Lança uma versão nova (gera, assina e publica em `dist/`) |
 | `capacitor.config.json` | Configuração do Capacitor (`appId` `com.dornelesmango.pedidos`, `webDir` `app-src`) |
 | `supabase/migrations/001_pedidos_por_usuario.sql` | Regras de acesso novas (administrador e funcionários). Rode depois de `servidor/supabase/schema.sql` |
 | `servidor/supabase/functions/ler-foto/` | Função que lê a foto (exige login; aceita os apps Windows e Android) |
 | `servidor/web/` | **Site antigo (descontinuado)**: veja abaixo |
 | `prototipo/` | Primeira versão (artefato do Claude), só para referência |
 
-## Mudou algo na interface? Gere os apps de novo
+## Lançar uma versão nova (atualização automática)
 
-Edite os arquivos de `app-src/` e depois:
+Desde a versão 1.0.1, os apps procuram versão nova sozinhos: ao abrir e a cada 6 horas, e também pelo botão "Procurar atualização" em **Meus dados**. Eles leem `dist/atualizacao/windows.json` e `dist/atualizacao/android.json` aqui no GitHub.
 
-**Windows (.exe)**: no PC com Windows, instale [Node.js 24+](https://nodejs.org) e [Rust](https://rustup.rs) (o instalador do Rust oferece as *Visual Studio Build Tools*: aceite), e rode:
-```
-cd apps/desktop
-npm install
-npm run build
-```
-O instalador sai em `apps/desktop/src-tauri/target/release/bundle/nsis/`.
+- **Windows:** baixa o instalador novo, confere a assinatura digital (plugin `updater` do Tauri), instala por cima e reabre.
+- **Android:** baixa o `.apk`, confere o SHA-256 e abre o instalador do Android. A pessoa toca em **Atualizar**. O Android só aceita se o `.apk` tiver a mesma assinatura da versão instalada.
 
-**Android (.apk)**: com [Node.js 24+](https://nodejs.org) e o [Android Studio](https://developer.android.com/studio) instalados, rode:
+Mudanças no Supabase (regras, funções, leitura de foto) valem na hora, sem versão nova. Versão nova só é preciso quando muda algo em `app-src/` ou em `apps/`.
+
+**Como lançar:** edite `app-src/` e rode, em Linux (é como os arquivos de `dist/` foram gerados, cruzando para Windows com mingw-w64 e NSIS):
 ```
-npm install
-npm run android:apk
+export TAURI_SIGNING_PRIVATE_KEY="$(cat /caminho/windows-atualizacao.key)"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat /caminho/windows-atualizacao.senha.txt)"
+python3 scripts/nova-versao.py 1.0.2 "O que mudou"
+git add -A dist apps app-src && git add -f dist/*.zip && git commit -m "Versão 1.0.2" && git push
 ```
-O APK sai em `apps/android/app/build/outputs/apk/debug/app-debug.apk`. Para abrir no Android Studio: `npx cap open android`.
+O script sobe o número da versão, gera o instalador e o `.apk` assinados, troca os arquivos de `dist/` e escreve os dois `.json`. Em poucos minutos depois do push, os apps instalados mostram "Nova versão disponível".
+
+**As chaves (guarde com cuidado, NUNCA no GitHub):**
+
+| Arquivo | Para quê |
+|---|---|
+| `windows-atualizacao.key` + `windows-atualizacao.senha.txt` | Assinam as atualizações do Windows. A chave pública correspondente está em `tauri.conf.json` |
+| `android-assinatura.keystore` (alias `androiddebugkey`, senha `android`) | Assina o `.apk`. Aponte para ele em `apps/android/keystore.properties` (modelo abaixo) |
+
+`apps/android/keystore.properties` (já ignorado pelo git):
+```
+storeFile=/caminho/android-assinatura.keystore
+storePassword=android
+keyAlias=androiddebugkey
+keyPassword=android
+```
+Se perder uma das chaves, os apps instalados param de aceitar atualização. Aí é preciso gerar chaves novas, e cada pessoa reinstala o app uma vez (no Android, desinstalando antes). A chave do Android é do tipo "debug" (é a mesma da 1.0.0, para ninguém precisar desinstalar). A Play Store não aceita esse tipo: para publicar na loja, gere uma chave nova.
+
+**Gerar só para testar, sem publicar:**
+- Windows, num PC com Windows, [Node.js 24+](https://nodejs.org) e [Rust](https://rustup.rs): `cd apps/desktop && npm install && npm run build`.
+- Android, com o Android Studio: `npm install && npm run android:apk:release` (ou `npx cap open android`).
 
 Os arquivos já compilados ficam em `dist/` (veja `dist/LEIA-ME.txt`).
 

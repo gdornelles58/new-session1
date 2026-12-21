@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Lança uma versão nova dos aplicativos (Windows + Android) com atualização automática.
+
+Uso (na raiz do repositório):
+    python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão"
+
+O que faz:
+  1. Sobe o número da versão (Tauri, Cargo, package.json e Android: versionCode +1).
+  2. Gera o instalador do Windows assinado para atualização (precisa das variáveis
+     TAURI_SIGNING_PRIVATE_KEY e TAURI_SIGNING_PRIVATE_KEY_PASSWORD).
+  3. Gera o .apk release assinado (precisa de apps/android/keystore.properties).
+  4. Copia para dist/, apaga os da versão anterior e escreve
+     dist/atualizacao/windows.json e android.json.
+Depois é só: git add -A dist apps app-src && git add -f dist/*.zip && git commit && git push.
+Os apps instalados veem a versão nova em até alguns minutos (ao abrir ou a cada 6 horas).
+
+As chaves NUNCA vão para o GitHub. Sem a mesma chave, os apps instalados recusam a atualização.
+"""
+import datetime, glob, hashlib, json, os, re, shutil, subprocess, sys
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+URL = "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/"
+DESK = os.path.join(RAIZ, "apps/desktop")
+ANDR = os.path.join(RAIZ, "apps/android")
+
+
+def sh(cmd, cwd, env=None):
+    print("$", cmd)
+    subprocess.run(cmd, shell=True, cwd=cwd, check=True, env=env)
+
+
+def trocar(caminho, padrao, novo):
+    s = open(caminho, encoding="utf-8").read()
+    s2, n = re.subn(padrao, novo, s, count=1, flags=re.M)
+    if not n:
+        sys.exit(f"Não achei {padrao!r} em {caminho}")
+    open(caminho, "w", encoding="utf-8").write(s2)
+
+
+def main():
+    if len(sys.argv) < 2 or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
+        sys.exit(__doc__)
+    v = sys.argv[1]
+    notas = sys.argv[2] if len(sys.argv) > 2 else f"Versão {v}"
+    for var in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
+        if not os.environ.get(var):
+            sys.exit(f"Falta a variável {var} (chave de atualização do Windows). Veja README.md.")
+    if not os.path.exists(os.path.join(ANDR, "keystore.properties")):
+        sys.exit("Falta apps/android/keystore.properties (assinatura do Android). Veja README.md.")
+
+    # 1. versões
+    conf = os.path.join(DESK, "src-tauri/tauri.conf.json")
+    c = json.load(open(conf, encoding="utf-8")); c["version"] = v
+    json.dump(c, open(conf, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    pj = os.path.join(DESK, "package.json")
+    j = json.load(open(pj, encoding="utf-8")); j["version"] = v
+    json.dump(j, open(pj, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    trocar(os.path.join(DESK, "src-tauri/Cargo.toml"), r'^version = "[^"]+"', f'version = "{v}"')
+    gradle = os.path.join(ANDR, "app/build.gradle")
+    codigo = int(re.search(r"versionCode (\d+)", open(gradle).read()).group(1)) + 1
+    trocar(gradle, r"versionCode \d+", f"versionCode {codigo}")
+    trocar(gradle, r'versionName "[^"]+"', f'versionName "{v}"')
+
+    # 2. Windows
+    sh("npm install --no-audit --no-fund", DESK)
+    sh("./node_modules/.bin/tauri build --target x86_64-pc-windows-gnu", DESK)
+    nsis = os.path.join(DESK, "src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis")
+    exe = os.path.join(nsis, f"Pedidos Dorneles_{v}_x64-setup.exe")
+
+    # 3. Android
+    sh("npx cap sync android", RAIZ)
+    sh("./gradlew assembleRelease", ANDR)
+    apk = os.path.join(ANDR, "app/build/outputs/apk/release/app-release.apk")
+
+    # 4. dist/
+    for f in glob.glob(os.path.join(RAIZ, "dist/windows/*.exe")) + glob.glob(os.path.join(RAIZ, "dist/android/*.apk")):
+        os.remove(f)
+    nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
+    nome_apk = f"Pedidos-Dorneles-{v}.apk"
+    shutil.copy(exe, os.path.join(RAIZ, "dist/windows", nome_exe))
+    shutil.copy(apk, os.path.join(RAIZ, "dist/android", nome_apk))
+    agora = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    json.dump({"version": v, "notes": notas, "pub_date": agora, "platforms": {"windows-x86_64": {
+        "signature": open(exe + ".sig").read().strip(), "url": URL + "windows/" + nome_exe}}},
+        open(os.path.join(RAIZ, "dist/atualizacao/windows.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump({"versao": v, "codigo": codigo, "notas": notas, "data": agora, "url": URL + "android/" + nome_apk,
+               "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest()},
+              open(os.path.join(RAIZ, "dist/atualizacao/android.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    # pacote .zip para baixar no navegador (passa melhor pelos bloqueios de .exe)
+    import zipfile
+    zp = os.path.join(RAIZ, "dist/Pedidos-Dorneles-Windows.zip")
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(os.path.join(RAIZ, "dist/windows", nome_exe), "Pedidos Dorneles/" + nome_exe)
+        z.write(os.path.join(RAIZ, "dist/LEIA-ME.txt"), "Pedidos Dorneles/LEIA-ME.txt")
+    print(f"\nPronto: versão {v} (Android versionCode {codigo}) em dist/. Agora faça commit e push.")
+
+
+if __name__ == "__main__":
+    main()

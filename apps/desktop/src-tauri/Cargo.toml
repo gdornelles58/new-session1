@@ -1,6 +1,6 @@
 [package]
 name = "pedidos-dorneles"
-version = "1.0.0"
+version = "1.0.1"
 description = "Pedidos Dorneles - Dorneles Mango Hidráulica"
 authors = ["Dorneles Mango Hidráulica"]
 edition = "2021"
@@ -15,6 +15,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+serde_json = "1"
 
 [profile.release]
 codegen-units = 1
