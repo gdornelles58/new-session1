@@ -1,8 +1,8 @@
 {
-  "versao": "1.0.1",
-  "codigo": 2,
-  "notas": "Atualização automática: a partir desta versão o aplicativo avisa e instala as novas versões sozinho.",
-  "data": "2026-12-21T15:52:49Z",
-  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.1.apk",
-  "sha256": "2fd0448197201469305acf248c24369b7e80d6af6fdee53f5af1468c64230bd9"
+  "versao": "1.0.2",
+  "codigo": 3,
+  "notas": "Visual novo: logo e cores da Dorneles Mango, fotos das categorias e melhorias na atualização.",
+  "data": "2026-12-21T16:55:33Z",
+  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.2.apk",
+  "sha256": "8f8d89a447c381ff4688987591d18984a72d3fd6fb45ba1e023813b58698eae9"
 }
