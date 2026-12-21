@@ -313,7 +313,7 @@ function desenharEdicao() {
   if (ED.eng) {
     $('edItens').innerHTML = ED.linhas.length ? ED.linhas.map((l, n) => `<div class="ed-item" data-n="${n}">
       <div class="ed-campos">
-        <div class="ed-eng">${esc(linhaEngate(l, n).replace(/^\d+\. \d+x — /, ''))}</div>
+        <div class="ed-eng">Ref.: ${esc(l.ref || '—')} | Cód.: ${esc(l.cod || '—')} — ${esc(l.desc || '')}</div>
         <div><label for="edQ${n}">Qtd</label><input id="edQ${n}" data-q="${n}" type="number" min="1" inputmode="numeric" value="${l.qtd}"></div>
         <button class="mini perigo" data-x="${n}" aria-label="Tirar item">Tirar</button>
       </div></div>`).join('') : '<p class="mute">Nenhum item. Para apagar o pedido inteiro, use Excluir.</p>';
@@ -501,7 +501,9 @@ $('btnFechar').onclick = async () => {
   cart = []; $('tObs').value = ''; renderCart();
   await loadOrders(); const o = ORDERS.find(x => x.id === id); if (o) showDone(o, true);
 };
-const linhaEngate = (i, n) => `${String(n + 1).padStart(2, '0')}. ${i.qtd}x — Ref.: ${i.ref || '—'} | Cód.: ${i.cod || '—'} — ${i.desc || ''}`;
+// Ex.: 01. Ref.: 0503030041 | Cód.: 6021800017 — Ponta de eixo entalhada 7/8" X 7/8" - 13 estrias (10 unidades)
+const unidades = q => `(${q} ${+q === 1 ? 'unidade' : 'unidades'})`;
+const linhaEngate = (i, n) => `${String(n + 1).padStart(2, '0')}. Ref.: ${i.ref || '—'} | Cód.: ${i.cod || '—'} — ${i.desc || ''} ${unidades(i.qtd)}`;
 function orderText(o) {
   const eng = o.categoria === 'engates';
   return `PEDIDO DE ${eng ? 'ENGATES / PINOS' : 'TERMINAIS'}\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +

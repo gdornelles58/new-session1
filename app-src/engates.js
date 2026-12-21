@@ -180,7 +180,7 @@ window.Engates = function (A) {
     $('egEnviar').disabled = false;
     $('egRevLista').innerHTML = `<ol class="eg-rev">${ids.map((id, n) => {
       const p = CAT.find(x => x.id === id), q = sel.get(id);
-      return `<li><div class="eg-rev-txt"><b>${String(n + 1).padStart(2, '0')}. ${q}x</b> — Ref.: ${esc(p.ref || '—')} | Cód.: ${esc(p.codigo || '—')}<br><span>${esc(p.nome)}</span></div>
+      return `<li><div class="eg-rev-txt"><b>${String(n + 1).padStart(2, '0')}.</b> Ref.: ${esc(p.ref || '—')} | Cód.: ${esc(p.codigo || '—')}<br><span>${esc(p.nome)}</span> <b class="eg-un">(${q} ${q === 1 ? 'unidade' : 'unidades'})</b></div>
         <div class="eg-acao" data-acao="${esc(id)}">${stepper(p)}</div></li>`;
     }).join('')}</ol>`;
     const t = totais(); $('egRevTot').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'} · ${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`;

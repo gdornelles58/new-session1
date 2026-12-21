@@ -1,8 +1,8 @@
 {
-  "versao": "1.0.2",
-  "codigo": 3,
-  "notas": "Visual novo: logo e cores da Dorneles Mango, fotos das categorias e melhorias na atualização.",
-  "data": "2026-12-21T16:55:33Z",
-  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.2.apk",
-  "sha256": "8f8d89a447c381ff4688987591d18984a72d3fd6fb45ba1e023813b58698eae9"
+  "versao": "1.0.3",
+  "codigo": 4,
+  "notas": "Nova aba Engates / Pinos: catálogo Hidrauservice, busca, identificação pela foto e pedido com a quantidade no fim de cada item.",
+  "data": "2026-12-21T17:22:38Z",
+  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.0.3.apk",
+  "sha256": "402864f08faf0d97dda3f4b5c8cab62eb5ef25d41d37adff489049f348ceb40e"
 }

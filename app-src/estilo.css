@@ -343,7 +343,8 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .eg-rev li{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 0;border-top:var(--hair) solid var(--line)}
 .eg-rev li:first-child{border-top:0}
 .eg-rev-txt{font-size:15px;font-variant-numeric:tabular-nums}
-.eg-rev-txt span{color:var(--mute);font-size:14px}
+.eg-rev-txt span{color:var(--ink);font-size:15px}
+.eg-un{color:var(--acc);font-weight:700;white-space:nowrap}
 .eg-rev .eg-acao{padding:0;margin:0;flex:none;width:150px}
 .eg-pill{background:var(--goldSoft);color:var(--goldText);font-weight:600;margin-bottom:4px}
 .ed-eng{flex:1;font-size:14px;align-self:center}

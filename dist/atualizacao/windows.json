@@ -1,11 +1,11 @@
 {
-  "version": "1.0.2",
-  "notes": "Visual novo: logo e cores da Dorneles Mango, fotos das categorias e melhorias na atualização.",
-  "pub_date": "2026-12-21T16:55:33Z",
+  "version": "1.0.3",
+  "notes": "Nova aba Engates / Pinos: catálogo Hidrauservice, busca, identificação pela foto e pedido com a quantidade no fim de cada item.",
+  "pub_date": "2026-12-21T17:22:38Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QmNTNnMyVDQvNlRxQ2xtMnQ1eEx4dkNqaXJwYmZrYjB5WG1zdHl5di9UZWtGNkw2ZHMveXVCdHFNT016cVphanVUbTF1Mi8xNXRreTdTN0hKcVdzM3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODcyMTMxCWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjIKNHNETWJXSCthcXpKM0Z6RWJVOHVxZG5DdUxPRzhYNnEyQ3VYYVRGa3J0cnJqSjY0Y2NlbDV4bkhHdy9kenB4UlVPZTE3SzdzWlpBR0dXWWtwRzNyQ0E9PQo=",
-      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.2-instalador.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QlhPRnl5eWI0VGE3ZWQrZ1MyU0txZTBGVWJ1aWhvMk0wb3NvZ1ovOHNxQ0RpNzY5OXR6M0JQemtNVlZhMlZUN3RTazA4d1NpbUFmVDlQUTRDaVdQN1FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODczNzUzCWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuM194NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjMKb2FnY0c2V0FVcjk0OWVJaGE1VDZMaHRMb2RMTHhDWkVNSnpnWUdvTDh5RlRwaEJJTmcwRk8yNE12ei9idTVCMVdtU3VYYVVVUWVkbjdBbTBiemgxRHc9PQo=",
+      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.3-instalador.exe"
     }
   }
 }

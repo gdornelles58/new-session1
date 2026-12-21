@@ -385,7 +385,7 @@ function desenharEdicao() {
   if (ED.eng) {
     $('edItens').innerHTML = ED.linhas.length ? ED.linhas.map((l, n) => `<div class="ed-item" data-n="${n}">
       <div class="ed-campos">
-        <div class="ed-eng">${esc(linhaEngate(l, n).replace(/^\d+\. \d+x — /, ''))}</div>
+        <div class="ed-eng">Ref.: ${esc(l.ref || '—')} | Cód.: ${esc(l.cod || '—')} — ${esc(l.desc || '')}</div>
         <div><label for="edQ${n}">Qtd</label><input id="edQ${n}" data-q="${n}" type="number" min="1" inputmode="numeric" value="${l.qtd}"></div>
         <button class="mini perigo" data-x="${n}" aria-label="Tirar item">Tirar</button>
       </div></div>`).join('') : '<p class="mute">Nenhum item. Para apagar o pedido inteiro, use Excluir.</p>';
@@ -573,7 +573,9 @@ $('btnFechar').onclick = async () => {
   cart = []; $('tObs').value = ''; renderCart();
   await loadOrders(); const o = ORDERS.find(x => x.id === id); if (o) showDone(o, true);
 };
-const linhaEngate = (i, n) => `${String(n + 1).padStart(2, '0')}. ${i.qtd}x — Ref.: ${i.ref || '—'} | Cód.: ${i.cod || '—'} — ${i.desc || ''}`;
+// Ex.: 01. Ref.: 0503030041 | Cód.: 6021800017 — Ponta de eixo entalhada 7/8" X 7/8" - 13 estrias (10 unidades)
+const unidades = q => `(${q} ${+q === 1 ? 'unidade' : 'unidades'})`;
+const linhaEngate = (i, n) => `${String(n + 1).padStart(2, '0')}. Ref.: ${i.ref || '—'} | Cód.: ${i.cod || '—'} — ${i.desc || ''} ${unidades(i.qtd)}`;
 function orderText(o) {
   const eng = o.categoria === 'engates';
   return `PEDIDO DE ${eng ? 'ENGATES / PINOS' : 'TERMINAIS'}\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
@@ -1183,7 +1185,7 @@ window.Engates = function (A) {
     $('egEnviar').disabled = false;
     $('egRevLista').innerHTML = `<ol class="eg-rev">${ids.map((id, n) => {
       const p = CAT.find(x => x.id === id), q = sel.get(id);
-      return `<li><div class="eg-rev-txt"><b>${String(n + 1).padStart(2, '0')}. ${q}x</b> — Ref.: ${esc(p.ref || '—')} | Cód.: ${esc(p.codigo || '—')}<br><span>${esc(p.nome)}</span></div>
+      return `<li><div class="eg-rev-txt"><b>${String(n + 1).padStart(2, '0')}.</b> Ref.: ${esc(p.ref || '—')} | Cód.: ${esc(p.codigo || '—')}<br><span>${esc(p.nome)}</span> <b class="eg-un">(${q} ${q === 1 ? 'unidade' : 'unidades'})</b></div>
         <div class="eg-acao" data-acao="${esc(id)}">${stepper(p)}</div></li>`;
     }).join('')}</ol>`;
     const t = totais(); $('egRevTot').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'} · ${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`;
@@ -1556,7 +1558,8 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .eg-rev li{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 0;border-top:var(--hair) solid var(--line)}
 .eg-rev li:first-child{border-top:0}
 .eg-rev-txt{font-size:15px;font-variant-numeric:tabular-nums}
-.eg-rev-txt span{color:var(--mute);font-size:14px}
+.eg-rev-txt span{color:var(--ink);font-size:15px}
+.eg-un{color:var(--acc);font-weight:700;white-space:nowrap}
 .eg-rev .eg-acao{padding:0;margin:0;flex:none;width:150px}
 .eg-pill{background:var(--goldSoft);color:var(--goldText);font-weight:600;margin-bottom:4px}
 .ed-eng{flex:1;font-size:14px;align-self:center}
@@ -1576,10 +1579,10 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
-<link rel="stylesheet" href="estilo.css?v=1.0.2">
+<link rel="stylesheet" href="estilo.css?v=1.0.3">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<script src="tema.js?v=1.0.2"></script>
+<script src="tema.js?v=1.0.3"></script>
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
@@ -1931,15 +1934,15 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 </main>
 
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=1.0.2"></script>
-<script src="catalogo.js?v=1.0.2"></script>
-<script src="lote.js?v=1.0.2"></script>
-<script src="olho.js?v=1.0.2"></script>
-<script src="nav.js?v=1.0.2"></script>
-<script src="nativo.js?v=1.0.2"></script>
-<script src="atualizacao.js?v=1.0.2"></script>
-<script src="engates.js?v=1.0.2"></script>
-<script src="app.js?v=1.0.2"></script>
+<script src="config.js?v=1.0.3"></script>
+<script src="catalogo.js?v=1.0.3"></script>
+<script src="lote.js?v=1.0.3"></script>
+<script src="olho.js?v=1.0.3"></script>
+<script src="nav.js?v=1.0.3"></script>
+<script src="nativo.js?v=1.0.3"></script>
+<script src="atualizacao.js?v=1.0.3"></script>
+<script src="engates.js?v=1.0.3"></script>
+<script src="app.js?v=1.0.3"></script>
 </body>
 </html>
 
@@ -2281,8 +2284,8 @@ android {
     defaultConfig {
         applicationId "com.dornelesmango.pedidos"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 3
-        versionName "1.0.2"
+        versionCode 4
+        versionName "1.0.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -2521,7 +2524,7 @@ public class MainActivity extends BridgeActivity {
 {
   "name": "pedidos-dorneles-desktop",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Pedidos Dorneles para Windows (Tauri). A interface fica em ../../app-src.",
   "scripts": {
     "tauri": "tauri",
@@ -2541,7 +2544,7 @@ public class MainActivity extends BridgeActivity {
 ================================================================================
 [package]
 name = "pedidos-dorneles"
-version = "1.0.2"
+version = "1.0.3"
 description = "Pedidos Dorneles - Dorneles Mango Hidráulica"
 authors = ["Dorneles Mango Hidráulica"]
 edition = "2021"
@@ -2646,7 +2649,7 @@ fn main() {
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pedidos Dorneles",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "identifier": "com.dornelesmango.pedidos",
   "build": {
     "frontendDist": "../../../app-src"
