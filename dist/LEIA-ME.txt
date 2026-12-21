@@ -1,0 +1,24 @@
+PEDIDOS DORNELES - aplicativos prontos (versão 1.0.0)
+
+WINDOWS (10 ou 11)
+  Opção 1 (recomendada): windows/Pedidos-Dorneles-1.0.0-instalador.exe
+    Dê dois cliques e siga. Cria atalho no menu Iniciar. Não precisa ser administrador.
+    Como o instalador não tem assinatura digital, o Windows pode mostrar
+    "O Windows protegeu o computador": clique em "Mais informações" > "Executar assim mesmo".
+  Opção 2 (sem instalar): pasta windows/portatil/
+    Copie a pasta inteira e abra "Pedidos Dorneles.exe".
+    O arquivo WebView2Loader.dll precisa ficar junto do .exe.
+  O app usa o Microsoft Edge WebView2, que já vem no Windows 10/11 atualizado
+  (o instalador baixa sozinho se faltar).
+
+ANDROID (8.0 ou mais novo)
+  android/Pedidos-Dorneles-1.0.0.apk
+    Mande o arquivo para o celular (WhatsApp, cabo, Google Drive) e toque nele.
+    O Android pede para permitir "instalar apps desconhecidos" do app usado para abrir: permita.
+    Na primeira foto, permita o uso da câmera.
+  Este APK é de teste (assinado com a chave de depuração). Funciona normalmente,
+  mas para publicar na Play Store é preciso gerar uma versão "release" assinada
+  (veja README.md).
+
+Estes arquivos foram gerados a partir da pasta app-src/. Mudou algo lá?
+Gere de novo (README.md, seção "Mudou algo na interface?").

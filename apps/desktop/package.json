@@ -1,0 +1,16 @@
+{
+  "name": "pedidos-dorneles-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pedidos Dorneles para Windows (Tauri). A interface fica em ../../app-src.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:windows": "tauri build --target x86_64-pc-windows-gnu",
+    "icones": "tauri icon ../../app-src/icones/icon-512.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

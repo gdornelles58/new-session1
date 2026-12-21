@@ -1,0 +1,168 @@
+/* Leitura de várias fotos de terminais de uma vez.
+   Usado pelo protótipo e pela versão com servidor.
+   Lote({ root, read, onAdd, convert })
+     read(foto) -> Promise<{codigo, origem, confianca, observacao}>   foto = {blob, b64}
+     onAdd(itens) recebe [{nosso, forn, desc, qtd}] */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const css = `
+.lote-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.lote-btns label{margin:0}
+.lote-btns span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 14px;border-radius:999px;font-weight:600;cursor:pointer;border:var(--hair,1px) solid var(--line);background:var(--card);color:var(--ink);text-align:center}
+.lote-btns label:first-child span{background:var(--acc);border-color:var(--acc);color:var(--accInk,#fff)}
+.lote-btns label:focus-within span{outline:3px solid var(--acc);outline-offset:1px}
+.lote-btns svg{width:22px;height:22px;flex:none}
+.lote-drop{border:2px dashed var(--line);border-radius:18px;padding:14px;margin-top:12px;text-align:center;color:var(--mute);font-size:15px}
+.lote-drop.over{border-color:var(--acc)}
+.lote-list{display:grid;gap:12px;margin-top:14px}
+.lote-item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 12px;padding:12px;border:var(--hair,1px) solid var(--line);border-radius:18px;background:var(--tile,var(--bg))}
+.lote-item img,.lote-item .noimg{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center}
+.lote-item .st{font-size:14px;font-weight:600;margin-bottom:4px}
+.lote-item .st.ok{color:var(--ok)}.lote-item .st.warn{color:var(--warn)}.lote-item .st.err{color:var(--bad)}
+.lote-item .forn{font-family:var(--sans,system-ui);font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.2;font-variant-numeric:tabular-nums}
+.lote-item .desc{font-size:14px;color:var(--mute)}
+.lote-item .aviso{font-size:14px;color:var(--warn);margin-top:2px}
+.lote-item .linha{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.lote-item .linha>div:first-child{grid-column:1/-1}@media(min-width:620px){.lote-item .linha{grid-template-columns:minmax(0,1fr) 164px auto}.lote-item .linha>div:first-child{grid-column:auto}}
+.lote-item .linha label{margin:0 0 2px;font-size:13px}
+.lote-item .rm{min-height:46px;padding:6px 12px;font-size:14px}
+.lote-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+@keyframes lotegira{to{transform:rotate(360deg)}}
+.lote-item .gira{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:lotegira .8s linear infinite;vertical-align:-1px;margin-right:6px}
+@media(prefers-reduced-motion:reduce){.lote-item .gira{animation:none}}`;
+  if (!document.getElementById('lote-css')) { const st = document.createElement('style'); st.id = 'lote-css'; st.textContent = css; document.head.appendChild(st); }
+
+  const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  const GAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
+  const TXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+
+  async function preparar(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image(); img.src = url;
+    try { await img.decode(); } catch { URL.revokeObjectURL(url); throw new Error('Imagem inválida'); }
+    const sc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const t = document.createElement('canvas'); const ts = 168 / Math.max(c.width, c.height);
+    t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+    return { blob, b64, thumb: t.toDataURL('image/jpeg', 0.7) };
+  }
+
+  window.Lote = function ({ root, read, onAdd, convert }) {
+    let seq = 0;
+    const items = []; // {id, foto, thumb, estado, codigo, info, qtd}
+    root.innerHTML = `
+      <div class="lote-btns">
+        <label><span>${CAM}Tirar foto</span><input type="file" accept="image/*" capture="environment" hidden data-cam></label>
+        <label><span>${GAL}Escolher fotos da galeria</span><input type="file" accept="image/*" multiple hidden data-gal></label>
+        <button type="button" data-man style="min-height:52px">${TXT.replace('<svg', '<svg style="width:22px;height:22px;vertical-align:-5px;margin-right:6px"')}Digitar código</button>
+      </div>
+      <div class="lote-drop" data-drop>No computador, você também pode arrastar várias fotos para cá.</div>
+      <div class="lote-list" data-list></div>
+      <div class="lote-foot"><button type="button" class="pri" data-addall disabled>Adicionar ao pedido</button><button type="button" data-clear hidden>Limpar lista</button><span class="mute" data-resumo></span></div>`;
+    const $ = s => root.querySelector(s);
+    const list = $('[data-list]');
+
+    function addFiles(files) {
+      for (const f of files) {
+        if (!f.type.startsWith('image/')) continue;
+        const it = { id: ++seq, file: f, estado: 'fila', codigo: '', qtd: '' };
+        items.push(it); draw(it, true);
+      }
+      pump(); foot();
+    }
+    let rodando = 0;
+    async function pump() {
+      while (rodando < 2) {
+        const it = items.find(x => x.estado === 'fila'); if (!it) return;
+        it.estado = 'lendo'; rodando++; draw(it);
+        (async () => {
+          try {
+            if (!it.foto) { it.foto = await preparar(it.file); it.thumb = it.foto.thumb; draw(it); }
+            const r = await read(it.foto);
+            it.info = r || {};
+            if (r?.codigo && !it.editado) it.codigo = r.codigo;
+            it.estado = r?.codigo ? 'lido' : 'naolido';
+          } catch (e) { it.estado = 'erro'; it.erro = e?.message || 'Não foi possível ler.'; }
+          rodando--; if (items.includes(it)) draw(it); foot(); pump();
+        })();
+      }
+    }
+
+    function status(it) {
+      if (it.estado === 'fila') return ['', 'Na fila…'];
+      if (it.estado === 'lendo') return ['', '<span class="gira"></span>Lendo a foto…'];
+      if (it.estado === 'manual') return ['', 'Digite o código da caixinha'];
+      if (it.estado === 'erro') return ['err', esc(it.erro) + ' Digite o código.'];
+      if (it.estado === 'naolido') return ['warn', 'Não consegui ler. ' + esc(it.info?.observacao || '') + ' Digite o código.'];
+      const pct = Math.round((it.info?.confianca || 0) * 100);
+      return [pct >= 70 ? 'ok' : 'warn', `${it.info?.origem === 'peca' ? 'Identificado pela peça' : 'Lido da etiqueta'} · confiança ${pct}%${pct < 70 ? '. Confira!' : ''}`];
+    }
+    function convHtml(it) {
+      const r = convert(it.codigo);
+      if (!r) return '';
+      if (r.err) return `<div class="aviso">${esc(r.err)}</div>`;
+      return `<div class="forn">${esc(r.forn)}</div><div class="desc">${esc(r.desc)}</div>${r.noCatalogo ? '' : `<div class="aviso">Medida não aparece no catálogo.${r.sugestoes.length ? ' Parecidas: ' + r.sugestoes.map(esc).join(', ') : ''}</div>`}`;
+    }
+    function draw(it, novo) {
+      let el = list.querySelector(`[data-id="${it.id}"]`);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'lote-item'; el.dataset.id = it.id;
+        el.innerHTML = `<div data-img></div><div>
+          <div class="st" data-st></div><div data-cv></div></div>
+          <div class="linha"><div><label for="lc${it.id}">Código na caixinha</label><input id="lc${it.id}" data-cod autocomplete="off" placeholder="Ex.: FJ 06-06"></div>
+          <div><label for="lq${it.id}">Quantidade</label><div class="qtd-step"><button type="button" data-step="-1" aria-label="Diminuir quantidade">−</button><input id="lq${it.id}" data-qtd type="number" min="1" step="1" inputmode="numeric" placeholder="0"><button type="button" data-step="1" aria-label="Aumentar quantidade">+</button></div></div>
+          <button type="button" class="rm" data-rm aria-label="Remover esta foto">Remover</button></div>`;
+        list.appendChild(el);
+      }
+      el.querySelector('[data-img]').innerHTML = it.thumb ? `<img src="${it.thumb}" alt="Foto do terminal">` : `<div class="noimg">${it.file ? 'Preparando' : 'Sem foto'}</div>`;
+      const [k, t] = status(it); const st = el.querySelector('[data-st]'); st.className = 'st ' + k; st.innerHTML = t;
+      const cod = el.querySelector('[data-cod]'); if (document.activeElement !== cod) cod.value = it.codigo;
+      el.querySelector('[data-cv]').innerHTML = convHtml(it);
+      if (novo && it.estado === 'manual') cod.focus();
+    }
+    function validos() { return items.filter(it => { const r = convert(it.codigo); return r && !r.err && parseInt(it.qtd, 10) > 0; }); }
+    function foot() {
+      const v = validos().length, lendo = items.filter(x => x.estado === 'fila' || x.estado === 'lendo').length;
+      const semQtd = items.filter(it => { const r = convert(it.codigo); return r && !r.err && !(parseInt(it.qtd, 10) > 0); }).length;
+      const b = $('[data-addall]'); b.disabled = !v; b.textContent = v ? `Adicionar ${v} ${v > 1 ? 'itens' : 'item'} ao pedido` : 'Adicionar ao pedido';
+      $('[data-clear]').hidden = !items.length;
+      $('[data-resumo]').textContent = [lendo ? `lendo ${lendo} foto${lendo > 1 ? 's' : ''}…` : '', semQtd ? `${semQtd} sem quantidade` : ''].filter(Boolean).join(' · ');
+    }
+
+    list.addEventListener('input', e => {
+      const el = e.target.closest('.lote-item'); if (!el) return; const it = items.find(x => x.id == el.dataset.id); if (!it) return;
+      if (e.target.matches('[data-cod]')) { it.codigo = e.target.value; it.editado = true; el.querySelector('[data-cv]').innerHTML = convHtml(it); }
+      if (e.target.matches('[data-qtd]')) it.qtd = e.target.value;
+      foot();
+    });
+    list.addEventListener('click', e => {
+      const st = e.target.closest('[data-step]');
+      if (st) {
+        const el = st.closest('.lote-item'), it = items.find(x => x.id == el.dataset.id), q = el.querySelector('[data-qtd]');
+        const v = Math.min(999999, Math.max(0, (parseInt(q.value, 10) || 0) + Number(st.dataset.step)));
+        q.value = v || ''; if (it) it.qtd = q.value; foot(); return;
+      }
+      if (!e.target.closest('[data-rm]')) return; const el = e.target.closest('.lote-item');
+      const i = items.findIndex(x => x.id == el.dataset.id); if (i >= 0) items.splice(i, 1); el.remove(); foot();
+    });
+    $('[data-cam]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    $('[data-gal]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    $('[data-man]').onclick = () => { const it = { id: ++seq, estado: 'manual', codigo: '', qtd: '' }; items.push(it); draw(it, true); foot(); };
+    const drop = $('[data-drop]');
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+    $('[data-addall]').onclick = () => {
+      const v = validos(); if (!v.length) return;
+      onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: parseInt(it.qtd, 10) }; }));
+      for (const it of v) { items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
+      foot();
+    };
+    $('[data-clear]').onclick = () => { items.length = 0; list.innerHTML = ''; foot(); };
+    return { addFiles };
+  };
+})();

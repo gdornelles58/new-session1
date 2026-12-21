@@ -1,3 +1,5 @@
+# DESCONTINUADO: o site foi substituído pelos apps Windows/Android (veja README.md).
+# Este arquivo só vale enquanto o projeto existir na Netlify.
 # Netlify: publica só a pasta do site. Não há etapa de build.
 [build]
   publish = "servidor/web"

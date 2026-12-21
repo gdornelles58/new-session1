@@ -1,8 +1,27 @@
 # bundle_repo.txt — gdornelles58/new-session1
-# 21 arquivos
+# 42 arquivos
 
 #   .mcp.json
+#   app-src/app.js
+#   app-src/catalogo.js
+#   app-src/config.js
+#   app-src/estilo.css
+#   app-src/index.html
+#   app-src/lote.js
+#   app-src/nativo.js
+#   app-src/nav.js
+#   app-src/olho.js
+#   app-src/tema.js
+#   apps/desktop/package.json
+#   apps/desktop/src-tauri/Cargo.toml
+#   apps/desktop/src-tauri/build.rs
+#   apps/desktop/src-tauri/capabilities/default.json
+#   apps/desktop/src-tauri/src/lib.rs
+#   apps/desktop/src-tauri/src/main.rs
+#   apps/desktop/src-tauri/tauri.conf.json
+#   capacitor.config.json
 #   netlify.toml
+#   package.json
 #   prototipo/catalogo.js
 #   prototipo/estilo.css
 #   prototipo/index.html
@@ -10,6 +29,7 @@
 #   prototipo/nav.js
 #   prototipo/olho.js
 #   servidor/supabase/functions/ler-foto/index.ts
+#   servidor/supabase/schema.sql
 #   servidor/web/app.js
 #   servidor/web/catalogo.js
 #   servidor/web/config.js
@@ -22,6 +42,7 @@
 #   servidor/web/olho.js
 #   servidor/web/sw.js
 #   servidor/web/tema.js
+#   supabase/migrations/001_pedidos_por_usuario.sql
 
 
 ================================================================================
@@ -39,13 +60,1916 @@
 
 
 ================================================================================
+# ARQUIVO: app-src/app.js
+================================================================================
+
+/* Pedidos Dorneles: versão interna (apps Windows e Android) com Supabase.
+   Administrador vê/edita/exclui todos os pedidos; funcionário vê e cria só os próprios. */
+'use strict';
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const digits = s => String(s).replace(/\D/g, '');
+const fmtDate = t => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const msg = (el, t, k = 'err') => { el.className = 'msg ' + k; el.textContent = t || ''; };
+const show = (el, on) => el.classList.toggle('hide', !on);
+const phoneE164 = s => { let d = digits(s); if (d.startsWith('55') && d.length >= 12) d = d.slice(2); return d.length >= 10 && d.length <= 11 ? '+55' + d : null; };
+const pwRule = p => p.length >= 10 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p);
+function cpfOk(c) { c = digits(c); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false; for (const t of [9, 10]) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i); if ((s * 10 % 11) % 10 !== +c[t]) return false; } return true; }
+function cnpjOk(c) { c = digits(c); if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false; const w = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; for (const t of [12, 13]) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * w[i + 13 - t]; const d = s % 11 < 2 ? 0 : 11 - s % 11; if (d !== +c[t]) return false; } return true; }
+const ERR = {
+  'Invalid login credentials': 'E-mail ou senha incorretos.',
+  'Email not confirmed': 'Confirme seu e-mail antes de entrar (veja sua caixa de entrada e o spam).',
+  'User already registered': 'Já existe cadastro com este e-mail.',
+  'Database error saving new user': 'Não foi possível concluir o cadastro. Este e-mail pode já estar cadastrado.',
+  'Invalid TOTP code entered': 'Código incorreto.',
+  'Token has expired or is invalid': 'Código inválido ou vencido.',
+};
+const tr = e => { const m = e?.message || String(e); for (const k in ERR) if (m.includes(k)) return ERR[k]; if (/email rate limit/i.test(m)) return 'O limite de e-mails por hora do servidor foi atingido. Se você já tentou se cadastrar, confira sua caixa de entrada (e o spam) e tente entrar. Senão, aguarde cerca de 1 hora.'; if (/rate limit|too many/i.test(m)) return 'Muitas tentativas. Aguarde alguns minutos.'; return m; };
+
+/* ---------- conexão ---------- */
+const CFG = window.CONFIG || {};
+if (!CFG.SUPABASE_URL || /COLE/.test(CFG.SUPABASE_URL)) {
+  msg($('cfgMsg'), 'Falta configurar o servidor: preencha o arquivo config.js (veja o guia COMO-COLOCAR-NO-AR).');
+  throw new Error('config');
+}
+const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+});
+// Para onde os links de e-mail voltam. No app, o link é colado na tela (veja usarLinkColado);
+// REDIRECT_URL em config.js é opcional (ex.: um endereço permitido em Supabase > Auth > URL Configuration).
+const SITE = CFG.REDIRECT_URL || undefined;
+const EMPRESA = 'Dorneles Mango Hidráulica';
+
+/* ---------- navegação ---------- */
+const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'done', 'pedidos', 'editar', 'admin', 'priv', 'politica'];
+let lastView = 'welcome';
+function view(v) { VIEWS.forEach(x => show($('v-' + x), x === v)); if (v !== 'politica') lastView = v; scrollTo(0, 0); renderNav(v); }
+function renderNav(v) {
+  const it = []; const I = (k, label, icon, go) => it.push({ k, label, icon, go });
+  if (!ST) { I('welcome', 'Início', 'home', () => view('welcome')); I('auth', 'Entrar', 'login', () => openAuth('login')); }
+  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('admin', 'Funcionários', 'building', () => renderAdmin()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.ativo) { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else { I('link', 'Aguardando', 'link', () => renderLink()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  I('politica', 'Privacidade', 'shield', () => view('politica'));
+  if (ST) I('sair', 'Sair', 'logout', () => sair());
+  Nav.render(it, { done: ST && ST.admin ? 'pedidos' : 'term', editar: 'pedidos' }[v] || v);
+}
+let ST = null; // estado do usuário (meu_estado)
+let idleT, beatT;
+function touch() { if (!ST) return; clearTimeout(idleT); idleT = setTimeout(() => sair('Sessão encerrada por inatividade.'), 15 * 60000); }
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, touch, true));
+async function sair(note) {
+  ST = null; cart = []; clearInterval(beatT); clearTimeout(idleT);
+  await sb.auth.signOut().catch(() => {});
+  show($('btnSair'), false); $('whoami').textContent = '';
+  if (note) { openAuth('login'); msg($('lgMsg'), note, 'warn'); } else view('welcome');
+}
+$('btnSair').onclick = () => sair();
+document.addEventListener('click', e => { if (e.target.closest('[data-priv]')) { e.preventDefault(); view('politica'); } });
+$('polBack').onclick = () => view(lastView);
+
+/* ---------- categorias ---------- */
+const ICON = {
+  term: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h120"/><rect class="ic-dark" x="2" y="22" width="30" height="20" rx="3"/><path class="ic-braid" stroke-width=".9" d="M5 23l5 18M10 23l-5 18M13 23l5 18M18 23l-5 18M21 23l5 18M26 23l-5 18"/><rect class="ic-metal" x="28" y="17" width="36" height="30" rx="3"/><path class="ic-line" d="M35 18v28M41 18v28M47 18v28M53 18v28M59 18v28"/><rect class="ic-hi" x="30" y="19.5" width="32" height="3" rx="1.5"/><rect class="ic-metal2" x="64" y="25" width="7" height="14"/><rect class="ic-hot" x="71" y="13" width="22" height="38" rx="2.5"/><rect class="ic-hot2" x="71" y="23" width="22" height="2"/><rect class="ic-hot2" x="71" y="39" width="22" height="2"/><rect class="ic-hi" x="73" y="15.5" width="18" height="3" rx="1.5"/><rect class="ic-metal" x="93" y="23" width="17" height="18" rx="1.5"/><path class="ic-line" d="M97 24v16M101 24v16M105 24v16"/><polygon class="ic-metal2" points="110,25 118,28 118,36 110,39"/></svg>',
+  mang: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-hose" d="M14 50C40 50 42 16 66 16S96 28 106 28"/><path class="ic-braid" stroke-width="9" stroke-dasharray="1.4 2.2" d="M14 50C40 50 42 16 66 16S96 28 106 28"/><path class="ic-hil" d="M18 45.5C38 45 40 12.5 66 11.5"/><rect class="ic-metal" x="2" y="42" width="14" height="16" rx="2"/><path class="ic-line" d="M6 43v14M10 43v14"/><rect class="ic-metal" x="104" y="20" width="14" height="16" rx="2"/><path class="ic-line" d="M108 21v14M112 21v14"/><rect class="ic-steel" x="22" y="41.5" width="5" height="17" rx="1"/><rect class="ic-metal2" x="21" y="37" width="7" height="5" rx="1"/><rect class="ic-steel" x="94" y="19.5" width="5" height="17" rx="1"/><rect class="ic-metal2" x="93" y="15" width="7" height="5" rx="1"/></svg>',
+  rep: '<svg viewBox="0 0 120 64" aria-hidden="true"><circle class="ic-ring" cx="30" cy="32" r="19"/><path class="ic-hil" d="M15 22A19 19 0 0 1 30 13"/><circle class="ic-ring2" cx="30" cy="32" r="9"/><polygon class="ic-steel" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-hatch" d="M66.6 17.4L64.0 20.0M69.3 18.7L64.0 24.0M71.9 20.1L64.0 28.0M74.5 21.5L64.0 32.0M77.1 22.9L64.0 36.0M79.8 24.2L66.6 37.4M82.4 25.6L69.3 38.7M85.0 27.0L71.9 40.1M87.0 29.0L74.5 41.5M87.0 33.0L77.1 42.9M87.0 37.0L79.8 44.2M87.0 41.0L82.4 45.6M87.0 45.0L85.0 47.0M89.1 26.9L87.0 29.0M97.5 22.5L87.0 33.0M105.8 18.2L87.0 37.0M110.0 18.0L87.0 41.0M110.0 22.0L87.0 45.0M110.0 26.0L89.1 46.9M110.0 30.0L97.5 42.5M110.0 34.0L105.8 38.2"/><polygon class="ic-edge" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-axis" d="M58 57h58"/></svg>',
+  eng: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h60"/><rect class="ic-metal2" x="3" y="24" width="22" height="16" rx="2"/><path class="ic-line" d="M3 29h22M3 35h22"/><rect class="ic-metal" x="23" y="17" width="23" height="30" rx="4"/><path class="ic-line" d="M27 18v28M30.5 18v28M34 18v28M37.5 18v28M41 18v28"/><rect class="ic-hi" x="25" y="19.5" width="19" height="3" rx="1.5"/><rect class="ic-metal2" x="46" y="25" width="12" height="14" rx="2"/><rect class="ic-steel" x="66" y="17" width="8" height="30" rx="2"/><rect class="ic-metal" x="72" y="27" width="42" height="10" rx="5"/><rect class="ic-hi" x="75" y="28.5" width="34" height="2" rx="1"/><circle class="ic-dark" cx="105" cy="32" r="2.2"/><path class="ic-sk" stroke-width="2.2" d="M105 32V50C105 57 117 57 117 50C117 44 111 42 109 38"/></svg>',
+  lub: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-sk" stroke-width="4" d="M22 34C8 34 8 52 22 52"/><path class="ic-steel" d="M22 56V34Q22 28 28 28H58Q64 28 64 34V56Z"/><rect class="ic-hi" x="22" y="40" width="42" height="7"/><path class="ic-metal2" d="M30 28Q43 15 56 28Z"/><rect class="ic-metal2" x="39" y="12" width="8" height="6" rx="1.5"/><polygon class="ic-metal" points="50,23 106,8.5 107.5,12 53,27"/><circle class="ic-metal2" cx="107" cy="10.5" r="2.2"/><path class="ic-steel" d="M110 19c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z"/><rect class="ic-metal2" x="20" y="55" width="46" height="3" rx="1.5"/></svg>' };
+const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
+function renderCats(el, cb) {
+  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}">${ICON[k] || ''}<b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
+  el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (b.dataset.k !== 'term') { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(); };
+}
+renderCats($('catsWelcome'), () => openAuth('login')); renderNav('welcome');
+$('goLogin').onclick = () => openAuth('login');
+
+/* ---------- tela de login ---------- */
+let kind = 'pessoa', mode = 'login';
+const AUTH_BOXES = { login: 'fLogin', cadP: 'fCadPessoa', conf: 'boxConfirme', forgot: 'boxForgot', nova: 'fNovaSenha', mfa: 'f2fa' };
+function openAuth(m) { mode = m; view('auth'); setAuth(); }
+function setAuth() {
+  const box = mode === 'cad' ? 'cadP' : mode;
+  Object.entries(AUTH_BOXES).forEach(([k, id]) => show($(id), k === box));
+  show($('authTabs'), ['login', 'cad'].includes(mode));
+  $('modeLogin').setAttribute('aria-selected', mode === 'login'); $('modeCad').setAttribute('aria-selected', mode === 'cad');
+  ['lgMsg', 'cpMsg', 'fgEmailMsg', 'fgSmsMsg', 'nsMsg', 'tfMsg', 'confLinkMsg', 'fgLinkMsg'].forEach(i => msg($(i), ''));
+}
+$('modeLogin').onclick = () => { mode = 'login'; setAuth(); };
+$('modeCad').onclick = () => { mode = 'cad'; setAuth(); };
+$('goForgot').onclick = () => { mode = 'forgot'; setAuth(); };
+$('fgBack').onclick = () => { mode = 'login'; setAuth(); };
+$('confOk').onclick = () => { mode = 'login'; setAuth(); };
+
+async function cadastrar(M, email, pw, tipo, nome, dados) {
+  msg(M, 'Enviando…', 'warn');
+  const { error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: SITE, data: { tipo, nome, lgpd: true, dados } } });
+  if (error) return msg(M, tr(error));
+  $('confEmail').textContent = email; mode = 'conf'; setAuth();
+}
+$('fCadPessoa').onsubmit = async e => {
+  e.preventDefault(); const M = $('cpMsg');
+  const tel = phoneE164($('cpTel').value);
+  if (!cpfOk($('cpCpf').value)) return msg(M, 'CPF inválido.');
+  if (!tel) return msg(M, 'Celular inválido. Use DDD + número.');
+  if (!pwRule($('cpPw').value)) return msg(M, 'A senha não atende às regras.');
+  if ($('cpPw').value !== $('cpPw2').value) return msg(M, 'As senhas não conferem.');
+  await cadastrar(M, $('cpEmail').value.trim().toLowerCase(), $('cpPw').value, 'pessoa', $('cpNome').value.trim(),
+    { cpf: digits($('cpCpf').value), nascimento: $('cpNasc').value, celular: tel, cargo: $('cpCargo').value.trim() });
+  $('cpPw').value = $('cpPw2').value = '';
+};
+
+/* login */
+$('fLogin').onsubmit = async e => {
+  e.preventDefault(); const M = $('lgMsg'); msg(M, 'Entrando…', 'warn');
+  const { error } = await sb.auth.signInWithPassword({ email: $('lgEmail').value.trim(), password: $('lgPw').value });
+  $('lgPw').value = '';
+  if (error) return msg(M, tr(error));
+  posLogin(true);
+};
+async function posLogin(fromLoginForm) {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') { openAuth('mfa'); $('tfCode').focus(); return; }
+  const { data, error } = await sb.rpc('meu_estado');
+  if (error) { if (fromLoginForm) msg($('lgMsg'), tr(error)); else view('welcome'); return; }
+  if (!data.admin && data.tipo === 'empresa') {
+    await sb.auth.signOut(); openAuth('login');
+    return msg($('lgMsg'), 'Contas de empresa foram desativadas. Entre com a sua conta de funcionário.');
+  }
+  ST = data; touch();
+  const { data: { user } } = await sb.auth.getUser(); ST.email = user?.email; ST.phone = user?.phone;
+  show($('btnSair'), true); $('whoami').textContent = ST.nome;
+  clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => sb.rpc('heartbeat'), 60000);
+  route(true);
+}
+$('f2fa').onsubmit = async e => {
+  e.preventDefault();
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const fac = f?.totp?.find(x => x.status === 'verified');
+  if (!fac) return msg($('tfMsg'), 'Nenhum autenticador encontrado.');
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: fac.id, code: $('tfCode').value.trim() });
+  $('tfCode').value = '';
+  if (error) return msg($('tfMsg'), tr(error));
+  if (pendingNova) { pendingNova = false; openAuth('nova'); return; }
+  posLogin(false);
+};
+
+/* esqueci a senha: e-mail */
+$('fgTabEmail').onclick = () => { $('fgTabEmail').setAttribute('aria-selected', true); $('fgTabSms').setAttribute('aria-selected', false); show($('fFgEmail'), true); show($('fFgSms'), false); };
+$('fgTabSms').onclick = () => { $('fgTabEmail').setAttribute('aria-selected', false); $('fgTabSms').setAttribute('aria-selected', true); show($('fFgEmail'), false); show($('fFgSms'), true); };
+$('fFgEmail').onsubmit = async e => {
+  e.preventDefault(); const M = $('fgEmailMsg'); msg(M, 'Enviando…', 'warn');
+  const { error } = await sb.auth.resetPasswordForEmail($('fgEmail').value.trim(), { redirectTo: SITE });
+  if (error) return msg(M, tr(error));
+  msg(M, 'Se este e-mail estiver cadastrado, você vai receber o link em instantes. Veja também o spam.', 'ok');
+};
+/* esqueci a senha: SMS */
+let smsTel = null;
+$('fFgSms').onsubmit = async e => {
+  e.preventDefault(); const M = $('fgSmsMsg');
+  if (!smsTel) {
+    const tel = phoneE164($('fgTel').value); if (!tel) return msg(M, 'Celular inválido.');
+    msg(M, 'Enviando…', 'warn');
+    const { error } = await sb.auth.signInWithOtp({ phone: tel, options: { shouldCreateUser: false } });
+    if (error) return msg(M, /not found|signups not allowed/i.test(error.message) ? 'Este celular não está cadastrado para recuperação.' : tr(error));
+    smsTel = tel; show($('fgSmsCodeBox'), true); $('fgSmsBtn').textContent = 'Confirmar código'; msg(M, 'Código enviado por SMS.', 'ok'); return;
+  }
+  const { error } = await sb.auth.verifyOtp({ phone: smsTel, token: $('fgSmsCode').value.trim(), type: 'sms' });
+  if (error) return msg(M, tr(error));
+  smsTel = null; show($('fgSmsCodeBox'), false); $('fgSmsBtn').textContent = 'Enviar código'; $('fgSmsCode').value = '';
+  pedirNovaSenha();
+};
+/* nova senha (vale para e-mail e SMS) */
+let pendingNova = false;
+async function pedirNovaSenha() {
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') { pendingNova = true; openAuth('mfa'); return; }
+  openAuth('nova');
+}
+$('fNovaSenha').onsubmit = async e => {
+  e.preventDefault(); const M = $('nsMsg'); const p = $('nsPw').value;
+  if (!pwRule(p)) return msg(M, 'Mínimo 10 caracteres com maiúscula, minúscula, número e símbolo.');
+  if (p !== $('nsPw2').value) return msg(M, 'As senhas não conferem.');
+  const { error } = await sb.auth.updateUser({ password: p });
+  $('nsPw').value = $('nsPw2').value = '';
+  if (error) return msg(M, tr(error));
+  history.replaceState(null, '', location.pathname);
+  posLogin(false);
+};
+/* link do e-mail colado no app (confirmação de cadastro ou troca de senha).
+   Aceita o link original do e-mail (.../auth/v1/verify?token=...&type=...)
+   ou o endereço final com #access_token=... */
+async function usarLinkColado(txt, M) {
+  let u; try { u = new URL(String(txt).trim()); } catch { return msg(M, 'Cole o link completo, que começa com https://'); }
+  const q = u.searchParams, h = new URLSearchParams(u.hash.slice(1));
+  const token = q.get('token_hash') || q.get('token'), type = q.get('type');
+  msg(M, 'Conferindo…', 'warn');
+  if (token && type) {
+    if (!['signup', 'recovery', 'magiclink', 'invite', 'email', 'email_change'].includes(type)) return msg(M, 'Link de tipo desconhecido.');
+    const { error } = await sb.auth.verifyOtp({ token_hash: token, type });
+    if (error) return msg(M, tr(error));
+    msg(M, '');
+    return type === 'recovery' ? pedirNovaSenha() : posLogin(false);
+  }
+  const at = h.get('access_token'), rt = h.get('refresh_token');
+  if (at && rt) {
+    const { error } = await sb.auth.setSession({ access_token: at, refresh_token: rt });
+    if (error) return msg(M, tr(error));
+    msg(M, '');
+    return h.get('type') === 'recovery' ? pedirNovaSenha() : posLogin(false);
+  }
+  if (h.get('error_description')) return msg(M, 'O link expirou ou já foi usado. Peça um novo.');
+  msg(M, 'Este não parece ser o link do e-mail. Copie o endereço do botão/link do e-mail e cole aqui.');
+}
+$('confLinkBtn').onclick = () => usarLinkColado($('confLink').value, $('confLinkMsg'));
+$('fgLinkBtn').onclick = () => usarLinkColado($('fgLink').value, $('fgLinkMsg'));
+// Links de e-mail (confirmação de cadastro e troca de senha) voltam com o token no endereço
+const veioDeLink = /access_token|error_description/.test(location.hash);
+let recuperando = false;
+sb.auth.onAuthStateChange(ev => {
+  if (ev === 'PASSWORD_RECOVERY') { recuperando = true; setTimeout(pedirNovaSenha, 0); }
+  else if (ev === 'SIGNED_IN' && veioDeLink) setTimeout(() => { if (!recuperando && !ST) { history.replaceState(null, '', location.pathname); posLogin(false); } }, 400);
+});
+if (/error_description/.test(location.hash)) { const d = new URLSearchParams(location.hash.slice(1)).get('error_description'); setTimeout(() => { openAuth('login'); msg($('lgMsg'), 'O link expirou ou já foi usado. ' + (d || ''), 'warn'); }, 0); }
+
+/* ---------- roteamento ---------- */
+function route(inicial) {
+  if (ST.admin) return inicial === true && Prefs.abrirTerminais() ? openTerm() : renderPedidos();
+  if (!ST.ativo) return renderLink();
+  if (new URLSearchParams(location.search).get('abrir') === 'terminais') { history.replaceState(null, '', location.pathname); return openTerm(); }
+  if (inicial === true && Prefs.abrirTerminais()) return openTerm();
+  renderHome();
+}
+
+/* ---------- aguardando liberação ---------- */
+function renderLink() {
+  view('link');
+  msg($('lkStatus'), 'Assim que o administrador liberar, esta tela muda sozinha (ou saia e entre de novo).', 'warn');
+  renderSec($('secLink'));
+}
+setInterval(async () => { if (ST && !$('v-link').classList.contains('hide')) { const { data } = await sb.rpc('meu_estado'); if (data && data.ativo !== ST.ativo) { Object.assign(ST, data); route(); } } }, 30000);
+
+/* ---------- pedidos ---------- */
+let ORDERS = [];
+// O banco (RLS) já garante: funcionário recebe só os próprios pedidos; administrador recebe todos.
+async function loadOrders(f = {}) {
+  let q = sb.from('pedidos').select('id,user_id,autor_nome,itens,obs,criado_em,editado_em,editado_por').order('criado_em', { ascending: false }).limit(500);
+  if (f.user) q = q.eq('user_id', f.user);
+  if (f.de) q = q.gte('criado_em', new Date(f.de + 'T00:00:00').toISOString());
+  if (f.ate) q = q.lte('criado_em', new Date(f.ate + 'T23:59:59.999').toISOString());
+  const { data, error } = await q;
+  ORDERS = error ? [] : data; return ORDERS;
+}
+function ordersTable(list) {
+  if (!list.length) return '<p class="mute">Nenhum pedido ainda.</p>';
+  const emp = ST && ST.admin;
+  return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>${emp ? 'Ações' : 'Ver'}</th></tr></thead><tbody>${list.map(o =>
+    `<tr><td>${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.itens.map(i => esc(i.qtd + '× ' + i.forn)).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
+}
+function bindOrders(el) {
+  el.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const o = ORDERS.find(x => x.id === (b.dataset.o || b.dataset.ed || b.dataset.del)); if (!o) return;
+    if (b.dataset.o) return showDone(o, false);
+    if (b.dataset.ed) return abrirEdicao(o);
+    if (b.dataset.del) {
+      const n = o.id.slice(0, 8).toUpperCase();
+      if (!confirm(`Excluir o pedido Nº ${n}, feito por ${o.autor_nome} em ${fmtDate(o.criado_em)}?\n\nNão dá para desfazer.`)) return;
+      b.disabled = true;
+      const { error } = await sb.rpc('excluir_pedido', { p_id: o.id });
+      if (error) { b.disabled = false; return alert(tr(error)); }
+      await renderPedidos(); msg($('pdMsg'), 'Pedido excluído.', 'ok');
+    }
+  };
+}
+
+/* ---------- editar pedido (só administrador) ---------- */
+let ED = null; // { id, linhas: [{codigo, nosso, forn, desc, qtd}] }
+function abrirEdicao(o) {
+  ED = { id: o.id, linhas: o.itens.map(i => ({ codigo: i.forn, nosso: i.nosso || '', forn: i.forn, desc: i.desc || '', qtd: i.qtd })) };
+  view('editar');
+  $('edNum').textContent = 'Nº ' + o.id.slice(0, 8).toUpperCase();
+  $('edInfo').textContent = `Feito por ${o.autor_nome} em ${fmtDate(o.criado_em)}. Você pode trocar códigos, mudar quantidades, tirar ou incluir itens. Digite o código da caixinha (ex.: FJ 06-06) ou o do fornecedor.`;
+  $('edObs').value = o.obs || ''; msg($('edMsg'), '');
+  desenharEdicao();
+}
+function linhaInfo(l) {
+  const r = l.codigo.trim() ? convert(l.codigo) : { err: 'Digite o código.' };
+  if (r.err) return `<span class="st err">${esc(r.err)}</span>`;
+  return `<b>${esc(r.forn)}</b> <span class="mute">${esc(r.desc || '')}</span>${r.noCatalogo === false ? '<br><span class="aviso">Medida fora do catálogo: confira.</span>' : ''}`;
+}
+function desenharEdicao() {
+  $('edItens').innerHTML = ED.linhas.length ? ED.linhas.map((l, n) => `<div class="ed-item" data-n="${n}">
+      <div class="ed-campos">
+        <div><label for="edC${n}">Código</label><input id="edC${n}" data-c="${n}" value="${esc(l.codigo)}" autocomplete="off" autocapitalize="characters"></div>
+        <div><label for="edQ${n}">Qtd</label><input id="edQ${n}" data-q="${n}" type="number" min="1" inputmode="numeric" value="${l.qtd}"></div>
+        <button class="mini perigo" data-x="${n}" aria-label="Tirar item">Tirar</button>
+      </div>
+      <div class="ed-info" id="edI${n}">${linhaInfo(l)}</div>
+    </div>`).join('') : '<p class="mute">Nenhum item. Adicione pelo menos um, ou exclua o pedido.</p>';
+}
+$('edItens').addEventListener('input', e => {
+  const c = e.target.dataset.c, q = e.target.dataset.q;
+  if (c != null) { ED.linhas[c].codigo = e.target.value; $('edI' + c).innerHTML = linhaInfo(ED.linhas[c]); }
+  if (q != null) ED.linhas[q].qtd = parseInt(e.target.value, 10) || 0;
+});
+$('edItens').addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { ED.linhas.splice(+x.dataset.x, 1); desenharEdicao(); } });
+$('edAdd').onclick = () => { ED.linhas.push({ codigo: '', nosso: '', forn: '', desc: '', qtd: 1 }); desenharEdicao(); $('edC' + (ED.linhas.length - 1)).focus(); };
+$('edCancelar').onclick = () => renderPedidos();
+$('edSalvar').onclick = async () => {
+  const M = $('edMsg');
+  if (!ED.linhas.length) return msg(M, 'O pedido precisa de pelo menos um item. Para apagar o pedido inteiro, use Excluir.');
+  const itens = [];
+  for (const [n, l] of ED.linhas.entries()) {
+    const r = convert(l.codigo);
+    if (r.err) return msg(M, `Item ${n + 1}: ${r.err}`);
+    if (!(l.qtd >= 1 && l.qtd <= 999999)) return msg(M, `Item ${n + 1}: quantidade inválida.`);
+    const nosso = r.forn === l.forn && l.nosso ? l.nosso : (r.nosso || l.codigo.trim().toUpperCase());
+    const ex = itens.find(i => i.forn === r.forn);
+    if (ex) ex.qtd += l.qtd; else itens.push({ nosso, forn: r.forn, desc: r.desc || '', qtd: l.qtd });
+  }
+  $('edSalvar').disabled = true;
+  const { error } = await sb.rpc('editar_pedido', { p_id: ED.id, p_itens: itens, p_obs: $('edObs').value.trim() });
+  $('edSalvar').disabled = false;
+  if (error) return msg(M, tr(error));
+  await renderPedidos(); msg($('pdMsg'), 'Pedido atualizado.', 'ok');
+};
+async function renderHome() {
+  view('home');
+  $('homeTitle').textContent = 'Olá, ' + ST.nome.split(' ')[0]; $('homeSub').textContent = EMPRESA + ' · escolha a categoria.';
+  renderCats($('catsHome'), openTerm);
+  $('homeOrders').innerHTML = ordersTable(await loadOrders()); bindOrders($('homeOrders'));
+  renderSec($('secHome'));
+}
+
+/* ---------- segurança da conta ---------- */
+async function renderSec(el) {
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const fac = f?.totp?.find(x => x.status === 'verified');
+  el.innerHTML = `<h3>Segurança e privacidade</h3>
+    <p>Verificação em duas etapas: <b>${fac ? 'ativada' : 'desativada'}</b></p>
+    <p>Celular para recuperar a senha por SMS: <b>${ST.phone ? '+' + esc(ST.phone) : 'não cadastrado'}</b></p>
+    <div class="row"><button data-a="2fa">${fac ? 'Desativar duas etapas' : 'Ativar duas etapas'}</button><button data-a="tel">${ST.phone ? 'Trocar celular' : 'Cadastrar celular'}</button>${ST.admin ? '' : '<button data-a="priv">Meus dados (LGPD)</button>'}</div>
+    <div data-box></div>`;
+  const box = el.querySelector('[data-box]');
+  el.onclick = async e => {
+    const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    if (a === 'priv') return openPriv();
+    if (a === '2fa' && fac) { const { error } = await sb.auth.mfa.unenroll({ factorId: fac.id }); if (error) alertBox(box, tr(error)); else { await sb.auth.refreshSession(); renderSec(el); } return; }
+    if (a === '2fa') {
+      for (const x of (f?.all || []).filter(x => x.status === 'unverified')) await sb.auth.mfa.unenroll({ factorId: x.id });
+      const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Celular ' + Date.now() });
+      if (error) return alertBox(box, tr(error));
+      box.dataset.fid = data.id;
+      box.innerHTML = `<p style="margin-top:12px">1. Abra o Google Authenticator, Microsoft Authenticator ou similar e leia o QR code (ou digite a chave).</p>
+        <div class="qr"><img alt="QR code" width="180" height="180"></div><p class="secret"></p>
+        <label for="tfNew">2. Digite o código de 6 dígitos que aparecer</label><input id="tfNew" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <div class="msg" data-m></div><button class="pri" data-a="2faok" style="margin-top:10px">Ativar</button>`;
+      box.querySelector('img').src = data.totp.qr_code; box.querySelector('.secret').textContent = data.totp.secret; return;
+    }
+    if (a === '2faok') {
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: box.dataset.fid, code: $('tfNew').value.trim() });
+      if (error) return msg(box.querySelector('[data-m]'), tr(error));
+      renderSec(el); return;
+    }
+    if (a === 'tel') {
+      box.innerHTML = `<label for="telNew">Celular (com DDD)</label><input id="telNew" inputmode="tel" placeholder="(51) 99999-9999">
+        <div class="hide" data-code><label for="telCode">Código recebido por SMS</label><input id="telCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        <div class="msg" data-m></div><button class="pri" data-a="telSend" style="margin-top:10px">Enviar código</button>`; return;
+    }
+    if (a === 'telSend') {
+      const M = box.querySelector('[data-m]');
+      if (!box.dataset.tel) {
+        const tel = phoneE164($('telNew').value); if (!tel) return msg(M, 'Celular inválido.');
+        const { error } = await sb.auth.updateUser({ phone: tel }); if (error) return msg(M, tr(error));
+        box.dataset.tel = tel; show(box.querySelector('[data-code]'), true); e.target.textContent = 'Confirmar código'; msg(M, 'Código enviado.', 'ok'); return;
+      }
+      const { data, error } = await sb.auth.verifyOtp({ phone: box.dataset.tel, token: $('telCode').value.trim(), type: 'phone_change' });
+      if (error) return msg(M, tr(error));
+      ST.phone = data.user?.phone; renderSec(el);
+    }
+  };
+}
+const alertBox = (box, t) => { box.innerHTML = `<div class="msg err">${esc(t)}</div>`; };
+
+/* ---------- meus dados ---------- */
+let PRIV_TXT = '';
+const soDig = v => String(v ?? '').replace(/\D/g, '');
+function fmtDado(k, v) {
+  const d = soDig(v);
+  if (/^cpf/.test(k) && d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (k === 'cnpj' && d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  if ((k === 'celular' || k === 'telefone') && (d.length === 10 || d.length === 11)) return d.replace(/(\d{2})(\d{4,5})(\d{4})/, '($1) $2-$3');
+  if (k === 'nascimento' && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return String(v).split('-').reverse().join('/');
+  return String(v ?? '');
+}
+async function openPriv() {
+  view('priv'); msg($('privMsg'), ''); msg($('privCopyMsg'), '');
+  const L = { cpf: 'CPF', nascimento: 'Nascimento', celular: 'Celular', cargo: 'Cargo', razao: 'Razão social', cnpj: 'CNPJ', ie: 'Inscrição estadual', endereco: 'Endereço', telefone: 'Telefone', responsavel: 'Responsável', cpf_responsavel: 'CPF do responsável' };
+  let d = {};
+  if (ST.tipo === 'pessoa') { const r = await sb.from('dados_pessoais').select('dados').maybeSingle(); d = r.data?.dados || {}; }
+  else { const r = await sb.from('empresa_dados').select('dados').maybeSingle(); d = r.data?.dados || {}; }
+  const linhas = [['Nome', ST.nome || ''], ['E-mail', ST.email || ''], ...Object.entries(d).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [L[k] || k, fmtDado(k, v)])];
+  PRIV_TXT = linhas.map(([k, v]) => `${k}: ${v}`).join('\n');
+  $('privData').innerHTML = linhas.length ? linhas.map(([k, v]) => `<div class="dado"><dt>${esc(k)}</dt><dd>${esc(v) || '—'}</dd></div>`).join('') : '<div class="vazio">Nenhum dado encontrado.</div>';
+  desenharCfg();
+}
+$('privBack').onclick = () => route();
+const textoExport = () => `MEUS DADOS (LGPD)\nGerado em ${new Date().toLocaleString('pt-BR')}\n\n${PRIV_TXT}\n`;
+$('privCopy').onclick = async () => { try { await navigator.clipboard.writeText(textoExport()); msg($('privCopyMsg'), 'Copiado.', 'ok'); } catch { msg($('privCopyMsg'), 'Não foi possível copiar.'); } };
+$('privExport').onclick = () => {
+  const url = URL.createObjectURL(new Blob([textoExport()], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'meus-dados.txt'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); msg($('privCopyMsg'), 'Arquivo meus-dados.txt baixado.', 'ok');
+};
+/* configurações adicionais (só neste aparelho; ver tema.js) */
+function desenharCfg() {
+  const t = Prefs.tema();
+  document.querySelectorAll('#cfgTema [data-tema]').forEach(b => { const on = b.dataset.tema === t; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
+  $('cfgDesc').checked = Prefs.descCarrinho();
+  $('cfgAbrir').checked = Prefs.abrirTerminais();
+  show($('cfgAbrirLinha'), !ST || (!ST.admin && ST.tipo === 'pessoa'));
+}
+$('cfgTema').onclick = e => { const b = e.target.closest('[data-tema]'); if (!b) return; Prefs.setTema(b.dataset.tema); desenharCfg(); };
+$('cfgDesc').onchange = e => { Prefs.setDescCarrinho(e.target.checked); renderCart(); };
+$('cfgAbrir').onchange = e => Prefs.setAbrirTerminais(e.target.checked);
+let delArm = 0;
+$('privDel').onclick = async () => {
+  if (Date.now() - delArm > 5000) { delArm = Date.now(); return msg($('privMsg'), `Toque de novo em "Excluir minha conta" em até 5 segundos para confirmar. ${ST.tipo === 'empresa' ? 'Isso apaga a empresa, os vínculos e todos os pedidos dela.' : 'Isso apaga seus dados pessoais.'}`, 'warn'); }
+  const { error } = await sb.rpc('excluir_minha_conta'); if (error) return msg($('privMsg'), tr(error));
+  await sair('Conta excluída.');
+};
+
+/* ---------- terminais ---------- */
+const { TABLE, DOUBLE, IMBMJ, convert } = window.CATALOGO;
+let cart = [];
+function openTerm() { view('term'); renderCart(); renderConvTable(); }
+$('termBack').onclick = () => route();
+async function lerFoto(foto) {
+  const { data, error } = await sb.functions.invoke('ler-foto', { body: { imagem: foto.b64, tipo: 'image/jpeg' } });
+  if (error) { let t = 'Não foi possível ler a foto.'; try { t = (await error.context.json()).erro || t; } catch {} throw new Error(t); }
+  return data;
+}
+Lote({ root: $('lote'), read: lerFoto, convert, onAdd: itens => {
+  for (const r of itens) { const ex = cart.find(i => i.forn === r.forn); if (ex) ex.qtd += r.qtd; else cart.push(r); }
+  renderCart(); msg($('cartMsg'), `${itens.length} ${itens.length > 1 ? 'itens adicionados' : 'item adicionado'} ao pedido.`, 'ok');
+} });
+function renderCart() {
+  const el = $('cart'); $('btnFechar').disabled = !cart.length;
+  if (!cart.length) { el.innerHTML = '<p class="mute">Nenhum item ainda.</p>'; return; }
+  el.innerHTML = `<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i, n) =>
+    `<tr><td><b>${esc(i.forn)}</b>${Prefs.descCarrinho() ? `<br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small>` : ''}</td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+  el.oninput = e => { const n = e.target.dataset.q; if (n != null) { const v = parseInt(e.target.value, 10); if (v > 0) cart[n].qtd = v; } };
+  el.onclick = e => {
+    const s = e.target.closest('[data-qs]');
+    if (s) { const i = cart[s.dataset.n]; if (i) { i.qtd = Math.min(999999, Math.max(1, i.qtd + Number(s.dataset.qs))); el.querySelector(`[data-q="${s.dataset.n}"]`).value = i.qtd; } return; }
+    const n = e.target.dataset.r; if (n != null) { cart.splice(n, 1); renderCart(); }
+  };
+}
+$('btnLimpar').onclick = () => { cart = []; renderCart(); };
+$('btnFechar').onclick = async () => {
+  if (!cart.length) return; $('btnFechar').disabled = true;
+  const { data: id, error } = await sb.rpc('criar_pedido', { p_itens: cart, p_obs: $('tObs').value.trim(), p_categoria: 'terminais' });
+  $('btnFechar').disabled = false;
+  if (error) return msg($('cartMsg'), tr(error));
+  cart = []; $('tObs').value = ''; renderCart();
+  await loadOrders(); const o = ORDERS.find(x => x.id === id); if (o) showDone(o, true);
+};
+function orderText(o) {
+  return `PEDIDO DE TERMINAIS\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
+    o.itens.map((i, n) => `${String(n + 1).padStart(2, '0')}. ${i.forn} - ${i.qtd} un.`).join('\n') + (o.obs ? `\n\nObs.: ${o.obs}` : '');
+}
+function showDone(o, fresh) {
+  view('done'); const t = orderText(o); $('doneTxt').textContent = t;
+  $('doneWa').href = 'https://wa.me/?text=' + encodeURIComponent(t);
+  $('doneBack').textContent = ST && ST.admin ? 'Voltar aos pedidos' : 'Voltar ao início';
+  msg($('doneMsg'), fresh ? 'Pedido salvo.' : '', 'ok');
+}
+$('doneCopy').onclick = async () => { try { await navigator.clipboard.writeText($('doneTxt').textContent); msg($('doneMsg'), 'Copiado.', 'ok'); } catch { msg($('doneMsg'), 'Selecione o texto e copie.', 'warn'); } };
+$('doneBack').onclick = () => route();
+function renderConvTable() {
+  $('convTable').innerHTML = `<table><thead><tr><th>Nosso</th><th>Fornecedor</th><th>Descrição no catálogo</th></tr></thead><tbody>${TABLE.map(r => `<tr><td>${esc(r[1] + r[2])} xx-xx${r[3].t ? ' Txx' : ''}${r[3].psi ? ' ' + esc(r[3].psi) + 'psi' : ''}</td><td class="num">${esc(r[0])}-xx-xx${r[3].t ? '-Txx' : ''}</td><td>${esc(r[4])}</td></tr>`).join('')}${Object.entries(DOUBLE).map(([k, v]) => `<tr><td>${esc(k.replace('-', ' XX - '))} XX</td><td class="num">${esc(v[0])}-xx-xx</td><td>${esc(v[1])}</td></tr>`).join('')}<tr><td>IMBMJ XX-XX</td><td class="num">${esc(IMBMJ[0])}-xx-xx</td><td>${esc(IMBMJ[1])}</td></tr></tbody></table>`;
+}
+
+/* ---------- todos os pedidos (administrador) ---------- */
+let PD_USERS = null;
+async function renderPedidos() {
+  view('pedidos'); msg($('pdMsg'), '');
+  if (!PD_USERS) {
+    const { data } = await sb.rpc('admin_painel');
+    PD_USERS = data?.pessoas || [];
+    const atual = $('pdFunc').value;
+    $('pdFunc').innerHTML = '<option value="">Todos</option>' + PD_USERS.map(p => `<option value="${esc(p.id)}">${esc(p.nome)}${p.voce ? ' (você)' : ''}</option>`).join('');
+    $('pdFunc').value = atual;
+  }
+  const list = await loadOrders({ user: $('pdFunc').value, de: $('pdDe').value, ate: $('pdAte').value });
+  const pecas = list.reduce((s, o) => s + o.itens.reduce((a, i) => a + (+i.qtd || 0), 0), 0);
+  $('pdResumo').textContent = `${list.length} ${list.length === 1 ? 'pedido' : 'pedidos'} · ${pecas} ${pecas === 1 ? 'peça' : 'peças'}${list.length === 500 ? ' (mostrando os 500 mais recentes)' : ''}`;
+  $('pdLista').innerHTML = ordersTable(list); bindOrders($('pdLista'));
+  $('pdCopiar').disabled = $('pdWa').disabled = !list.length;
+}
+['pdFunc', 'pdDe', 'pdAte'].forEach(id => $(id).addEventListener('change', () => renderPedidos()));
+$('pdLimpar').onclick = () => { $('pdFunc').value = $('pdDe').value = $('pdAte').value = ''; renderPedidos(); };
+const textoLista = () => ORDERS.map(orderText).join('\n\n----------\n\n');
+$('pdCopiar').onclick = async () => { try { await navigator.clipboard.writeText(textoLista()); msg($('pdMsg'), `${ORDERS.length} ${ORDERS.length === 1 ? 'pedido copiado' : 'pedidos copiados'}.`, 'ok'); } catch { msg($('pdMsg'), 'Não foi possível copiar.'); } };
+$('pdWa').onclick = () => {
+  const t = textoLista();
+  if (t.length > 6000) return msg($('pdMsg'), 'A lista é grande demais para o WhatsApp. Filtre por funcionário ou data, ou use "Copiar lista".', 'warn');
+  window.abrirExterno('https://wa.me/?text=' + encodeURIComponent(t));
+};
+
+const ACAO_TXT = { liberar: 'liberou', suspender: 'suspendeu', remover: 'removeu', bloquear: 'bloqueou', desbloquear: 'desbloqueou', encerrar_sessoes: 'desconectou' };
+let adOcupado = false;
+function adConta(c) {
+  const tags = [
+    c.admin ? '' : (c.ativo ? '<span class="pill on">liberado</span>' : '<span class="pill pend">aguardando liberação</span>'),
+    c.online ? '<span class="pill on">online</span>' : '<span class="pill">offline</span>',
+    c.bloqueado ? '<span class="pill bad">bloqueado</span>' : '',
+    c.confirmado ? '' : '<span class="pill pend">e-mail não confirmado</span>',
+    c.duas_etapas ? '<span class="pill on">2 etapas</span>' : '',
+    c.admin ? '<span class="pill">administrador</span>' : '',
+  ].join(' ');
+  const ult = `<div class="mute" style="font-size:13px;margin-top:4px">Último login: ${c.ultimo_login ? esc(fmtDate(c.ultimo_login)) : 'nunca'}</div>`;
+  const acoes = (c.admin || c.voce) ? '<span class="mute" style="font-size:13px">—</span>' : `<div class="row" style="gap:6px">
+    <button class="mini${c.ativo ? '' : ' pri'}" data-ad="${c.ativo ? 'suspender' : 'liberar'}" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">${c.ativo ? 'Suspender' : 'Liberar'}</button>
+    <button class="mini" data-ad="${c.bloqueado ? 'desbloquear' : 'bloquear'}" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">${c.bloqueado ? 'Desbloquear' : 'Bloquear'}</button>
+    <button class="mini" data-ad="encerrar_sessoes" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">Desconectar</button>
+    <button class="mini perigo" data-ad="remover" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">Remover</button></div>`;
+  return { tags: tags + ult, acoes };
+}
+async function renderAdmin() {
+  if (adOcupado) return;
+  view('admin');
+  const { data: A, error } = await sb.rpc('admin_painel');
+  if (error) { $('adStats').innerHTML = `<div class="msg err">${esc(tr(error))}</div>`; return; }
+  PD_USERS = null;
+  $('adStats').innerHTML = [[A.pessoas.length, 'contas'], [A.aguardando || 0, 'aguardando liberação'], [A.pessoas.filter(p => p.online).length, 'online agora'], [A.total_pedidos, 'pedidos']].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('');
+  $('adUsers').innerHTML = A.pessoas.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Pedidos</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${A.pessoas.map(p => { const x = adConta(p); return `<tr><td><b>${esc(p.nome)}</b>${p.voce ? ' <span class="mute">(você)</span>' : ''}<div class="ademail">${esc(p.email || '')}</div><div class="mute" style="font-size:13px">cadastro em ${esc(fmtDate(p.criado_em))}</div></td><td class="num">${p.pedidos ?? 0}</td><td>${x.tags}</td><td>${x.acoes}</td></tr>`; }).join('')}</tbody></table>` : '<p class="mute">Nenhuma conta ainda.</p>';
+  $('adLog').innerHTML = A.historico.length ? `<ul class="adlog">${A.historico.map(h => `<li><span class="mute">${esc(fmtDate(h.quando))}</span> · Você ${esc(ACAO_TXT[h.acao] || h.acao)} <b>${esc(h.alvo)}</b></li>`).join('')}</ul>` : '<p class="mute">Nenhuma ação ainda.</p>';
+  renderSec($('secAd'));
+}
+$('v-admin').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ad]'); if (!b) return;
+  const { ad, id, nome } = b.dataset;
+  const pergunta = {
+    liberar: `Liberar "${nome}" para fazer pedidos?`,
+    suspender: `Suspender o acesso de "${nome}" aos pedidos?\n\nA conta continua existindo e os pedidos dela também. Você pode liberar de novo depois.`,
+    remover: `Remover a conta de "${nome}"?\n\nA pessoa perde o acesso e os dados pessoais dela são apagados. Os pedidos que ela fez continuam visíveis para você. Não dá para desfazer.`,
+    bloquear: `Bloquear "${nome}"?\n\nA conta não consegue mais entrar e é desconectada em até 1 hora em todos os aparelhos. Você pode desbloquear depois.`,
+    desbloquear: `Desbloquear "${nome}"?`,
+    encerrar_sessoes: `Desconectar "${nome}" de todos os aparelhos?\n\nUse se a senha vazou ou um celular foi perdido. A pessoa entra de novo com a senha, ou pelo "Esqueci a senha".`,
+  }[ad];
+  if (!confirm(pergunta)) return;
+  if (ad === 'remover' && prompt(`Para confirmar, digite REMOVER`)?.trim().toUpperCase() !== 'REMOVER') return msg($('adMsg'), 'Remoção cancelada.', 'warn');
+  adOcupado = true; b.disabled = true;
+  const { error } = await sb.rpc('admin_acao', { alvo: id, acao: ad });
+  adOcupado = false;
+  if (error) { b.disabled = false; return msg($('adMsg'), tr(error)); }
+  msg($('adMsg'), `Pronto: você ${ACAO_TXT[ad]} ${nome}.`, 'ok');
+  renderAdmin();
+});
+setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAdmin(); }, 30000);
+
+/* ---------- início ---------- */
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session && !veioDeLink) posLogin(false);
+})();
+}
+
+
+================================================================================
+# ARQUIVO: app-src/catalogo.js
+================================================================================
+
+/* Catálogo Multi Conexões: terminais prensáveis e adaptadores usados pela empresa.
+   Fonte: catálogo "multiconexoes141014" (páginas 04 a 10).
+   Usado pelo protótipo e pela versão com servidor. */
+(function () {
+  // [código do fornecedor, nossa família, ângulo, extras, descrição do catálogo]
+  const TABLE = [
+    ['100FJ', 'FJ', '', {}, 'Fêmea giratória reta JIC 37°'],
+    ['145FJ', 'FJ', '45', {}, 'Fêmea giratória 45° JIC 37°'],
+    ['190FJ', 'FJ', '90', {}, 'Fêmea giratória 90° JIC 37°'],
+    ['100MJ', 'MJ', '', {}, 'Macho fixo reto JIC 37°'],
+    ['100FBJ', 'FP', '', {}, 'Fêmea giratória reta BSP JIC'],
+    ['190FBJ', 'FP', '90', {}, 'Fêmea giratória 90° BSP JIC'],
+    ['100MM', 'MM', '', { t: 1 }, 'Macho fixo reto métrico c/ rosca de vedação cone 24°'],
+    ['100FD', 'FA', '', { t: 1 }, 'Fêmea reta DKO-DIN 2353 métrica'],
+    ['145FD', 'FA', '45', { t: 1 }, 'Fêmea 45° DKO-DIN 2353 métrica'],
+    ['190FD', 'FA', '90', { t: 1 }, 'Fêmea 90° DKO-DIN 2353 métrica'],
+    ['100BM', 'OL', '', {}, 'Banjo métrico reto (olhal)'],
+    ['190BM', 'OL', '90', {}, 'Banjo métrico 90° (olhal)'],
+    ['100FM', 'FM', '', {}, 'Fêmea reta giratória métrica boleada'],
+    ['190FM', 'FM', '90', {}, 'Fêmea 90° giratória métrica boleada'],
+    ['100MO', 'MSP', '', {}, 'Macho fixo reto ORFS'],
+    ['100FO', 'SP', '', {}, 'Fêmea giratória reta ORFS'],
+    ['145FO', 'SP', '45', {}, 'Fêmea giratória 45° ORFS'],
+    ['190FO', 'SP', '90', {}, 'Fêmea giratória 90° ORFS'],
+    ['100FB', 'FB', '', {}, 'Fêmea giratória reta BSP vedação boleada 60°'],
+    ['145FB', 'FB', '45', {}, 'Fêmea giratória 45° BSP vedação boleada 60°'],
+    ['190FB', 'FB', '90', {}, 'Fêmea giratória 90° BSP vedação boleada 60°'],
+    ['100MN', 'MN', '', {}, 'Macho fixo reto rosca NPTF (cônica)'],
+    ['100F3', 'FL', '', { psi: 3000 }, 'Flange reto 3000 PSI'],
+    ['145F3', 'FL', '45', { psi: 3000 }, 'Flange 45° 3000 PSI'],
+    ['190F3', 'FL', '90', { psi: 3000 }, 'Flange 90° 3000 PSI'],
+    ['100F6', 'FL', '', { psi: 6000 }, 'Flange reto 6000 PSI'],
+    ['145F6', 'FL', '45', { psi: 6000 }, 'Flange 45° 6000 PSI'],
+    ['190F6', 'FL', '90', { psi: 6000 }, 'Flange 90° 6000 PSI'],
+    ['100F9', 'FL', '', { psi: 9000 }, 'Flange reto 9000 PSI Super Cat 14 mm'],
+    ['145F9', 'FL', '45', { psi: 9000 }, 'Flange 45° 9000 PSI Super Cat 14 mm'],
+    ['190F9', 'FL', '90', { psi: 9000 }, 'Flange 90° 9000 PSI Super Cat 14 mm'],
+  ];
+  // Adaptadores: "NOSSO1 xx - NOSSO2 xx" -> código do fornecedor
+  const DOUBLE = {
+    'MN-MJ': ['200NJ', 'Adaptador macho NPT × macho JIC'],
+    'MO-MJ': ['200OJ', 'Adaptador macho O-ring × macho JIC'],
+    'MM-MJ': ['200MJ', 'Adaptador macho métrico × macho JIC'],
+    'MN-MN': ['210N', 'Niple duplo NPT'],
+    'MJ-MJ': ['210J', 'Niple duplo JIC'],
+  };
+  const IMBMJ = ['200BJ', 'Adaptador macho BSP × macho JIC'];
+
+  // Medidas que existem no catálogo (traço da rosca - traço da mangueira [-Tubo] [-L])
+  const L = s => s.split(' ');
+  const CODES = {
+    '100MJ': L('04-04 05-04 06-04 06-06 08-06 08-08 10-06 10-08 10-10 12-08 12-10 12-12 16-12 16-16 20-16 20-20 24-24 32-32'),
+    '100FJ': L('04-04 04-06 05-04 06-04 06-05 06-06 06-08 08-04 08-06 08-08 08-10 10-06 10-08 10-10 10-12 12-08 12-10 12-12 12-16 16-12 16-16 20-16 20-20 24-20 24-24 32-32'),
+    '145FJ': L('04-04 05-04 06-04 06-06 08-06 08-08 10-10 12-08 12-10 12-12 16-12 16-16 20-20 24-24'),
+    '190FJ': L('04-04 04-04-L 05-04 06-04 06-04-L 06-06 06-06-L 06-08 08-04 08-06 08-06-L 08-08 08-08-L 08-10 10-06 10-08 10-08-L 10-10 10-12 12-08 12-10 12-10-L 12-12 12-12-L 12-16 16-12 16-16 16-16-L 20-16 20-20 24-24 32-32'),
+    '100FBJ': L('04-04 06-04 06-06 08-04 08-06 08-08 12-12 16-16'),
+    '190FBJ': L('04-04 06-06 08-06 08-08 12-12'),
+    '100MM': L('12-04-T06 14-04-T06 14-04-T08 14-06-T08 16-04-T10 16-06-T10 18-06-T10 18-06-T12 18-08-T12 20-06-T12 20-08-T12 22-06-T15 22-08-T14 22-08-T15 22-10-T15 24-06-T16 24-08-T16 24-10-T16 26-08-T18 26-10-T18 28-10-T19 28-12-T19 30-10-T20 30-12-T20 30-12-T22 34-12-T25 34-16-T25 36-12-T25 36-16-T25 36-16-T28 42-16-T30 42-16-T32'),
+    '100FD': L('12-04-T06 14-04-T06 14-04-T08 14-06-T08 16-04-T08 16-06-T08 16-06-T10 18-04-T12 18-06-T10 18-06-T12 18-08-T12 20-06-T12 20-08-T12 22-06-T14 22-06-T15 22-08-T14 22-08-T15 22-10-T15 24-06-T16 24-08-T16 24-10-T16 26-08-T18 26-10-T18 28-10-T19 28-12-T19 30-10-T20 30-10-T21 30-10-T22 30-12-T20 30-12-T22 34-12-T25 34-16-T25 36-12-T25 36-12-T28 36-16-T25 36-16-T28 42-16-T30 42-16-T32 42-20-T30 45-20-T35 48-20-T38 52-20-T38 52-20-T42 52-24-T38 52-24-T42'),
+    '145FD': L('12-04-T06 14-04-T08 16-04-T10 16-06-T10 18-06-T12 20-08-T12 22-08-T15 24-08-T16 26-10-T18 28-10-T19 30-10-T20 30-12-T22 36-12-T25 36-16-T28 42-16-T30 45-20-T35 52-20-T38 52-24-T42'),
+    '190FD': L('12-04-T06 14-04-T06 14-04-T08 16-04-T08 16-04-T10 16-06-T10 18-06-T12 18-08-T12 20-06-T12 20-08-T12 22-06-T14 22-06-T15 22-08-T15 22-10-T15 24-06-T16 24-08-T16 24-10-T16 26-08-T18 26-10-T18 28-10-T19 28-12-T19 30-10-T20 30-10-T22 30-12-T20 30-12-T22 34-12-T25 34-16-T25 36-12-T25 36-12-T28 36-16-T25 36-16-T28 42-16-T30 42-16-T32 42-20-T30 45-20-T35 52-20-T38'),
+    '100BM': L('10-04 12-04 12-06 14-04 14-06 16-04 16-06 18-06 18-08'),
+    '190BM': L('14-04 16-06'),
+    '100FM': L('12-04 14-04 16-04 16-06 18-06 20-06 22-06 22-08 24-08 26-10'),
+    '190FM': L('12-04 14-04 16-04 16-06 18-06 20-06 22-08 24-08'),
+    '100MO': L('04-04 06-04 06-06 08-06 08-08 10-08 10-10 12-10 12-12 16-12 16-16'),
+    '100FO': L('04-04 04-06 06-04 06-06 06-08 08-06 08-08 08-10 10-08 10-10 10-12 12-08 12-10 12-12 12-16 16-12 16-16 20-16 20-20 24-24'),
+    '145FO': L('04-04 06-04 06-06 08-06 08-08 10-08 10-10 12-10 12-12 16-12 16-16 20-16 20-20'),
+    '190FO': L('04-04 06-04 06-06 06-06-L 06-08 08-06 08-08 08-08-L 08-10 10-10 10-10-L 10-12 12-08 12-10 12-12 12-12-L 16-12 16-16 16-16-L 20-16 20-20'),
+    '100FB': L('04-04 04-06 06-04 06-06 08-04 08-06 08-08 10-08 10-10 12-08 12-10 12-12 16-12 16-16 20-20 24-24 32-32'),
+    '145FB': L('04-04 06-06 08-08 10-08 10-10 12-12 16-16'),
+    '190FB': L('04-04 04-06 06-04 06-06 08-06 08-08 10-08 10-10 12-08 12-10 16-12 16-16 20-20 24-24 32-32'),
+    '100MN': L('02-04 04-04 04-06 06-04 06-06 06-08 08-04 08-06 08-08 08-10 08-12 12-08 12-10 12-12 12-16 16-12 16-16 20-16 20-20 24-24 32-32'),
+    '100F3': L('08-08 12-08 12-10 12-12 12-16 16-12 16-16 16-20 20-16 20-20 24-20 24-24 32-32'),
+    '145F3': L('12-08 12-10 12-12 16-12 16-16 20-16 20-20 24-20 24-24 32-32'),
+    '190F3': L('08-08 12-08 12-10 12-12 12-12-L 12-16 16-12 16-12-L 16-16 16-16-L 16-20 20-16 20-20 24-20 24-24 32-32'),
+    '100F6': L('12-12 16-12 16-16 20-16 20-20 24-24'),
+    '145F6': L('12-12 16-12 16-16 20-16 20-20 24-24'),
+    '190F6': L('12-12 16-12 16-16 16-16-L 20-16 20-20 20-20-L 24-24'),
+    '100F9': L('12-12 16-12 16-16 20-16 20-20 24-24'),
+    '145F9': L('16-12 16-16 20-16'),
+    '190F9': L('12-12 12-12-L 16-12 16-12-L 16-16 16-16-L 20-16 20-16-L 20-20 20-20-L 24-24'),
+    '200NJ': L('02-04 02-06 04-04 04-05 04-06 04-08 06-04 06-06 06-08 06-10 08-06 08-08 08-10 08-12 12-08 12-10 12-12 12-16 16-12 16-16 16-20 20-16 20-20 20-24 24-20 24-24 24-32 32-32'),
+    '200OJ': L('04-04 04-06 05-05 05-06 06-06 06-08 06-10 08-06 08-08 08-10 08-12 10-06 10-08 10-10 10-12 10-16 12-08 12-10 12-12 12-16 16-10 16-12 16-16 16-20 20-16 20-20 24-24'),
+    '200BJ': L('04-04 04-06 06-06 06-08 06-10 08-06 08-08 08-10 08-12 12-10 12-12 12-16 16-12 16-16 20-20 24-24'),
+    '200MJ': L('12-04 14-04 14-06 16-06 16-08 18-06 18-08 18-10 20-06 20-08 22-08 22-10 22-12'),
+    '210N': L('02-02 04-02 04-04 06-04 06-06 08-04 08-06 08-08 12-08 12-12 16-12 16-16 20-20 24-24 32-32'),
+    '210J': L('04-04 06-06 08-08 10-10 12-12 16-16 20-20'),
+  };
+
+  const pad = n => String(n).padStart(2, '0');
+  const check = (forn, med) => (CODES[forn] || []).includes(med);
+  const sugest = (forn, med) => {
+    const [a] = med.split('-');
+    return (CODES[forn] || []).filter(c => c.startsWith(a + '-')).slice(0, 6);
+  };
+  function result(nosso, forn, med, desc) {
+    const ok = check(forn, med);
+    return { nosso, forn: `${forn}-${med}`, desc, noCatalogo: ok, sugestoes: ok ? [] : sugest(forn, med) };
+  }
+
+  function convert(raw) {
+    const s = String(raw || '').toUpperCase().replace(/[–—_]/g, '-').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    let m;
+    if ((m = s.match(/^(MN|MO|MM|MJ) ?(\d{1,2}) ?- ?(MJ|MN) ?(\d{1,2})$/))) {
+      const d = DOUBLE[m[1] + '-' + m[3]];
+      if (!d) return { err: 'Esta combinação de adaptador não está na tabela de conversão.' };
+      const a = pad(m[2]), b = pad(m[4]);
+      return result(`${m[1]} ${a} - ${m[3]} ${b}`, d[0], `${a}-${b}`, d[1]);
+    }
+    if ((m = s.match(/^IMBMJ ?(\d{1,2}) ?- ?(\d{1,2})$/))) {
+      const a = pad(m[1]), b = pad(m[2]);
+      return result(`IMBMJ ${a}-${b}`, IMBMJ[0], `${a}-${b}`, IMBMJ[1]);
+    }
+    // código do fornecedor digitado direto: 100FJ-06-06, 190FD-16-06-T10, 190FJ-06-06-L, 200NJ-04-06
+    if ((m = s.match(/^([12]\d{2}[A-Z]{1,3}\d?) ?-? ?(\d{2}) ?-? ?(\d{2})(?: ?-? ?T ?(\d{1,2}))?( ?-? ?L)?$/))) {
+      const row = TABLE.find(r => r[0] === m[1]);
+      if (row) {
+        const t = m[4] ? ' T' + pad(m[4]) : '', psi = row[3].psi ? ` ${row[3].psi}psi` : '', l = m[5] ? ' L' : '';
+        return convert(`${row[1]}${row[2]} ${m[2]}-${m[3]}${t}${psi}${l}`);
+      }
+      const dbl = Object.entries(DOUBLE).find(([, v]) => v[0] === m[1]);
+      if (dbl) { const [x, y] = dbl[0].split('-'); return convert(`${x} ${m[2]} - ${y} ${m[3]}`); }
+      if (m[1] === '200BJ') return convert(`IMBMJ ${m[2]}-${m[3]}`);
+    }
+    m = s.match(/^(MSP|FJ|MJ|FP|MM|FA|OL|FM|SP|FB|MN|FL) ?(45|90)? ?(\d{1,2}) ?- ?(\d{1,2})(?: ?-? ?T ?(\d{1,2}))?(?: ?(3000|6000|9000) ?PSI)?( ?-? ?L)?$/);
+    if (!m) return { err: 'Não reconheci o código. Use o formato da caixinha, ex.: FJ 06-06.' };
+    const [, fam, ang = '', a0, b0, t, psi, lng] = m, a = pad(a0), b = pad(b0);
+    const rows = TABLE.filter(r => r[1] === fam && r[2] === ang);
+    if (!rows.length) return { err: `${fam}${ang} não existe na tabela de conversão.` };
+    let row = rows[0];
+    if (fam === 'FL') {
+      if (!psi) return { err: 'Flange: informe a pressão no final (3000psi, 6000psi ou 9000psi).' };
+      row = rows.find(r => r[3].psi == psi);
+    }
+    if (row[3].t && !t) {
+      const opts = (CODES[row[0]] || []).filter(c => c.startsWith(`${a}-${b}-`)).map(c => c.split('-')[2]);
+      return { err: `${fam}${ang} precisa do Txx (tubo) no final.${opts.length ? ' No catálogo existe: ' + opts.map(o => `${fam}${ang} ${a}-${b} ${o}`).join(', ') + '.' : ''}` };
+    }
+    const tt = t ? ' T' + pad(t) : '', ll = lng ? ' L' : '';
+    const med = `${a}-${b}${t ? '-T' + pad(t) : ''}${lng ? '-L' : ''}`;
+    return result(`${fam}${ang} ${a}-${b}${tt}${psi ? ' ' + psi + 'psi' : ''}${ll}`, row[0], med, `${row[4]}${lng ? ' (versão L, longa)' : ''}`);
+  }
+
+  const PROMPT_FOTO = `Você recebe a foto de uma caixinha de terminal hidráulico prensável (conexão de mangueira) OU do próprio terminal sem caixa.
+Tarefa: descobrir o código do terminal no padrão interno da empresa.
+
+Padrão interno (família, ângulo opcional 45 ou 90, depois "rosca-mangueira" em traços de 2 dígitos):
+${TABLE.map(r => `- ${r[1]}${r[2]} xx-xx${r[3].t ? ' Txx' : ''}${r[3].psi ? ' ' + r[3].psi + 'psi' : ''}: ${r[4]} (fornecedor ${r[0]})`).join('\n')}
+- MN XX - MJ XX: adaptador macho NPT × macho JIC (200NJ)
+- MO XX - MJ XX: adaptador macho O-ring × macho JIC (200OJ)
+- MM XX - MJ XX: adaptador macho métrico × macho JIC (200MJ)
+- MN XX - MN XX: niple duplo NPT (210N)
+- MJ XX - MJ XX: niple duplo JIC (210J)
+- IMBMJ XX-XX: adaptador macho BSP × macho JIC (200BJ)
+Alguns curvos 90° têm versão longa, marcada com L no final (ex.: FJ90 06-06 L).
+
+A etiqueta pode trazer o código do fornecedor (ex.: 100FJ-06-06, 190FD-16-06-T10). Nesse caso devolva-o exatamente como está.
+Se houver etiqueta: leia SOMENTE o código do terminal, ignore lote, marca, código de barras e outras palavras. Traços sempre com 2 dígitos (6 -> 06).
+Se não houver etiqueta: examine a peça (macho ou fêmea, porca giratória, cone JIC 37°, vedação boleada 60°, face plana ORFS com anel, rosca métrica DKO com tubo, rosca cônica NPT, banjo/olhal, flange, ângulo reto/45°/90°) e estime o código. Se as medidas forem estimadas, a confiança deve ser no máximo 0.5.
+
+Responda só JSON: {"codigo":"string ou null","origem":"etiqueta|peca","confianca":0.0-1.0,"observacao":"frase curta em português"}`;
+
+  window.CATALOGO = { TABLE, DOUBLE, IMBMJ, CODES, convert, PROMPT_FOTO };
+})();
+
+
+================================================================================
+# ARQUIVO: app-src/config.js
+================================================================================
+
+// Preencha com os dados do SEU projeto Supabase
+// (botão Connect do projeto, ou Project Settings > Data API e > API Keys).
+// A chave pública ("Publishable key" sb_publishable_... ou a antiga "anon public") pode ficar aqui:
+// ela não dá acesso a nada sozinha, quem protege os dados são as regras do banco.
+window.CONFIG = {
+  SUPABASE_URL: 'https://ffacfcfinlkwkjeccvxo.supabase.co',        // ex.: https://abcdxyz.supabase.co
+  SUPABASE_ANON_KEY: 'sb_publishable_X5wywyjYgWE53xJEKnkG0w_9lTbpPck',  // a Publishable key (ou anon). NUNCA a Secret/service_role
+  // Opcional: para onde os links de e-mail (cadastro / nova senha) apontam.
+  // Vazio = "Site URL" do Supabase. No app, o funcionário copia o link do e-mail e cola na tela.
+  REDIRECT_URL: '',
+};
+// Se trocar SUPABASE_URL, troque também o endereço na linha Content-Security-Policy do index.html.
+
+
+================================================================================
+# ARQUIVO: app-src/estilo.css
+================================================================================
+
+/* Dorneles Mango Hidráulica · Pedidos de terminais
+   Visual claro no estilo Apple: fundo #F5F5F7, cartões brancos, bordas finíssimas,
+   vidro fosco no menu. Azul = ações. Aço #3A5A78 = detalhes secundários.
+   Laranja técnico #E8541B = só Terminais. Tema escuro #000000 / #161618. */
+/* Cores explícitas (sem funções de cor novas), para que navegadores antigos,
+   WebViews e o app instalado (PWA) nunca ignorem o tema.
+   Claro é o padrão; escuro vale pela preferência do sistema (se o usuário não
+   escolheu "Claro") ou quando o usuário escolhe "Escuro" em Meus dados. */
+:root{color-scheme:light;
+--bg:#f5f5f7;--card:#ffffff;--tile:#efeff4;--tile2:#e5e5ea;
+--ink:#1d1d1f;--mute:#6e6e73;--sub:#6e6e73;--line:rgba(60,60,67,.16);--hair:1px;
+--acc:#0071e3;--accHover:#0062c4;--accInk:#ffffff;--accSoft:rgba(0,113,227,.1);
+--steel:#3a5a78;--steelSoft:rgba(58,90,120,.1);
+--hot:#e8541b;--hot2:#c2410c;--hotSoft:rgba(232,84,27,.1);
+--ok:#248a3d;--bad:#d70015;--warn:#8a6100;
+--okSoft:rgba(36,138,61,.11);--badSoft:rgba(215,0,21,.1);--warnSoft:rgba(138,97,0,.12);
+--glass:rgba(255,255,255,.72);--glassFallback:#ffffff;
+--shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04);
+--icDark:#2b2f33;--icMetal:#cfd6dc;--icMetal2:#9aa6b1;--icLine:rgba(0,0,0,.22);--icBraid:#66717c;--icHi:rgba(255,255,255,.6);
+--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;
+--bg:#000000;--card:#161618;--tile:#1c1c1e;--tile2:#2c2c2e;
+--ink:#f5f5f7;--mute:#98989d;--sub:#a1a1a6;--line:rgba(235,235,245,.16);
+--acc:#0a84ff;--accHover:#409cff;--accSoft:rgba(10,132,255,.18);
+--steel:#8fb0ce;--steelSoft:rgba(143,176,206,.16);
+--hotSoft:rgba(232,84,27,.2);
+--ok:#30d158;--bad:#ff453a;--warn:#ffd60a;
+--okSoft:rgba(48,209,88,.14);--badSoft:rgba(255,69,58,.14);--warnSoft:rgba(255,214,10,.14);
+--glass:rgba(22,22,24,.72);--glassFallback:#161618;
+--shadow:0 0 0 rgba(0,0,0,0);
+--icDark:#4a5057;--icMetal:#a9b4be;--icMetal2:#76828d;--icLine:rgba(0,0,0,.35);--icBraid:#8a96a1;--icHi:rgba(255,255,255,.25);}}
+:root[data-theme="dark"]{color-scheme:dark;
+--bg:#000000;--card:#161618;--tile:#1c1c1e;--tile2:#2c2c2e;
+--ink:#f5f5f7;--mute:#98989d;--sub:#a1a1a6;--line:rgba(235,235,245,.16);
+--acc:#0a84ff;--accHover:#409cff;--accSoft:rgba(10,132,255,.18);
+--steel:#8fb0ce;--steelSoft:rgba(143,176,206,.16);
+--hotSoft:rgba(232,84,27,.2);
+--ok:#30d158;--bad:#ff453a;--warn:#ffd60a;
+--okSoft:rgba(48,209,88,.14);--badSoft:rgba(255,69,58,.14);--warnSoft:rgba(255,214,10,.14);
+--glass:rgba(22,22,24,.72);--glassFallback:#161618;
+--shadow:0 0 0 rgba(0,0,0,0);
+--icDark:#4a5057;--icMetal:#a9b4be;--icMetal2:#76828d;--icLine:rgba(0,0,0,.35);--icBraid:#8a96a1;--icHi:rgba(255,255,255,.25);}
+:root[data-theme="light"]{color-scheme:light}
+@media(min-resolution:2dppx){:root{--hair:.5px}}
+/* sem suporte a vidro fosco: fundo sólido */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#side,#pill{background:var(--glassFallback)!important}}
+*{box-sizing:border-box;min-width:0}
+[hidden],.hide{display:none!important}
+html{scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.47 var(--sans);letter-spacing:-.022em;overflow-x:clip;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+h1,h2,h3{margin:0 0 .45em;color:var(--ink)}
+h1{font:700 clamp(30px,4.6vw,40px)/1.1 var(--display);letter-spacing:-.03em}
+h2{font:600 clamp(22px,3vw,28px)/1.15 var(--display);letter-spacing:-.025em}
+h3{font:600 17px/1.3 var(--sans);letter-spacing:-.02em}
+p{margin:0 0 .8em}
+small,.mute{color:var(--mute)}
+a{color:var(--acc)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+.num,.code{font-family:var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.005em}
+input[type=number],.stats b,.qtd-step input{font-variant-numeric:tabular-nums}
+
+/* ---------- estrutura: menu lateral (computador) e pílula flutuante (celular) ---------- */
+#side{position:fixed;inset:0 auto 0 0;width:252px;border-right:var(--hair) solid var(--line);background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);display:flex;flex-direction:column;padding:22px 12px 16px;z-index:10}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 10px 22px;font:600 16px/1.15 var(--display);letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.brand svg{width:34px;height:34px;flex:none}
+.brand b{font-weight:650}.brand i{font-style:normal;color:var(--mute);font-weight:500}
+#side .brand i{display:block;font-size:13px;margin-top:2px}
+#sideNav{display:grid;gap:2px}
+#sideNav button{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ink);font:500 15px var(--sans);letter-spacing:-.01em;text-align:left;cursor:pointer}
+#sideNav button svg{color:var(--steel)}
+#sideNav button:hover{background:var(--tile2)}
+#sideNav button.on{background:var(--accSoft);color:var(--acc);font-weight:600}
+#sideNav button.on svg{color:var(--acc)}
+#sideNav button[data-k=term].on,#pillNav button[data-k=term].on{background:var(--hotSoft);color:var(--hot)}
+#sideNav button[data-k=term].on svg{color:var(--hot)}
+#sideNav svg,#pillNav svg{width:20px;height:20px;flex:none}
+.side-foot{margin-top:auto;padding:12px 10px 0;border-top:var(--hair) solid var(--line);font-size:13px;color:var(--mute)}
+.side-foot b{display:block;color:var(--ink);font-size:14px;font-weight:600}
+#btnSair{display:none!important}
+#pill{display:none}
+main{margin-left:252px;max-width:1180px;padding:40px 40px 80px}
+@media(max-width:900px){
+  #side{display:none}
+  main{margin-left:0;padding:24px 16px 120px}
+  #pill{display:flex;align-items:center;gap:4px;position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:20;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border:var(--hair) solid var(--line);border-radius:999px;padding:6px 6px 6px 10px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+  #pill .brand{padding:0 6px 0 0}#pill .brand svg{width:28px;height:28px}
+  #pillNav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+  #pillNav::-webkit-scrollbar{display:none}
+  #pillNav button{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:none;color:var(--ink);font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+  #pillNav button.on{background:var(--accSoft);color:var(--acc);font-weight:600}
+  #pillNav button svg{display:none}
+  #pillNav button.on svg{display:block}
+}
+
+/* ---------- cartões, formulários, botões ---------- */
+.card{background:var(--card);border:var(--hair) solid var(--line);border-radius:18px;padding:22px;margin-bottom:16px;box-shadow:var(--shadow)}
+details.card summary{cursor:pointer;min-height:28px}
+label{display:block;font-weight:500;font-size:14px;letter-spacing:-.01em;margin:14px 0 6px;color:var(--ink)}
+input,select,textarea{width:100%;font:17px var(--sans);letter-spacing:-.02em;padding:11px 14px;border:var(--hair) solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:48px;transition:border-color .15s,box-shadow .15s}
+input::placeholder{color:var(--mute)}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px var(--accSoft)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font:500 15px var(--sans);letter-spacing:-.01em;min-height:44px;padding:10px 18px;border-radius:980px;border:var(--hair) solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;transition:background .15s,transform .1s,opacity .15s}
+button:hover{background:var(--tile2)}
+button:active{transform:scale(.98)}
+button.pri{background:var(--acc);border-color:transparent;color:var(--accInk);font-weight:600}
+button.pri:hover{background:var(--accHover)}
+button.link{border:0;background:none;color:var(--acc);padding:6px 2px;min-height:40px}
+button.link:hover{text-decoration:underline;background:none}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border-radius:980px;border:var(--hair) solid var(--line);background:var(--card);color:var(--ink);font-weight:500;text-decoration:none}
+a.btnlink:hover{background:var(--tile2)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 16px}
+/* controle segmentado */
+.tabs{display:flex;background:var(--tile2);border-radius:10px;padding:3px;gap:2px;margin-bottom:10px}
+.tabs button{flex:1;border:0;background:none;color:var(--ink);min-height:36px;border-radius:8px;font-size:14px}
+.tabs button:hover{background:none}
+.tabs button[aria-selected=true]{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 var(--hair) var(--line)}
+.msg{padding:10px 14px;border-radius:12px;margin:12px 0;font-size:15px;font-weight:500}
+.msg.err{background:var(--badSoft);color:var(--bad)}
+.msg.ok{background:var(--okSoft);color:var(--ok)}
+.msg.warn{background:var(--warnSoft);color:var(--warn)}
+.msg:empty{display:none}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;color:var(--sub)}
+.chk input{width:20px;min-height:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--acc)}
+.code{font-size:28px;font-weight:600;line-height:1.15}
+.qr{background:#fff;padding:10px;display:inline-block;border-radius:14px;border:var(--hair) solid var(--line)}
+.secret{font-family:var(--mono);font-size:14px;word-break:break-all;background:var(--tile);padding:10px 12px;border-radius:10px}
+pre{white-space:pre-wrap;background:var(--tile);padding:16px;border-radius:14px;font:14px/1.6 var(--mono);letter-spacing:0;font-variant-numeric:tabular-nums}
+.banner{font-size:13px;color:var(--mute);margin-top:28px}
+
+/* etiquetas */
+.pill,.cat .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:500;letter-spacing:0;background:var(--tile2);color:var(--mute)}
+.pill.on{background:var(--okSoft);color:var(--ok)}
+.pill.pend{background:var(--warnSoft);color:var(--warn)}
+.pill.bad{background:var(--badSoft);color:var(--bad)}
+
+/* ---------- boas-vindas ---------- */
+.eyebrow{display:block;font:600 14px var(--sans);letter-spacing:0;color:var(--steel);margin-bottom:10px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:36px;align-items:center;margin-bottom:44px}
+.hero h1{font-size:clamp(34px,5.2vw,52px)}
+.hero p{color:var(--sub);font-size:19px;max-width:32em}
+.hero button.pri{min-height:50px;padding:0 26px;font-size:17px}
+.hero svg{width:100%;height:auto;background:var(--card);border-radius:22px;border:var(--hair) solid var(--line);box-shadow:var(--shadow);padding:22px}
+@media(max-width:760px){.hero{grid-template-columns:1fr;gap:20px}}
+
+/* categorias */
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:14px}
+.cat{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;padding:0;border-radius:18px;border:var(--hair) solid var(--line);background:var(--card);box-shadow:var(--shadow);min-height:0;color:var(--ink);overflow:hidden;transition:transform .2s,box-shadow .2s}
+.cat:hover{background:var(--card);transform:translateY(-2px);box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.cat svg{width:100%;height:132px;padding:36px 14px 10px;background:var(--tile)}
+.cat b{display:flex;align-items:center;gap:8px;padding:12px 14px;font:600 15px var(--sans)}
+.cat b::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tile2);flex:none}
+.cat.on{box-shadow:var(--shadow),inset 0 0 0 1.5px var(--hot)}
+.cat.on b::before{background:var(--hot);box-shadow:0 0 0 3px var(--hotSoft)}
+.cat .tag{position:absolute;top:12px;left:12px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--mute);font-size:11px;padding:3px 9px}
+.cat.on .tag{background:var(--hot);color:#fff}
+.cat:not(.on) svg{opacity:.62}
+@media(prefers-reduced-motion:reduce){.cat,button{transition:none}.cat:hover{transform:none}}
+
+/* ---------- Terminais: o balcão ---------- */
+#v-term h1{display:flex;align-items:center;gap:12px}
+#v-term h1::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--hot);box-shadow:0 0 0 5px var(--hotSoft);flex:none}
+#v-term .card:has(#lote){border-top:3px solid var(--hot)}
+.lote-btns label:first-child span{min-height:56px;font-size:16px}
+.lote-item:has(.st.ok){box-shadow:inset 3px 0 0 var(--hot)}
+.cart-resumo{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 6px;font-size:14px;color:var(--mute)}
+.cart-resumo b{color:var(--ink);font-variant-numeric:tabular-nums}
+#cart td b.num{font-size:16px}
+/* quantidade com − e + */
+.qtd-step{display:inline-grid;grid-template-columns:44px minmax(56px,84px) 44px;align-items:stretch;border:var(--hair) solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;max-width:100%}
+.qtd-step button{min-height:44px;padding:0;border:0;border-radius:0;background:var(--tile);font-size:20px;line-height:1;color:var(--steel)}
+.qtd-step button:hover{background:var(--tile2)}
+.qtd-step input{border:0;border-radius:0;min-height:44px;text-align:center;padding:8px 4px;font-weight:600;-moz-appearance:textfield}
+.qtd-step input:focus{box-shadow:inset 0 0 0 2px var(--acc)}
+.qtd-step input::-webkit-outer-spin-button,.qtd-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#v-done pre{font-size:15px;background:var(--tile);border:var(--hair) solid var(--line)}
+
+/* conversão, tabelas, números */
+.conv{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;text-align:center;margin:14px 0}
+.conv>div{background:var(--tile);border-radius:14px;padding:12px}
+.conv .arrow{font-size:24px;color:var(--mute)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 8px;border-bottom:var(--hair) solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--steel);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:14px;margin-bottom:16px}
+.stats div{background:var(--card);border:var(--hair) solid var(--line);border-radius:18px;padding:18px;color:var(--mute);font-size:14px;box-shadow:var(--shadow)}
+.stats b{display:block;font:700 40px/1.05 var(--display);letter-spacing:-.03em;color:var(--ink);margin-bottom:4px}
+@media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:var(--hair) solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+.side-foot:has(#whoami:empty){display:none}
+@media(max-width:600px){.cats{grid-template-columns:1fr 1fr;gap:10px}.cat svg{height:104px;padding:32px 8px 6px}.cat .tag{top:10px;left:10px}}
+.qr img{display:block}
+dialog{border:var(--hair) solid var(--line);border-radius:22px;padding:24px;max-width:min(92vw,460px);background:var(--card);color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.2)}
+dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.passos{padding-left:1.2em;margin:0 0 12px}.passos li{margin:0 0 10px}
+@media(display-mode:standalone){body{padding-top:env(safe-area-inset-top)}#side{padding-top:max(22px,env(safe-area-inset-top))}}
+button.mini{min-height:34px;padding:0 12px;font-size:13px}
+button.perigo{color:var(--bad)}
+button.perigo:hover{background:var(--badSoft)}
+.adlog{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:14px}
+.ed-lista{display:grid;gap:10px}
+.ed-item{background:var(--tile);border:var(--hair) solid var(--line);border-radius:16px;padding:12px}
+.ed-campos{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:10px;align-items:end}
+.ed-campos label{margin:0 0 2px;font-size:13px}
+.ed-campos input[data-c]{font-variant-numeric:tabular-nums;font-weight:600}
+.ed-info{font-size:14px;margin-top:8px}.ed-info b{font-variant-numeric:tabular-nums}.ed-info .st.err{color:var(--bad);font-weight:600}.ed-info .aviso{color:var(--warn)}
+@media(max-width:520px){.ed-campos{grid-template-columns:minmax(0,1fr) 90px}.ed-campos button{grid-column:1/-1}}
+.ademail{font-size:13px;color:var(--sub);overflow-wrap:anywhere;user-select:all}
+
+/* ---------- desenhos técnicos (categorias e capa) ---------- */
+.ic-dark{fill:var(--icDark)}.ic-metal{fill:var(--icMetal)}.ic-metal2{fill:var(--icMetal2)}.ic-steel{fill:var(--steel)}
+.ic-hi{fill:var(--icHi)}.ic-hot{fill:var(--hot)}.ic-hot2{fill:var(--hot2)}
+.ic-line{fill:none;stroke:var(--icLine);stroke-width:1.4;stroke-linecap:round}
+.ic-braid{fill:none;stroke:var(--icBraid)}
+.ic-sk{fill:none;stroke:var(--steel);stroke-linecap:round;stroke-linejoin:round}
+.ic-axis{fill:none;stroke:var(--mute);stroke-width:.8;stroke-dasharray:6 2 1.5 2}
+.ic-txt{fill:var(--ink);font:600 15px var(--sans);letter-spacing:-.01em}
+.ic-txt2{fill:var(--mute);font:500 11px var(--sans)}
+.ic-chip{fill:var(--card);stroke:var(--line)}
+.ic-chip-hot{fill:var(--hotSoft);stroke:var(--hot)}
+.ic-hotk{fill:none;stroke:var(--hot);stroke-width:1.5;stroke-dasharray:3 3}
+.hero svg{padding:10px 14px}
+
+/* ---------- Meus dados (LGPD) e configurações ---------- */
+.priv-wrap{max-width:760px;margin:0 auto}
+.priv-wrap>header{margin-bottom:18px}
+.priv-wrap>header p{color:var(--sub);margin:0}
+.card-tit{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.card-tit h3{margin:0}
+.dados{margin:0 0 14px;display:grid;border-radius:14px;overflow:hidden;border:var(--hair) solid var(--line)}
+.dados .dado{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:12px;padding:12px 14px;background:var(--card);border-top:var(--hair) solid var(--line)}
+.dados .dado:first-child{border-top:0}
+.dados dt{color:var(--mute);font-size:14px;font-weight:500}
+.dados dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dados .vazio{padding:14px;color:var(--mute)}
+@media(max-width:520px){.dados .dado{grid-template-columns:1fr;gap:2px}}
+.cfg{display:grid}
+.cfg-linha{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:var(--hair) solid var(--line)}
+.cfg-linha:first-of-type{border-top:0}
+.cfg-linha>div:first-child{flex:1}
+.cfg-linha b{display:block;font-weight:600;font-size:16px}
+.cfg-linha small{display:block;font-size:14px;line-height:1.35}
+.cfg .tabs{margin:0;min-width:240px}
+.cfg-term b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-right:8px;vertical-align:2px}
+/* interruptor estilo iOS (checkbox nativo, acessível) */
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;min-height:31px;padding:0;margin:0;border:0;border-radius:999px;background:var(--tile2);position:relative;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .2s}
+.sw:checked{background:var(--ok)}
+.sw:checked::after{transform:translateX(20px)}
+.sw:focus-visible{outline:2px solid var(--acc);outline-offset:2px;box-shadow:none}
+@media(max-width:560px){.cfg-linha.col{flex-direction:column;align-items:stretch}.cfg .tabs{min-width:0}}
+.zona-perigo h3{color:var(--bad)}
+.ic-hose{fill:none;stroke:var(--icDark);stroke-width:13}
+.ic-hil{fill:none;stroke:var(--icHi);stroke-width:1.6;stroke-linecap:round}
+.ic-ring{fill:none;stroke:var(--icDark);stroke-width:8}
+.ic-ring2{fill:none;stroke:var(--icMetal2);stroke-width:2.5}
+.ic-hatch{fill:none;stroke:var(--icHi);stroke-width:1}
+.ic-edge{fill:none;stroke:var(--steel);stroke-width:1.2;stroke-linejoin:round}
+.ic-big{fill:var(--ink);font:700 22px var(--sans);letter-spacing:-.02em}
+.ic-big-hot{fill:var(--hot);font:700 22px var(--sans);letter-spacing:-.02em}
+
+/* ---------- apps internos: filtros de pedidos e link do e-mail ---------- */
+.filtros{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.filtros label{margin-top:0}
+.filtros-btn button{min-height:48px}
+@media(max-width:720px){.filtros{grid-template-columns:1fr 1fr}.filtros>div:first-child,.filtros-btn{grid-column:1/-1}}
+details.colar{margin-top:16px;padding:12px 14px;border:var(--hair) solid var(--line);border-radius:14px;background:var(--tile)}
+details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
+
+
+================================================================================
+# ARQUIVO: app-src/index.html
+================================================================================
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- Segurança: só carrega arquivos do próprio app e só conversa com o Supabase do projeto.
+     Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
+<title>Pedidos Dorneles</title>
+<link rel="stylesheet" href="estilo.css">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<script src="tema.js"></script>
+<link rel="icon" href="icones/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icones/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>Dorneles Mango</i></b></div>
+  <nav id="sideNav" aria-label="Menu"></nav>
+  <div class="side-foot"><span>Conectado como</span><b id="whoami"></b><button id="btnSair" class="hide">Sair</button></div>
+</aside>
+<div id="pill"><div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg></div><nav id="pillNav" aria-label="Menu"></nav></div>
+<main>
+<div class="msg err" id="cfgMsg"></div>
+
+<!-- BOAS-VINDAS -->
+<section id="v-welcome">
+  <div class="hero">
+    <div>
+      <h1>Bem-vindo ao seu balcão de pedidos</h1>
+      <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
+      <button class="pri" id="goLogin">Entrar ou criar conta</button>
+    </div>
+    <svg viewBox="0 0 400 240" role="img" aria-label="Terminal hidráulico prensado: o código da caixinha FJ 06-06 vira o código do fornecedor 100FJ-06-06">
+      <rect class="ic-chip" x="14" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="32" y="45">Na caixinha</text>
+      <text class="ic-big" x="32" y="72">FJ 06-06</text>
+      <path class="ic-sk" stroke-width="2.2" d="M184 53h32m-8-7 8 7-8 7"/>
+      <rect class="ic-chip-hot" x="226" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="244" y="45">Código do fornecedor</text>
+      <text class="ic-big-hot" x="244" y="72">100FJ-06-06</text>
+      <path class="ic-hotk" d="M272 92v34"/>
+      <path class="ic-axis" d="M2 170h396"/>
+      <rect class="ic-dark" x="6" y="148" width="134" height="44" rx="6"/>
+      <path class="ic-braid" stroke-width="1.2" d="M12 150l10 40M22 150l-10 40M22 150l10 40M32 150l-10 40M32 150l10 40M42 150l-10 40M42 150l10 40M52 150l-10 40M52 150l10 40M62 150l-10 40M62 150l10 40M72 150l-10 40M72 150l10 40M82 150l-10 40M82 150l10 40M92 150l-10 40M92 150l10 40M102 150l-10 40M102 150l10 40M112 150l-10 40M112 150l10 40M122 150l-10 40M122 150l10 40M132 150l-10 40"/>
+      <rect class="ic-metal" x="128" y="138" width="100" height="64" rx="6"/>
+      <path class="ic-line" d="M142 140v60M154 140v60M166 140v60M178 140v60M190 140v60M202 140v60M214 140v60"/>
+      <rect class="ic-hi" x="132" y="143" width="92" height="6" rx="3"/>
+      <rect class="ic-metal2" x="228" y="152" width="18" height="36"/>
+      <rect class="ic-hot" x="246" y="130" width="52" height="80" rx="5"/>
+      <rect class="ic-hot2" x="246" y="152" width="52" height="3"/>
+      <rect class="ic-hot2" x="246" y="185" width="52" height="3"/>
+      <rect class="ic-hi" x="251" y="135" width="42" height="5" rx="2.5"/>
+      <rect class="ic-metal" x="298" y="150" width="62" height="40" rx="3"/>
+      <path class="ic-line" d="M306 151v38M312 151v38M318 151v38M324 151v38M330 151v38M336 151v38M342 151v38M348 151v38"/>
+      <polygon class="ic-metal2" points="360,154 390,162 390,178 360,186"/>
+    </svg>
+  </div>
+  <h2>O que você quer pedir?</h2>
+  <p class="mute">Faça login para liberar os pedidos. Nesta etapa só Terminais está funcionando.</p>
+  <div class="cats" id="catsWelcome"></div>
+</section>
+
+<!-- LOGIN / CADASTRO / RECUPERAÇÃO -->
+<section id="v-auth" class="hide">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Acesse sua conta</h2>
+    <div id="authTabs">
+      <div class="tabs" role="tablist" style="margin-bottom:14px">
+        <button role="tab" id="modeLogin" aria-selected="true">Entrar</button>
+        <button role="tab" id="modeCad" aria-selected="false">Criar cadastro</button>
+      </div>
+    </div>
+
+    <form id="fLogin">
+      <label for="lgEmail" id="lgLbl">E-mail</label>
+      <input id="lgEmail" type="email" autocomplete="username" required>
+      <label for="lgPw">Senha</label>
+      <input id="lgPw" type="password" autocomplete="current-password" required>
+      <div class="msg" id="lgMsg"></div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="pri" type="submit">Entrar</button>
+        <button class="link" type="button" id="goForgot">Esqueci a senha</button>
+      </div>
+    </form>
+
+    <form id="fCadPessoa" class="hide">
+      <h3>Cadastro de funcionário</h3>
+      <p class="mute" style="font-size:14px">Depois do cadastro, o administrador libera seu acesso aos pedidos.</p>
+      <div class="grid2">
+        <div><label for="cpNome">Nome completo</label><input id="cpNome" required autocomplete="name"></div>
+        <div><label for="cpCpf">CPF</label><input id="cpCpf" required inputmode="numeric" placeholder="000.000.000-00"></div>
+        <div><label for="cpNasc">Data de nascimento</label><input id="cpNasc" type="date" required></div>
+        <div><label for="cpTel">Celular (com DDD)</label><input id="cpTel" required inputmode="tel" placeholder="(51) 99999-9999"></div>
+        <div><label for="cpCargo">Cargo / função</label><input id="cpCargo" required></div>
+        <div><label for="cpEmail">E-mail (será seu login)</label><input id="cpEmail" type="email" required autocomplete="email"></div>
+        <div><label for="cpPw">Senha</label><input id="cpPw" type="password" required autocomplete="new-password"></div>
+        <div><label for="cpPw2">Repita a senha</label><input id="cpPw2" type="password" required autocomplete="new-password"></div>
+      </div>
+      <p class="mute" style="font-size:14px">Mínimo 10 caracteres, com letra maiúscula, minúscula, número e símbolo.</p>
+      <label class="chk"><input type="checkbox" id="cpLgpd" required> Li e aceito a <a href="#" data-priv>política de privacidade</a>. Autorizo o uso dos meus dados só para identificar quem faz os pedidos (LGPD, art. 7º, I).</label>
+      <div class="msg" id="cpMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Criar cadastro</button>
+    </form>
+
+
+    <div id="boxConfirme" class="hide">
+      <h3>Confirme seu e-mail</h3>
+      <p>Enviamos um link para <b id="confEmail"></b>. Para ativar a conta neste aplicativo, copie o link do e-mail e cole abaixo. Depois o administrador libera seu acesso.</p>
+      <details class="colar"><summary>Colar o link do e-mail</summary>
+        <p class="mute" style="font-size:14px">No e-mail, <b>não toque no link</b>: segure (celular) ou clique com o botão direito (computador), escolha <b>Copiar endereço do link</b> e cole aqui.</p>
+        <label for="confLink">Link do e-mail</label><input id="confLink" inputmode="url" autocomplete="off" placeholder="https://...supabase.co/auth/v1/verify?token=...">
+        <div class="msg" id="confLinkMsg"></div>
+        <button type="button" class="pri" id="confLinkBtn" style="margin-top:10px">Usar link</button>
+      </details>
+      <button class="link" id="confOk">Ir para o login</button>
+    </div>
+
+    <div id="boxForgot" class="hide">
+      <h3>Recuperar senha</h3>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="fgTabEmail" aria-selected="true">Por e-mail</button>
+        <button role="tab" id="fgTabSms" aria-selected="false">Por SMS</button>
+      </div>
+      <form id="fFgEmail">
+        <p class="mute">Enviaremos um link para criar uma nova senha.</p>
+        <label for="fgEmail">E-mail cadastrado</label><input id="fgEmail" type="email" required autocomplete="email">
+        <div class="msg" id="fgEmailMsg"></div>
+        <button class="pri" type="submit" style="margin-top:12px">Enviar link</button>
+      <details class="colar"><summary>Já recebi o e-mail: colar o link</summary>
+        <p class="mute" style="font-size:14px">No e-mail, <b>não toque no link</b>: segure (celular) ou clique com o botão direito (computador), escolha <b>Copiar endereço do link</b> e cole aqui.</p>
+        <label for="fgLink">Link do e-mail</label><input id="fgLink" inputmode="url" autocomplete="off" placeholder="https://...supabase.co/auth/v1/verify?token=...">
+        <div class="msg" id="fgLinkMsg"></div>
+        <button type="button" class="pri" id="fgLinkBtn" style="margin-top:10px">Usar link</button>
+      </details>
+      </form>
+      <form id="fFgSms" class="hide">
+        <p class="mute">Funciona se você cadastrou o celular em "Segurança" depois de entrar.</p>
+        <label for="fgTel">Celular (com DDD)</label><input id="fgTel" inputmode="tel" required placeholder="(51) 99999-9999">
+        <div id="fgSmsCodeBox" class="hide"><label for="fgSmsCode">Código recebido por SMS</label><input id="fgSmsCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        <div class="msg" id="fgSmsMsg"></div>
+        <button class="pri" type="submit" id="fgSmsBtn" style="margin-top:12px">Enviar código</button>
+      </form>
+      <button class="link" id="fgBack">Voltar ao login</button>
+    </div>
+
+    <form id="fNovaSenha" class="hide">
+      <h3>Crie uma nova senha</h3>
+      <label for="nsPw">Nova senha</label><input id="nsPw" type="password" required autocomplete="new-password">
+      <label for="nsPw2">Repita</label><input id="nsPw2" type="password" required autocomplete="new-password">
+      <div class="msg" id="nsMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Salvar nova senha</button>
+    </form>
+
+    <form id="f2fa" class="hide">
+      <h3>Verificação em duas etapas</h3>
+      <p class="mute">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+      <label for="tfCode">Código</label><input id="tfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="msg" id="tfMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Confirmar</button>
+    </form>
+  </div>
+</section>
+
+<!-- FUNCIONÁRIO AGUARDANDO LIBERAÇÃO -->
+<section id="v-link" class="hide">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Aguardando liberação</h2>
+    <p>Seu cadastro foi recebido. O administrador da Dorneles Mango Hidráulica precisa liberar o seu acesso aos pedidos. Esta tela atualiza sozinha.</p>
+    <div class="msg warn" id="lkStatus"></div>
+  </div>
+  <div class="card" style="max-width:600px;margin:16px auto" id="secLink"></div>
+</section>
+
+<!-- INÍCIO FUNCIONÁRIO -->
+<section id="v-home" class="hide">
+  <h1 id="homeTitle">Novo pedido</h1>
+  <p class="mute" id="homeSub"></p>
+  <div class="cats" id="catsHome"></div>
+  <div class="card" style="margin-top:20px"><h3>Meus pedidos</h3><div id="homeOrders"></div></div>
+  <div class="card" id="secHome"></div>
+</section>
+
+<!-- TERMINAIS -->
+<section id="v-term" class="hide">
+  <div class="row" style="justify-content:space-between"><h1 style="margin:0">Terminais</h1><button id="termBack">Voltar</button></div>
+  <p class="mute">O código da caixinha é lido e convertido para o código do fornecedor.</p>
+  <div class="card">
+    <h3>Fotos dos terminais</h3>
+    <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Cada foto vira uma linha: confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
+    <div id="lote"></div>
+  </div>
+  <div class="card">
+    <h3>Itens do pedido</h3>
+    <div id="cart"></div>
+    <label for="tObs">Observação (opcional)</label><input id="tObs" maxlength="500">
+    <div class="msg" id="cartMsg"></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="btnFechar" disabled>Gerar pedido</button><button id="btnLimpar">Limpar</button></div>
+  </div>
+  <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
+</section>
+
+<!-- PEDIDO GERADO -->
+<section id="v-done" class="hide">
+  <div class="card" style="max-width:720px;margin:0 auto">
+    <h2>Pedido</h2>
+    <p class="mute">Copie o texto ou envie por WhatsApp ao fornecedor.</p>
+    <pre id="doneTxt"></pre>
+    <div class="row"><button class="pri" id="doneCopy">Copiar pedido</button><a id="doneWa" class="btnlink" target="_blank" rel="noopener">Enviar por WhatsApp</a><button id="doneBack">Voltar ao início</button></div>
+    <div class="msg ok" id="doneMsg"></div>
+  </div>
+</section>
+
+<!-- EDITAR PEDIDO (só administrador) -->
+<section id="v-editar" class="hide">
+  <div class="card" style="max-width:820px;margin:0 auto">
+    <h2>Editar pedido <span class="mute" id="edNum"></span></h2>
+    <p class="mute" id="edInfo"></p>
+    <div id="edItens" class="ed-lista"></div>
+    <div class="row" style="margin-top:10px"><button id="edAdd">+ Adicionar item</button></div>
+    <label for="edObs">Observação (opcional)</label>
+    <input id="edObs" maxlength="500">
+    <div class="msg" id="edMsg"></div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="edSalvar">Salvar alterações</button><button id="edCancelar">Cancelar</button></div>
+  </div>
+</section>
+
+<!-- TODOS OS PEDIDOS (só administrador) -->
+<section id="v-pedidos" class="hide">
+  <h1>Pedidos</h1>
+  <p class="mute">Todos os pedidos de todos os funcionários. Só você (administrador) vê esta tela.</p>
+  <div class="card">
+    <div class="filtros">
+      <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
+      <div><label for="pdDe">De</label><input id="pdDe" type="date"></div>
+      <div><label for="pdAte">Até</label><input id="pdAte" type="date"></div>
+      <div class="filtros-btn"><button id="pdLimpar" type="button">Limpar filtros</button></div>
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:14px">
+      <span class="mute" id="pdResumo"></span>
+      <span class="row"><button id="pdCopiar" type="button">Copiar lista</button><button id="pdWa" type="button">Enviar lista por WhatsApp</button></span>
+    </div>
+  </div>
+  <div class="card"><div class="msg" id="pdMsg"></div><div id="pdLista"></div></div>
+</section>
+
+<!-- ADMIN -->
+<section id="v-admin" class="hide">
+  <h1>Funcionários</h1>
+  <p class="mute">Libere quem acabou de se cadastrar, suspenda o acesso aos pedidos, bloqueie, desconecte ou remova contas. CPF, telefone, nascimento e senhas ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
+  <div class="stats" id="adStats"></div>
+  <div class="msg" id="adMsg"></div>
+  <div class="card"><h3>Contas</h3><div id="adUsers"></div></div>
+  <div class="card"><h3>Senhas</h3><p class="mute" style="margin:0">Nenhuma senha pode ser vista, nem por você, nem pelo Supabase: o sistema guarda só um código embaralhado que não volta a ser a senha. Se alguém esqueceu a senha, a pessoa usa <b>Esqueci a senha</b> na tela de login. Se a senha pode ter vazado, use <b>Desconectar</b> e peça para a pessoa criar uma nova pelo <b>Esqueci a senha</b>.</p></div>
+  <div class="card"><h3>Histórico do administrador</h3><div id="adLog"></div></div>
+  <div class="card" id="secAd"></div>
+</section>
+
+<!-- MEUS DADOS -->
+<section id="v-priv" class="hide">
+  <div class="priv-wrap">
+    <header><span class="eyebrow">Conta e privacidade</span><h1>Meus dados</h1><p>O que está guardado sobre você, conforme a LGPD, e as preferências deste aparelho.</p></header>
+
+    <div class="card">
+      <div class="card-tit"><h3>Dados cadastrados</h3><button class="link" type="button" data-priv>Política de privacidade</button></div>
+      <dl id="privData" class="dados" aria-live="polite"></dl>
+      <div class="row"><button id="privCopy" type="button">Copiar meus dados</button><button id="privExport" type="button">Baixar arquivo (.txt)</button></div>
+      <div class="msg" id="privCopyMsg"></div>
+    </div>
+
+    <div class="card cfg" id="privCfg">
+      <h3>Configurações adicionais</h3>
+      <p class="mute" style="font-size:14px;margin:0 0 4px">Ficam salvas só neste aparelho.</p>
+      <div class="cfg-linha col">
+        <div><b>Aparência</b><small class="mute">Automático segue o tema do celular ou computador.</small></div>
+        <div class="tabs" role="radiogroup" aria-label="Aparência" id="cfgTema">
+          <button type="button" role="radio" data-tema="auto">Automático</button><button type="button" role="radio" data-tema="light">Claro</button><button type="button" role="radio" data-tema="dark">Escuro</button>
+        </div>
+      </div>
+      <div class="cfg-linha cfg-term">
+        <div><b>Descrição do catálogo no pedido</b><small class="mute">Mostra a descrição do terminal e o código da caixinha nos itens do pedido.</small></div>
+        <input type="checkbox" class="sw" id="cfgDesc" aria-label="Mostrar descrição do catálogo nos itens do pedido">
+      </div>
+      <div class="cfg-linha cfg-term" id="cfgAbrirLinha">
+        <div><b>Abrir direto em Terminais</b><small class="mute">Depois de entrar, vai direto para a tela de pedido de terminais.</small></div>
+        <input type="checkbox" class="sw" id="cfgAbrir" aria-label="Abrir direto em Terminais depois de entrar">
+      </div>
+    </div>
+
+    <div class="card zona-perigo">
+      <h3>Excluir conta</h3>
+      <p class="mute" style="font-size:15px">Apaga sua conta e seus dados. Não dá para desfazer.</p>
+      <div class="row"><button id="privDel" class="perigo" type="button">Excluir minha conta</button><button id="privBack" type="button">Voltar</button></div>
+      <div class="msg" id="privMsg"></div>
+    </div>
+  </div>
+</section>
+
+<!-- POLÍTICA -->
+<section id="v-politica" class="hide">
+  <div class="card" style="max-width:760px;margin:0 auto">
+    <h2>Política de privacidade</h2>
+    <p><b>Quais dados:</b> nome, CPF, data de nascimento, celular, cargo e e-mail dos funcionários; pedidos feitos.</p>
+    <p><b>Para quê:</b> identificar quem faz cada pedido. Não vendemos nem compartilhamos dados com terceiros. As fotos enviadas para leitura do código não são guardadas.</p>
+    <p><b>Quem vê:</b> cada funcionário vê os próprios dados e só os próprios pedidos. O administrador (o responsável pela Dorneles Mango Hidráulica) vê todos os pedidos e, de cada conta, o nome, o e-mail de login e a situação (liberada, online, último acesso, bloqueada). Ele não vê CPF, telefone, data de nascimento nem senha.</p>
+    <p><b>Onde ficam:</b> em banco de dados com criptografia em trânsito e em repouso, protegido por regras de acesso por usuário.</p>
+    <p><b>Responsável pelos dados (controlador):</b> <span id="polContato">Dorneles Mango Hidráulica, e-mail <a href="mailto:gdornelles58@gmail.com">gdornelles58@gmail.com</a>, telefone/WhatsApp <a href="tel:+5534996677465">(34) 99667-7465</a></span>.</p>
+    <p><b>Seus direitos (LGPD, art. 18):</b> ver, copiar, corrigir e excluir seus dados a qualquer momento em "Meus dados".</p>
+    <button id="polBack">Voltar</button>
+  </div>
+</section>
+</main>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="catalogo.js"></script>
+<script src="lote.js"></script>
+<script src="olho.js"></script>
+<script src="nav.js"></script>
+<script src="nativo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
+
+
+================================================================================
+# ARQUIVO: app-src/lote.js
+================================================================================
+
+/* Leitura de várias fotos de terminais de uma vez.
+   Usado pelo protótipo e pela versão com servidor.
+   Lote({ root, read, onAdd, convert })
+     read(foto) -> Promise<{codigo, origem, confianca, observacao}>   foto = {blob, b64}
+     onAdd(itens) recebe [{nosso, forn, desc, qtd}] */
+(function () {
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const css = `
+.lote-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.lote-btns label{margin:0}
+.lote-btns span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 14px;border-radius:999px;font-weight:600;cursor:pointer;border:var(--hair,1px) solid var(--line);background:var(--card);color:var(--ink);text-align:center}
+.lote-btns label:first-child span{background:var(--acc);border-color:var(--acc);color:var(--accInk,#fff)}
+.lote-btns label:focus-within span{outline:3px solid var(--acc);outline-offset:1px}
+.lote-btns svg{width:22px;height:22px;flex:none}
+.lote-drop{border:2px dashed var(--line);border-radius:18px;padding:14px;margin-top:12px;text-align:center;color:var(--mute);font-size:15px}
+.lote-drop.over{border-color:var(--acc)}
+.lote-list{display:grid;gap:12px;margin-top:14px}
+.lote-item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 12px;padding:12px;border:var(--hair,1px) solid var(--line);border-radius:18px;background:var(--tile,var(--bg))}
+.lote-item img,.lote-item .noimg{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center}
+.lote-item .st{font-size:14px;font-weight:600;margin-bottom:4px}
+.lote-item .st.ok{color:var(--ok)}.lote-item .st.warn{color:var(--warn)}.lote-item .st.err{color:var(--bad)}
+.lote-item .forn{font-family:var(--sans,system-ui);font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.2;font-variant-numeric:tabular-nums}
+.lote-item .desc{font-size:14px;color:var(--mute)}
+.lote-item .aviso{font-size:14px;color:var(--warn);margin-top:2px}
+.lote-item .linha{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.lote-item .linha>div:first-child{grid-column:1/-1}@media(min-width:620px){.lote-item .linha{grid-template-columns:minmax(0,1fr) 164px auto}.lote-item .linha>div:first-child{grid-column:auto}}
+.lote-item .linha label{margin:0 0 2px;font-size:13px}
+.lote-item .rm{min-height:46px;padding:6px 12px;font-size:14px}
+.lote-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+@keyframes lotegira{to{transform:rotate(360deg)}}
+.lote-item .gira{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:lotegira .8s linear infinite;vertical-align:-1px;margin-right:6px}
+@media(prefers-reduced-motion:reduce){.lote-item .gira{animation:none}}`;
+  if (!document.getElementById('lote-css')) { const st = document.createElement('style'); st.id = 'lote-css'; st.textContent = css; document.head.appendChild(st); }
+
+  const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  const GAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
+  const TXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+
+  async function preparar(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image(); img.src = url;
+    try { await img.decode(); } catch { URL.revokeObjectURL(url); throw new Error('Imagem inválida'); }
+    const sc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const t = document.createElement('canvas'); const ts = 168 / Math.max(c.width, c.height);
+    t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+    return { blob, b64, thumb: t.toDataURL('image/jpeg', 0.7) };
+  }
+
+  window.Lote = function ({ root, read, onAdd, convert }) {
+    let seq = 0;
+    const items = []; // {id, foto, thumb, estado, codigo, info, qtd}
+    root.innerHTML = `
+      <div class="lote-btns">
+        <label><span>${CAM}Tirar foto</span><input type="file" accept="image/*" capture="environment" hidden data-cam></label>
+        <label><span>${GAL}Escolher fotos da galeria</span><input type="file" accept="image/*" multiple hidden data-gal></label>
+        <button type="button" data-man style="min-height:52px">${TXT.replace('<svg', '<svg style="width:22px;height:22px;vertical-align:-5px;margin-right:6px"')}Digitar código</button>
+      </div>
+      <div class="lote-drop" data-drop>No computador, você também pode arrastar várias fotos para cá.</div>
+      <div class="lote-list" data-list></div>
+      <div class="lote-foot"><button type="button" class="pri" data-addall disabled>Adicionar ao pedido</button><button type="button" data-clear hidden>Limpar lista</button><span class="mute" data-resumo></span></div>`;
+    const $ = s => root.querySelector(s);
+    const list = $('[data-list]');
+
+    function addFiles(files) {
+      for (const f of files) {
+        if (!f.type.startsWith('image/')) continue;
+        const it = { id: ++seq, file: f, estado: 'fila', codigo: '', qtd: '' };
+        items.push(it); draw(it, true);
+      }
+      pump(); foot();
+    }
+    let rodando = 0;
+    async function pump() {
+      while (rodando < 2) {
+        const it = items.find(x => x.estado === 'fila'); if (!it) return;
+        it.estado = 'lendo'; rodando++; draw(it);
+        (async () => {
+          try {
+            if (!it.foto) { it.foto = await preparar(it.file); it.thumb = it.foto.thumb; draw(it); }
+            const r = await read(it.foto);
+            it.info = r || {};
+            if (r?.codigo && !it.editado) it.codigo = r.codigo;
+            it.estado = r?.codigo ? 'lido' : 'naolido';
+          } catch (e) { it.estado = 'erro'; it.erro = e?.message || 'Não foi possível ler.'; }
+          rodando--; if (items.includes(it)) draw(it); foot(); pump();
+        })();
+      }
+    }
+
+    function status(it) {
+      if (it.estado === 'fila') return ['', 'Na fila…'];
+      if (it.estado === 'lendo') return ['', '<span class="gira"></span>Lendo a foto…'];
+      if (it.estado === 'manual') return ['', 'Digite o código da caixinha'];
+      if (it.estado === 'erro') return ['err', esc(it.erro) + ' Digite o código.'];
+      if (it.estado === 'naolido') return ['warn', 'Não consegui ler. ' + esc(it.info?.observacao || '') + ' Digite o código.'];
+      const pct = Math.round((it.info?.confianca || 0) * 100);
+      return [pct >= 70 ? 'ok' : 'warn', `${it.info?.origem === 'peca' ? 'Identificado pela peça' : 'Lido da etiqueta'} · confiança ${pct}%${pct < 70 ? '. Confira!' : ''}`];
+    }
+    function convHtml(it) {
+      const r = convert(it.codigo);
+      if (!r) return '';
+      if (r.err) return `<div class="aviso">${esc(r.err)}</div>`;
+      return `<div class="forn">${esc(r.forn)}</div><div class="desc">${esc(r.desc)}</div>${r.noCatalogo ? '' : `<div class="aviso">Medida não aparece no catálogo.${r.sugestoes.length ? ' Parecidas: ' + r.sugestoes.map(esc).join(', ') : ''}</div>`}`;
+    }
+    function draw(it, novo) {
+      let el = list.querySelector(`[data-id="${it.id}"]`);
+      if (!el) {
+        el = document.createElement('div'); el.className = 'lote-item'; el.dataset.id = it.id;
+        el.innerHTML = `<div data-img></div><div>
+          <div class="st" data-st></div><div data-cv></div></div>
+          <div class="linha"><div><label for="lc${it.id}">Código na caixinha</label><input id="lc${it.id}" data-cod autocomplete="off" placeholder="Ex.: FJ 06-06"></div>
+          <div><label for="lq${it.id}">Quantidade</label><div class="qtd-step"><button type="button" data-step="-1" aria-label="Diminuir quantidade">−</button><input id="lq${it.id}" data-qtd type="number" min="1" step="1" inputmode="numeric" placeholder="0"><button type="button" data-step="1" aria-label="Aumentar quantidade">+</button></div></div>
+          <button type="button" class="rm" data-rm aria-label="Remover esta foto">Remover</button></div>`;
+        list.appendChild(el);
+      }
+      el.querySelector('[data-img]').innerHTML = it.thumb ? `<img src="${it.thumb}" alt="Foto do terminal">` : `<div class="noimg">${it.file ? 'Preparando' : 'Sem foto'}</div>`;
+      const [k, t] = status(it); const st = el.querySelector('[data-st]'); st.className = 'st ' + k; st.innerHTML = t;
+      const cod = el.querySelector('[data-cod]'); if (document.activeElement !== cod) cod.value = it.codigo;
+      el.querySelector('[data-cv]').innerHTML = convHtml(it);
+      if (novo && it.estado === 'manual') cod.focus();
+    }
+    function validos() { return items.filter(it => { const r = convert(it.codigo); return r && !r.err && parseInt(it.qtd, 10) > 0; }); }
+    function foot() {
+      const v = validos().length, lendo = items.filter(x => x.estado === 'fila' || x.estado === 'lendo').length;
+      const semQtd = items.filter(it => { const r = convert(it.codigo); return r && !r.err && !(parseInt(it.qtd, 10) > 0); }).length;
+      const b = $('[data-addall]'); b.disabled = !v; b.textContent = v ? `Adicionar ${v} ${v > 1 ? 'itens' : 'item'} ao pedido` : 'Adicionar ao pedido';
+      $('[data-clear]').hidden = !items.length;
+      $('[data-resumo]').textContent = [lendo ? `lendo ${lendo} foto${lendo > 1 ? 's' : ''}…` : '', semQtd ? `${semQtd} sem quantidade` : ''].filter(Boolean).join(' · ');
+    }
+
+    list.addEventListener('input', e => {
+      const el = e.target.closest('.lote-item'); if (!el) return; const it = items.find(x => x.id == el.dataset.id); if (!it) return;
+      if (e.target.matches('[data-cod]')) { it.codigo = e.target.value; it.editado = true; el.querySelector('[data-cv]').innerHTML = convHtml(it); }
+      if (e.target.matches('[data-qtd]')) it.qtd = e.target.value;
+      foot();
+    });
+    list.addEventListener('click', e => {
+      const st = e.target.closest('[data-step]');
+      if (st) {
+        const el = st.closest('.lote-item'), it = items.find(x => x.id == el.dataset.id), q = el.querySelector('[data-qtd]');
+        const v = Math.min(999999, Math.max(0, (parseInt(q.value, 10) || 0) + Number(st.dataset.step)));
+        q.value = v || ''; if (it) it.qtd = q.value; foot(); return;
+      }
+      if (!e.target.closest('[data-rm]')) return; const el = e.target.closest('.lote-item');
+      const i = items.findIndex(x => x.id == el.dataset.id); if (i >= 0) items.splice(i, 1); el.remove(); foot();
+    });
+    $('[data-cam]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    $('[data-gal]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    $('[data-man]').onclick = () => { const it = { id: ++seq, estado: 'manual', codigo: '', qtd: '' }; items.push(it); draw(it, true); foot(); };
+    const drop = $('[data-drop]');
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+    $('[data-addall]').onclick = () => {
+      const v = validos(); if (!v.length) return;
+      onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: parseInt(it.qtd, 10) }; }));
+      for (const it of v) { items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
+      foot();
+    };
+    $('[data-clear]').onclick = () => { items.length = 0; list.innerHTML = ''; foot(); };
+    return { addFiles };
+  };
+})();
+
+
+================================================================================
+# ARQUIVO: app-src/nativo.js
+================================================================================
+
+/* Ajustes para rodar como aplicativo (Windows/Tauri e Android/Capacitor).
+   - Links externos (WhatsApp, e-mail, telefone) abrem no navegador/app do sistema.
+   - No navegador comum, nada muda. */
+(function () {
+  const tauri = () => window.__TAURI__ && window.__TAURI__.opener;
+  const externo = href => /^(https?:|mailto:|tel:|whatsapp:)/i.test(href) && !href.startsWith(location.origin);
+
+  window.abrirExterno = function (url) {
+    if (tauri()) return window.__TAURI__.opener.openUrl(url).catch(() => {});
+    window.open(url, '_blank', 'noopener');
+  };
+
+  // No Windows (Tauri) o WebView não abre abas novas: manda para o navegador do sistema
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href]');
+    if (!a || !tauri()) return;
+    const href = a.getAttribute('href');
+    if (externo(href)) { e.preventDefault(); window.abrirExterno(a.href); }
+  });
+
+  window.NATIVO = {
+    plataforma: window.__TAURI__ ? 'windows' : (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? 'android' : 'web')
+  };
+})();
+
+
+================================================================================
+# ARQUIVO: app-src/nav.js
+================================================================================
+
+/* Menu: lateral no computador, pílula flutuante no celular.
+   Nav.render([{k, label, icon, go}], ativo) */
+(function () {
+  const P = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICON = {
+    home: P('<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'),
+    box: P('<path d="M3 7.5l9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>'),
+    list: P('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+    user: P('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+    building: P('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/>'),
+    chart: P('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    link: P('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+    shield: P('<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
+    download: P('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),
+    login: P('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>'),
+    logout: P('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  window.Nav = {
+    render(items, ativo) {
+      for (const id of ['sideNav', 'pillNav']) {
+        const el = document.getElementById(id); if (!el) continue;
+        el.innerHTML = items.map(i => `<button type="button" data-k="${esc(i.k)}" class="${i.k === ativo ? 'on' : ''}"${i.k === ativo ? ' aria-current="page"' : ''}>${ICON[i.icon] || ''}<span>${esc(i.label)}</span></button>`).join('');
+        el.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) items.find(x => String(x.k) === b.dataset.k)?.go(); };
+        if (id === 'pillNav') el.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+      }
+    },
+  };
+})();
+
+/* Tabelas no celular: cada célula ganha o nome da coluna como rótulo (usado pelo CSS .stack). */
+new MutationObserver(() => {
+  for (const c of document.querySelectorAll('.stack td:not([data-l])')) {
+    let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan;
+    c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+  }
+}).observe(document, { childList: true, subtree: true });
+
+
+================================================================================
+# ARQUIVO: app-src/olho.js
+================================================================================
+
+/* Botão de olho para mostrar ou esconder a senha em todos os campos de senha. */
+(function () {
+  const ABERTO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const FECHADO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  const st = document.createElement('style');
+  st.textContent = '.olho-wrap{position:relative;display:block}.olho-wrap input{padding-right:52px}.olho-btn{position:absolute;right:2px;top:50%;transform:translateY(-50%);min-height:44px;width:46px;padding:0;border:0;background:none;color:var(--mute);display:flex;align-items:center;justify-content:center}.olho-btn:hover{color:var(--ink)}';
+  document.head.appendChild(st);
+  function ligar() {
+    document.querySelectorAll('input[type=password]:not([data-olho])').forEach(inp => {
+      inp.dataset.olho = '1';
+      const w = document.createElement('span'); w.className = 'olho-wrap';
+      inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'olho-btn';
+      const set = vis => { inp.type = vis ? 'text' : 'password'; b.innerHTML = vis ? ABERTO : FECHADO; b.setAttribute('aria-label', vis ? 'Esconder senha' : 'Mostrar senha'); b.setAttribute('aria-pressed', vis); };
+      set(false);
+      b.onclick = () => set(inp.type === 'password');
+      inp.form?.addEventListener('submit', () => set(false));
+      w.appendChild(b);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
+})();
+
+
+================================================================================
+# ARQUIVO: app-src/tema.js
+================================================================================
+
+/* Preferências locais deste aparelho (não vão para o servidor).
+   Carregado no <head> para aplicar o tema antes de a página aparecer.
+   dm_theme: 'auto' | 'light' | 'dark'
+   dm_term_desc: '1' mostra a descrição do catálogo nos itens do pedido (padrão), '0' esconde
+   dm_term_abrir: '1' abre direto em Terminais depois de entrar */
+(function () {
+  const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : v; } catch { return padrao; } };
+  const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* modo privado: só nesta sessão */ } };
+  const COR = { light: '#f5f5f7', dark: '#000000' };
+
+  function aplicar(t) {
+    const html = document.documentElement;
+    if (t === 'light' || t === 'dark') html.dataset.theme = t; else delete html.dataset.theme;
+    // barra do navegador / app instalado acompanha a escolha
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      const orig = m.dataset.orig || (m.dataset.orig = m.getAttribute('content'));
+      m.setAttribute('content', t === 'light' || t === 'dark' ? COR[t] : orig);
+    });
+  }
+
+  const Prefs = {
+    tema: () => { const t = ler('dm_theme', 'auto'); return ['auto', 'light', 'dark'].includes(t) ? t : 'auto'; },
+    setTema: t => { t = ['light', 'dark'].includes(t) ? t : 'auto'; gravar('dm_theme', t); aplicar(t); },
+    descCarrinho: () => ler('dm_term_desc', '1') !== '0',
+    setDescCarrinho: on => gravar('dm_term_desc', on ? '1' : '0'),
+    abrirTerminais: () => ler('dm_term_abrir', '0') === '1',
+    setAbrirTerminais: on => gravar('dm_term_abrir', on ? '1' : '0')
+  };
+  window.Prefs = Prefs;
+  aplicar(Prefs.tema());
+  // as metas de cor vêm depois deste script no HTML: reaplica quando existirem
+  document.addEventListener('DOMContentLoaded', () => aplicar(Prefs.tema()));
+})();
+
+
+================================================================================
+# ARQUIVO: apps/desktop/package.json
+================================================================================
+
+{
+  "name": "pedidos-dorneles-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pedidos Dorneles para Windows (Tauri). A interface fica em ../../app-src.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:windows": "tauri build --target x86_64-pc-windows-gnu",
+    "icones": "tauri icon ../../app-src/icones/icon-512.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
+
+
+================================================================================
+# ARQUIVO: apps/desktop/src-tauri/Cargo.toml
+================================================================================
+
+[package]
+name = "pedidos-dorneles"
+version = "1.0.0"
+description = "Pedidos Dorneles - Dorneles Mango Hidráulica"
+authors = ["Dorneles Mango Hidráulica"]
+edition = "2021"
+
+[lib]
+name = "pedidos_dorneles_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+
+================================================================================
+# ARQUIVO: apps/desktop/src-tauri/build.rs
+================================================================================
+
+fn main() {
+    tauri_build::build()
+}
+
+
+================================================================================
+# ARQUIVO: apps/desktop/src-tauri/capabilities/default.json
+================================================================================
+
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissões da janela principal: só abrir links externos (WhatsApp, e-mail, telefone).",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://wa.me/*" },
+        { "url": "https://api.whatsapp.com/*" },
+        { "url": "mailto:*" },
+        { "url": "tel:*" }
+      ]
+    }
+  ]
+}
+
+
+================================================================================
+# ARQUIVO: apps/desktop/src-tauri/src/lib.rs
+================================================================================
+
+// Pedidos Dorneles (Windows). A interface é a pasta app-src/ (HTML/CSS/JS):
+// edite lá e rode o build de novo. Aqui só abre a janela e permite abrir
+// links externos (WhatsApp, e-mail) no navegador do sistema.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .run(tauri::generate_context!())
+        .expect("erro ao abrir o Pedidos Dorneles");
+}
+
+
+================================================================================
+# ARQUIVO: apps/desktop/src-tauri/src/main.rs
+================================================================================
+
+// Sem janela de console no Windows (release)
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    pedidos_dorneles_lib::run()
+}
+
+
+================================================================================
+# ARQUIVO: apps/desktop/src-tauri/tauri.conf.json
+================================================================================
+
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pedidos Dorneles",
+  "version": "1.0.0",
+  "identifier": "com.dornelesmango.pedidos",
+  "build": {
+    "frontendDist": "../../../app-src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Pedidos Dorneles",
+        "width": 1200,
+        "height": 820,
+        "minWidth": 380,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Dorneles Mango Hidráulica",
+    "shortDescription": "Pedidos de terminais",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "languages": ["PortugueseBR"],
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
+
+
+================================================================================
+# ARQUIVO: capacitor.config.json
+================================================================================
+
+{
+  "appId": "com.dornelesmango.pedidos",
+  "appName": "Pedidos Dorneles",
+  "webDir": "app-src",
+  "android": {
+    "path": "apps/android",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
+
+
+================================================================================
 # ARQUIVO: netlify.toml
 ================================================================================
 
+# DESCONTINUADO: o site foi substituído pelos apps Windows/Android (veja README.md).
+# Este arquivo só vale enquanto o projeto existir na Netlify.
 # Netlify: publica só a pasta do site. Não há etapa de build.
 [build]
   publish = "servidor/web"
   command = ""
+
+
+================================================================================
+# ARQUIVO: package.json
+================================================================================
+
+{
+  "name": "pedidos-dorneles",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pedidos Dorneles - apps internos da Dorneles Mango Hidráulica. Interface em app-src/, Windows em apps/desktop, Android em apps/android.",
+  "scripts": {
+    "android:sync": "cap sync android",
+    "android:apk": "cap sync android && cd apps/android && ./gradlew assembleDebug",
+    "android:apk:release": "cap sync android && cd apps/android && ./gradlew assembleRelease",
+    "android:abrir": "cap open android",
+    "windows:exe": "cd apps/desktop && npm install && npm run build"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9",
+    "@capacitor/core": "^9"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9"
+  }
+}
 
 
 ================================================================================
@@ -1203,21 +3127,27 @@ new MutationObserver(() => {
 // Segredos (Supabase > Edge Functions > Secrets):
 //   ANTHROPIC_API_KEY  obrigatório
 //   ANTHROPIC_MODEL    opcional; sem ele (ou com valor inválido) usa MODELO_PADRAO
-//   SITE_URL           opcional; endereço do site que pode chamar esta função
+//   SITE_URL           opcional; endereço(s) do site que pode(m) chamar esta função (separados por vírgula).
+//                      Os aplicativos Windows (Tauri) e Android (Capacitor) já são aceitos.
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// Endereço do site: só ele pode chamar esta função. O segredo SITE_URL, se existir, vale mais.
-// Barra ou caminho no final ("https://site.netlify.app/") são tirados, porque o navegador compara só a origem.
+// Quem pode chamar esta função pelo navegador (CORS). A autenticação continua obrigatória
+// para todos (passo 1 abaixo); isto só diz de quais "origens" o navegador aceita a resposta.
+//   - o site (segredo SITE_URL; aceita vários separados por vírgula), se ainda existir;
+//   - os aplicativos: Android/Capacitor (https://localhost) e Windows/Tauri (tauri.localhost).
 const SITE_PADRAO = "https://pedidosprecisos.netlify.app";
-const bruto = (Deno.env.get("SITE_URL") ?? SITE_PADRAO).trim();
-const SITE = bruto === "*" ? "*" : (() => { try { return new URL(bruto).origin; } catch { return SITE_PADRAO; } })();
-const cors = {
-  "Access-Control-Allow-Origin": SITE,
+const ORIGENS_APPS = ["https://localhost", "capacitor://localhost", "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
+const origem = (u: string) => { try { return new URL(u.trim()).origin; } catch { return ""; } };
+const SITES = (Deno.env.get("SITE_URL") ?? SITE_PADRAO).split(",").map((x) => x.trim() === "*" ? "*" : origem(x)).filter(Boolean);
+const PERMITIDAS = new Set([...SITES, ...ORIGENS_APPS]);
+const corsPara = (o: string | null) => ({
+  "Access-Control-Allow-Origin": SITES.includes("*") ? "*" : (o && PERMITIDAS.has(o) ? o : SITES[0] ?? ORIGENS_APPS[0]),
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
+  "Vary": "Origin",
+});
+const resposta = (cors: Record<string, string>) => (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const PROMPT_FOTO = "Você recebe a foto de uma caixinha de terminal hidráulico prensável (conexão de mangueira) OU do próprio terminal sem caixa.\nTarefa: descobrir o código do terminal no padrão interno da empresa.\n\nPadrão interno (família, ângulo opcional 45 ou 90, depois \"rosca-mangueira\" em traços de 2 dígitos):\n- FJ xx-xx: Fêmea giratória reta JIC 37° (fornecedor 100FJ)\n- FJ45 xx-xx: Fêmea giratória 45° JIC 37° (fornecedor 145FJ)\n- FJ90 xx-xx: Fêmea giratória 90° JIC 37° (fornecedor 190FJ)\n- MJ xx-xx: Macho fixo reto JIC 37° (fornecedor 100MJ)\n- FP xx-xx: Fêmea giratória reta BSP JIC (fornecedor 100FBJ)\n- FP90 xx-xx: Fêmea giratória 90° BSP JIC (fornecedor 190FBJ)\n- MM xx-xx Txx: Macho fixo reto métrico c/ rosca de vedação cone 24° (fornecedor 100MM)\n- FA xx-xx Txx: Fêmea reta DKO-DIN 2353 métrica (fornecedor 100FD)\n- FA45 xx-xx Txx: Fêmea 45° DKO-DIN 2353 métrica (fornecedor 145FD)\n- FA90 xx-xx Txx: Fêmea 90° DKO-DIN 2353 métrica (fornecedor 190FD)\n- OL xx-xx: Banjo métrico reto (olhal) (fornecedor 100BM)\n- OL90 xx-xx: Banjo métrico 90° (olhal) (fornecedor 190BM)\n- FM xx-xx: Fêmea reta giratória métrica boleada (fornecedor 100FM)\n- FM90 xx-xx: Fêmea 90° giratória métrica boleada (fornecedor 190FM)\n- MSP xx-xx: Macho fixo reto ORFS (fornecedor 100MO)\n- SP xx-xx: Fêmea giratória reta ORFS (fornecedor 100FO)\n- SP45 xx-xx: Fêmea giratória 45° ORFS (fornecedor 145FO)\n- SP90 xx-xx: Fêmea giratória 90° ORFS (fornecedor 190FO)\n- FB xx-xx: Fêmea giratória reta BSP vedação boleada 60° (fornecedor 100FB)\n- FB45 xx-xx: Fêmea giratória 45° BSP vedação boleada 60° (fornecedor 145FB)\n- FB90 xx-xx: Fêmea giratória 90° BSP vedação boleada 60° (fornecedor 190FB)\n- MN xx-xx: Macho fixo reto rosca NPTF (cônica) (fornecedor 100MN)\n- FL xx-xx 3000psi: Flange reto 3000 PSI (fornecedor 100F3)\n- FL45 xx-xx 3000psi: Flange 45° 3000 PSI (fornecedor 145F3)\n- FL90 xx-xx 3000psi: Flange 90° 3000 PSI (fornecedor 190F3)\n- FL xx-xx 6000psi: Flange reto 6000 PSI (fornecedor 100F6)\n- FL45 xx-xx 6000psi: Flange 45° 6000 PSI (fornecedor 145F6)\n- FL90 xx-xx 6000psi: Flange 90° 6000 PSI (fornecedor 190F6)\n- FL xx-xx 9000psi: Flange reto 9000 PSI Super Cat 14 mm (fornecedor 100F9)\n- FL45 xx-xx 9000psi: Flange 45° 9000 PSI Super Cat 14 mm (fornecedor 145F9)\n- FL90 xx-xx 9000psi: Flange 90° 9000 PSI Super Cat 14 mm (fornecedor 190F9)\n- MN XX - MJ XX: adaptador macho NPT × macho JIC (200NJ)\n- MO XX - MJ XX: adaptador macho O-ring × macho JIC (200OJ)\n- MM XX - MJ XX: adaptador macho métrico × macho JIC (200MJ)\n- MN XX - MN XX: niple duplo NPT (210N)\n- MJ XX - MJ XX: niple duplo JIC (210J)\n- IMBMJ XX-XX: adaptador macho BSP × macho JIC (200BJ)\nAlguns curvos 90° têm versão longa, marcada com L no final (ex.: FJ90 06-06 L).\n\nA etiqueta pode trazer o código do fornecedor (ex.: 100FJ-06-06, 190FD-16-06-T10). Nesse caso devolva-o exatamente como está.\nSe houver etiqueta: leia SOMENTE o código do terminal, ignore lote, marca, código de barras e outras palavras. Traços sempre com 2 dígitos (6 -> 06).\nSe não houver etiqueta: examine a peça (macho ou fêmea, porca giratória, cone JIC 37°, vedação boleada 60°, face plana ORFS com anel, rosca métrica DKO com tubo, rosca cônica NPT, banjo/olhal, flange, ângulo reto/45°/90°) e estime o código. Se as medidas forem estimadas, a confiança deve ser no máximo 0.5.\n\nResponda só JSON: {\"codigo\":\"string ou null\",\"origem\":\"etiqueta|peca\",\"confianca\":0.0-1.0,\"observacao\":\"frase curta em português\"}";
@@ -1231,6 +3161,8 @@ const modeloCfg = (Deno.env.get("ANTHROPIC_MODEL") ?? "").trim();
 const MODELO = /^claude-[a-z0-9.-]{3,60}$/.test(modeloCfg) ? modeloCfg : MODELO_PADRAO;
 
 Deno.serve(async (req) => {
+  const cors = corsPara(req.headers.get("Origin"));
+  const json = resposta(cors);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Método não permitido" }, 405);
 
@@ -1241,7 +3173,7 @@ Deno.serve(async (req) => {
   const { data: { user } } = await supa.auth.getUser();
   if (!user) return json({ erro: "Faça login de novo" }, 401);
 
-  // 2. Pode fazer pedidos? (aprovado pela empresa, duas etapas ok, limite de 60 por hora)
+  // 2. Pode fazer pedidos? (liberado pelo administrador, duas etapas ok, limite de 60 por hora)
   const { error: permErr } = await supa.rpc("registrar_leitura");
   if (permErr) return json({ erro: permErr.message }, 403);
 
@@ -1290,6 +3222,429 @@ Deno.serve(async (req) => {
     return json({ erro: "Erro ao ler a foto" }, 500);
   }
 });
+
+
+================================================================================
+# ARQUIVO: servidor/supabase/schema.sql
+================================================================================
+
+-- =====================================================================
+-- Pedidos de terminais: banco de dados (Supabase / PostgreSQL)
+-- Cole este arquivo inteiro em Supabase > SQL Editor > New query > Run.
+-- Pode rodar de novo sem problema: ele recria funções e regras.
+-- =====================================================================
+
+-- ---------- TABELAS ----------
+create table if not exists public.perfis (
+  id uuid primary key references auth.users(id) on delete cascade,
+  tipo text not null check (tipo in ('pessoa','empresa')),
+  nome text not null check (length(nome) between 2 and 120),
+  ultimo_acesso timestamptz,
+  consentimento_lgpd timestamptz not null default now(),
+  criado_em timestamptz not null default now()
+);
+
+-- Dados pessoais: só a própria pessoa lê (nem o administrador do app)
+create table if not exists public.dados_pessoais (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  dados jsonb not null default '{}'
+);
+
+create table if not exists public.empresas (
+  id uuid primary key default gen_random_uuid(),
+  dono_id uuid not null unique references auth.users(id) on delete cascade,
+  nome text not null,
+  codigo text not null unique,
+  criado_em timestamptz not null default now()
+);
+
+-- Dados cadastrais da empresa: só a conta da empresa lê
+create table if not exists public.empresa_dados (
+  empresa_id uuid primary key references public.empresas(id) on delete cascade,
+  cnpj text not null unique,
+  dados jsonb not null default '{}'
+);
+
+create table if not exists public.vinculos (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  status text not null default 'pendente' check (status in ('pendente','aprovado','recusado')),
+  criado_em timestamptz not null default now()
+);
+
+create table if not exists public.pedidos (
+  id uuid primary key default gen_random_uuid(),
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete set null,
+  autor_nome text not null,
+  categoria text not null default 'terminais',
+  itens jsonb not null,
+  obs text,
+  criado_em timestamptz not null default now()
+);
+
+alter table public.pedidos add column if not exists editado_em timestamptz;
+alter table public.pedidos add column if not exists editado_por text;
+
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+
+create table if not exists public.leituras_foto (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  criado_em timestamptz not null default now()
+);
+
+alter table public.perfis enable row level security;
+alter table public.dados_pessoais enable row level security;
+alter table public.empresas enable row level security;
+alter table public.empresa_dados enable row level security;
+alter table public.vinculos enable row level security;
+alter table public.pedidos enable row level security;
+alter table public.admins enable row level security;
+alter table public.leituras_foto enable row level security;
+
+-- ---------- FUNÇÕES DE APOIO ----------
+-- Verificação em duas etapas: quem ativou precisa ter confirmado o código nesta sessão
+create or replace function public.mfa_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((auth.jwt()->>'aal') = 'aal2', false)
+      or not exists (select 1 from auth.mfa_factors f
+                     where f.user_id = auth.uid() and f.status = 'verified');
+$$;
+
+create or replace function public.dono_da_empresa(eid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.empresas e where e.id = eid and e.dono_id = auth.uid());
+$$;
+
+create or replace function public.membro_aprovado(eid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.vinculos v
+                 where v.empresa_id = eid and v.user_id = auth.uid() and v.status = 'aprovado');
+$$;
+
+-- ---------- CADASTRO AUTOMÁTICO ----------
+-- Quando alguém se cadastra, os dados vão para as tabelas protegidas
+-- e são apagados dos "metadados" da conta.
+create or replace function public.novo_usuario() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  m jsonb := coalesce(new.raw_user_meta_data, '{}');
+  t text := m->>'tipo';
+  n text := trim(m->>'nome');
+  eid uuid;
+  c text;
+begin
+  if t is null or t not in ('pessoa','empresa') then
+    raise exception 'Tipo de cadastro inválido';
+  end if;
+  if coalesce((m->>'lgpd')::boolean, false) is not true then
+    raise exception 'É preciso aceitar a política de privacidade';
+  end if;
+  insert into public.perfis(id, tipo, nome) values (new.id, t, n);
+  if t = 'pessoa' then
+    insert into public.dados_pessoais(user_id, dados) values (new.id, coalesce(m->'dados', '{}'));
+  else
+    loop
+      c := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+      exit when not exists (select 1 from public.empresas where codigo = c);
+    end loop;
+    insert into public.empresas(dono_id, nome, codigo) values (new.id, n, c) returning id into eid;
+    insert into public.empresa_dados(empresa_id, cnpj, dados)
+      values (eid, regexp_replace(coalesce(m->'dados'->>'cnpj', ''), '\D', '', 'g'), coalesce(m->'dados', '{}'));
+  end if;
+  update auth.users set raw_user_meta_data = jsonb_build_object('tipo', t, 'nome', n) where id = new.id;
+  return new;
+end $$;
+
+drop trigger if exists ao_criar_usuario on auth.users;
+create trigger ao_criar_usuario after insert on auth.users
+  for each row execute function public.novo_usuario();
+
+-- ---------- REGRAS DE ACESSO (RLS) ----------
+drop policy if exists perfis_ler on public.perfis;
+create policy perfis_ler on public.perfis for select to authenticated using (
+  public.mfa_ok() and (
+    id = auth.uid()
+    or exists (select 1 from public.vinculos v join public.empresas e on e.id = v.empresa_id
+               where v.user_id = perfis.id and e.dono_id = auth.uid())
+  ));
+
+drop policy if exists dados_ler on public.dados_pessoais;
+create policy dados_ler on public.dados_pessoais for select to authenticated
+  using (user_id = auth.uid() and public.mfa_ok());
+drop policy if exists dados_editar on public.dados_pessoais;
+create policy dados_editar on public.dados_pessoais for update to authenticated
+  using (user_id = auth.uid() and public.mfa_ok()) with check (user_id = auth.uid());
+
+drop policy if exists empresas_ler on public.empresas;
+create policy empresas_ler on public.empresas for select to authenticated using (
+  public.mfa_ok() and (
+    dono_id = auth.uid()
+    or exists (select 1 from public.vinculos v where v.empresa_id = empresas.id and v.user_id = auth.uid())
+  ));
+
+drop policy if exists empdados_ler on public.empresa_dados;
+create policy empdados_ler on public.empresa_dados for select to authenticated
+  using (public.dono_da_empresa(empresa_id) and public.mfa_ok());
+
+drop policy if exists vinculos_ler on public.vinculos;
+create policy vinculos_ler on public.vinculos for select to authenticated using (
+  public.mfa_ok() and (user_id = auth.uid() or public.dono_da_empresa(empresa_id)));
+drop policy if exists vinculos_decidir on public.vinculos;
+create policy vinculos_decidir on public.vinculos for update to authenticated
+  using (public.dono_da_empresa(empresa_id) and public.mfa_ok())
+  with check (public.dono_da_empresa(empresa_id) and status in ('aprovado','recusado'));
+drop policy if exists vinculos_remover on public.vinculos;
+create policy vinculos_remover on public.vinculos for delete to authenticated using (
+  public.mfa_ok() and (user_id = auth.uid() or public.dono_da_empresa(empresa_id)));
+
+drop policy if exists pedidos_ler on public.pedidos;
+create policy pedidos_ler on public.pedidos for select to authenticated using (
+  public.mfa_ok() and (public.dono_da_empresa(empresa_id) or public.membro_aprovado(empresa_id)));
+-- Pedidos só entram pela função criar_pedido (sem regra de insert direto).
+-- admins e leituras_foto: sem regras = ninguém acessa pela API.
+
+-- Impede que a empresa mude a empresa de um vínculo
+create or replace function public.trava_vinculo() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.user_id <> old.user_id or new.empresa_id <> old.empresa_id then
+    raise exception 'Alteração não permitida';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trava_vinculo on public.vinculos;
+create trigger trava_vinculo before update on public.vinculos
+  for each row execute function public.trava_vinculo();
+
+-- ---------- FUNÇÕES QUE O APP CHAMA ----------
+create or replace function public.meu_estado() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare p public.perfis; r jsonb;
+begin
+  if auth.uid() is null then raise exception 'Não autenticado'; end if;
+  if not public.mfa_ok() then return jsonb_build_object('mfa', true); end if;
+  select * into p from public.perfis where id = auth.uid();
+  r := jsonb_build_object('tipo', p.tipo, 'nome', p.nome,
+         'admin', exists (select 1 from public.admins where user_id = auth.uid()));
+  if p.tipo = 'empresa' then
+    r := r || (select jsonb_build_object('empresa_id', e.id, 'empresa', e.nome, 'codigo', e.codigo)
+               from public.empresas e where e.dono_id = auth.uid());
+  else
+    r := r || coalesce((select jsonb_build_object('empresa_id', e.id, 'empresa', e.nome, 'vinculo', v.status)
+               from public.vinculos v join public.empresas e on e.id = v.empresa_id
+               where v.user_id = auth.uid()), jsonb_build_object('vinculo', 'nenhum'));
+  end if;
+  return r;
+end $$;
+
+create or replace function public.heartbeat() returns void
+language sql security definer set search_path = '' as $$
+  update public.perfis set ultimo_acesso = now() where id = auth.uid();
+$$;
+
+create or replace function public.solicitar_vinculo(p_codigo text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare eid uuid; enome text;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  if (select tipo from public.perfis where id = auth.uid()) <> 'pessoa' then
+    raise exception 'Somente cadastro pessoal pode pedir vínculo';
+  end if;
+  select id, nome into eid, enome from public.empresas where codigo = upper(trim(p_codigo));
+  if eid is null then raise exception 'Código de empresa não encontrado'; end if;
+  insert into public.vinculos(user_id, empresa_id, status) values (auth.uid(), eid, 'pendente')
+    on conflict (user_id) do update set empresa_id = excluded.empresa_id, status = 'pendente', criado_em = now();
+  return enome;
+end $$;
+
+create or replace function public.criar_pedido(p_itens jsonb, p_obs text, p_categoria text default 'terminais')
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare eid uuid; pid uuid; it jsonb;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  select empresa_id into eid from public.vinculos where user_id = auth.uid() and status = 'aprovado';
+  if eid is null then raise exception 'Você ainda não foi aprovado por uma empresa'; end if;
+  if not public.itens_validos(p_itens) then raise exception 'Itens inválidos'; end if;
+  insert into public.pedidos(empresa_id, user_id, autor_nome, categoria, itens, obs)
+    values (eid, auth.uid(), (select nome from public.perfis where id = auth.uid()),
+            coalesce(p_categoria, 'terminais'), p_itens, left(p_obs, 500))
+    returning id into pid;
+  return pid;
+end $$;
+
+-- Confere a lista de itens de um pedido (usada ao criar e ao editar)
+create or replace function public.itens_validos(p_itens jsonb) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare it jsonb;
+begin
+  if jsonb_typeof(p_itens) <> 'array' or jsonb_array_length(p_itens) not between 1 and 300 then return false; end if;
+  for it in select * from jsonb_array_elements(p_itens) loop
+    if jsonb_typeof(it) <> 'object' or (it->>'forn') is null or length(it->>'forn') not between 1 and 40
+       or (it->>'qtd') !~ '^\d{1,6}$' or (it->>'qtd')::int < 1
+       or length(coalesce(it->>'nosso','')) > 60 or length(coalesce(it->>'desc','')) > 200 then
+      return false;
+    end if;
+  end loop;
+  return true;
+end $$;
+
+-- A conta da EMPRESA edita um pedido dela (itens e observação). Fica registrado quem e quando.
+create or replace function public.editar_pedido(p_id uuid, p_itens jsonb, p_obs text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid uuid;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  select empresa_id into eid from public.pedidos where id = p_id;
+  if eid is null or not public.dono_da_empresa(eid) then raise exception 'Só a conta da empresa pode editar este pedido'; end if;
+  if not public.itens_validos(p_itens) then raise exception 'Itens inválidos: confira os códigos e as quantidades'; end if;
+  update public.pedidos set itens = p_itens, obs = left(p_obs, 500), editado_em = now(),
+         editado_por = (select nome from public.perfis where id = auth.uid())
+   where id = p_id;
+end $$;
+
+-- A conta da EMPRESA apaga um pedido dela.
+create or replace function public.excluir_pedido(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid uuid;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  select empresa_id into eid from public.pedidos where id = p_id;
+  if eid is null or not public.dono_da_empresa(eid) then raise exception 'Só a conta da empresa pode excluir este pedido'; end if;
+  delete from public.pedidos where id = p_id;
+end $$;
+
+-- Usada pela função de leitura de foto: confere permissão e limita 60 leituras por hora
+create or replace function public.registrar_leitura() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  if not exists (select 1 from public.vinculos where user_id = auth.uid() and status = 'aprovado') then
+    raise exception 'Sem permissão para pedidos';
+  end if;
+  if (select count(*) from public.leituras_foto
+      where user_id = auth.uid() and criado_em > now() - interval '1 hour') >= 60 then
+    raise exception 'Limite de leituras por hora atingido';
+  end if;
+  insert into public.leituras_foto(user_id) values (auth.uid());
+  delete from public.leituras_foto where criado_em < now() - interval '2 days';
+end $$;
+
+-- Registro de tudo que o administrador faz (quem, o quê, em quem, quando)
+create table if not exists public.admin_log (
+  id bigint generated always as identity primary key,
+  admin_id uuid references auth.users(id) on delete set null,
+  alvo_nome text not null,
+  acao text not null,
+  quando timestamptz not null default now()
+);
+alter table public.admin_log enable row level security;
+
+create or replace function public.sou_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = auth.uid()) and public.mfa_ok()
+$$;
+
+-- Painel do administrador geral: nomes, empresas, quem está online e a situação de cada conta.
+-- O e-mail de login aparece (decisão do dono do app). CPF, CNPJ, telefone, endereço e senha NÃO saem daqui. Senha ninguém consegue ver:
+-- o Supabase guarda só um "resumo" (hash bcrypt) que não pode ser desfeito.
+create or replace function public.admin_painel() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.sou_admin() then raise exception 'Acesso negado'; end if;
+  return jsonb_build_object(
+    'empresas', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', e.dono_id, 'nome', e.nome, 'email', u.email, 'criado_em', e.criado_em,
+        'funcionarios', (select count(*) from public.vinculos v where v.empresa_id = e.id and v.status = 'aprovado'),
+        'pedidos', (select count(*) from public.pedidos x where x.empresa_id = e.id),
+        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
+        'confirmado', u.email_confirmed_at is not null,
+        'ultimo_login', u.last_sign_in_at,
+        'duas_etapas', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
+        'bloqueado', coalesce(u.banned_until > now(), false)) order by e.nome)
+      from public.empresas e join public.perfis p on p.id = e.dono_id join auth.users u on u.id = e.dono_id), '[]'),
+    'pessoas', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'nome', p.nome, 'email', u.email, 'empresa', e.nome, 'vinculo', coalesce(v.status, 'nenhum'),
+        'criado_em', p.criado_em,
+        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
+        'confirmado', u.email_confirmed_at is not null,
+        'ultimo_login', u.last_sign_in_at,
+        'duas_etapas', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
+        'bloqueado', coalesce(u.banned_until > now(), false),
+        'admin', exists (select 1 from public.admins a where a.user_id = p.id),
+        'voce', p.id = auth.uid()) order by p.nome)
+      from public.perfis p
+      join auth.users u on u.id = p.id
+      left join public.vinculos v on v.user_id = p.id
+      left join public.empresas e on e.id = v.empresa_id
+      where p.tipo = 'pessoa'), '[]'),
+    'total_pedidos', (select count(*) from public.pedidos),
+    'historico', coalesce((select jsonb_agg(jsonb_build_object('alvo', l.alvo_nome, 'acao', l.acao, 'quando', l.quando) order by l.quando desc)
+      from (select * from public.admin_log order by quando desc limit 30) l), '[]')
+  );
+end $$;
+
+-- Ações do administrador sobre uma conta (pessoa ou empresa).
+--   remover           apaga a conta. Se for empresa, apaga também os pedidos dela e desfaz os vínculos.
+--   bloquear          impede de entrar e derruba quem estiver conectado.
+--   desbloquear       libera de novo.
+--   encerrar_sessoes  desconecta a conta em todos os aparelhos (útil se a senha vazou:
+--                     a pessoa entra de novo usando "Esqueci a senha").
+-- Não age sobre você mesmo nem sobre outro administrador.
+create or replace function public.admin_acao(alvo uuid, acao text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare nm text;
+begin
+  if not public.sou_admin() then raise exception 'Acesso negado'; end if;
+  if acao not in ('remover','bloquear','desbloquear','encerrar_sessoes') then raise exception 'Ação inválida'; end if;
+  if alvo = auth.uid() then raise exception 'Você não pode fazer isso na sua própria conta'; end if;
+  if exists (select 1 from public.admins where user_id = alvo) then raise exception 'Não é possível agir sobre outro administrador'; end if;
+  select coalesce((select e.nome || ' (empresa)' from public.empresas e where e.dono_id = alvo), p.nome) into nm
+    from public.perfis p where p.id = alvo;
+  if nm is null then raise exception 'Conta não encontrada'; end if;
+
+  if acao in ('bloquear','encerrar_sessoes','remover') then
+    delete from auth.sessions where user_id = alvo;
+  end if;
+  if acao = 'bloquear' then update auth.users set banned_until = 'infinity' where id = alvo; end if;
+  if acao = 'desbloquear' then update auth.users set banned_until = null where id = alvo; end if;
+  if acao = 'remover' then delete from auth.users where id = alvo; end if;
+
+  insert into public.admin_log(admin_id, alvo_nome, acao) values (auth.uid(), nm, acao);
+end $$;
+
+-- LGPD: a pessoa exclui a própria conta e todos os dados ligados a ela
+create or replace function public.excluir_minha_conta() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not public.mfa_ok() then raise exception 'Não autorizado'; end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+
+-- ---------- PERMISSÕES ----------
+revoke all on all tables in schema public from anon;
+revoke execute on all functions in schema public from anon, public;
+grant execute on function public.meu_estado(), public.heartbeat(), public.solicitar_vinculo(text),
+  public.criar_pedido(jsonb, text, text), public.registrar_leitura(), public.admin_painel(),
+  public.editar_pedido(uuid, jsonb, text), public.excluir_pedido(uuid), public.itens_validos(jsonb),
+  public.admin_acao(uuid, text), public.sou_admin(),
+  public.excluir_minha_conta(), public.mfa_ok(), public.dono_da_empresa(uuid), public.membro_aprovado(uuid)
+  to authenticated;
+grant execute on function public.novo_usuario() to supabase_auth_admin;
+grant select, update on public.dados_pessoais to authenticated;
+grant select on public.perfis, public.empresas, public.empresa_dados, public.pedidos to authenticated;
+grant select, update, delete on public.vinculos to authenticated;
+revoke all on public.admins, public.leituras_foto, public.admin_log from authenticated;
+
+-- =====================================================================
+-- DEPOIS de criar a sua conta pessoal no app, rode a linha abaixo
+-- (troque pelo seu e-mail) para virar administrador geral:
+--
+-- insert into public.admins(user_id) select id from auth.users where email = 'seu-email@exemplo.com';
+-- =====================================================================
 
 
 ================================================================================
@@ -3068,4 +5423,249 @@ self.addEventListener('fetch', e => {
   // as metas de cor vêm depois deste script no HTML: reaplica quando existirem
   document.addEventListener('DOMContentLoaded', () => aplicar(Prefs.tema()));
 })();
+
+
+================================================================================
+# ARQUIVO: supabase/migrations/001_pedidos_por_usuario.sql
+================================================================================
+
+-- =====================================================================
+-- 001: pedidos por usuário (apps internos Windows / Android)
+--
+-- Rode DEPOIS de servidor/supabase/schema.sql, no Supabase > SQL Editor.
+-- Pode rodar de novo sem problema.
+--
+-- Regras novas:
+--   * 1 administrador (tabela public.admins) vê, edita e exclui TODOS os pedidos
+--     e libera/suspende funcionários.
+--   * Cada funcionário vê e cria APENAS os próprios pedidos (user_id = auth.uid()).
+--   * Não existe mais empresa/CNPJ nem código de vínculo no fluxo principal:
+--     quem se cadastra fica "aguardando liberação" até o administrador liberar.
+--     (Sem isso, qualquer pessoa na internet poderia criar conta, fazer pedidos
+--      e gastar a leitura de fotos.)
+--   * Nada é apagado: tabelas antigas (empresas, vinculos...) continuam lá.
+-- =====================================================================
+
+-- ---------- 1. Situação de cada funcionário ----------
+alter table public.perfis add column if not exists ativo boolean not null default false;
+alter table public.perfis add column if not exists liberado_em timestamptz;
+
+-- Quem já trabalhava (vínculo aprovado) e os administradores já entram liberados
+update public.perfis p set ativo = true, liberado_em = coalesce(p.liberado_em, now())
+ where not p.ativo and (
+   exists (select 1 from public.vinculos v where v.user_id = p.id and v.status = 'aprovado')
+   or exists (select 1 from public.admins a where a.user_id = p.id));
+
+-- Pedido sem empresa passa a ser permitido (pedidos novos não têm empresa)
+alter table public.pedidos alter column empresa_id drop not null;
+create index if not exists pedidos_user_id_idx on public.pedidos(user_id);
+create index if not exists pedidos_criado_em_idx on public.pedidos(criado_em desc);
+
+-- ---------- 2. Funções de apoio ----------
+create or replace function public.sou_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = auth.uid()) and public.mfa_ok()
+$$;
+
+-- Pode fazer pedidos: administrador, funcionário liberado, ou (compatibilidade) vínculo aprovado
+create or replace function public.pode_pedir() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.mfa_ok() and (
+    exists (select 1 from public.admins where user_id = auth.uid())
+    or exists (select 1 from public.perfis where id = auth.uid() and ativo)
+    or exists (select 1 from public.vinculos where user_id = auth.uid() and status = 'aprovado'))
+$$;
+
+-- ---------- 3. Cadastro: só conta pessoal (empresa/CNPJ desativado) ----------
+create or replace function public.novo_usuario() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  m jsonb := coalesce(new.raw_user_meta_data, '{}');
+  n text := trim(m->>'nome');
+begin
+  if coalesce(m->>'tipo', 'pessoa') <> 'pessoa' then
+    raise exception 'Cadastro de empresa desativado';
+  end if;
+  if coalesce((m->>'lgpd')::boolean, false) is not true then
+    raise exception 'É preciso aceitar a política de privacidade';
+  end if;
+  insert into public.perfis(id, tipo, nome, ativo) values (new.id, 'pessoa', n, false);
+  insert into public.dados_pessoais(user_id, dados) values (new.id, coalesce(m->'dados', '{}'));
+  update auth.users set raw_user_meta_data = jsonb_build_object('tipo', 'pessoa', 'nome', n) where id = new.id;
+  return new;
+end $$;
+
+-- ---------- 4. RLS da tabela pedidos ----------
+alter table public.pedidos enable row level security;
+drop policy if exists pedidos_ler on public.pedidos;
+drop policy if exists pedidos_ler_proprios_ou_admin on public.pedidos;
+drop policy if exists pedidos_criar_proprio on public.pedidos;
+drop policy if exists pedidos_editar_admin on public.pedidos;
+drop policy if exists pedidos_excluir_admin on public.pedidos;
+
+-- Ler: o próprio funcionário (só os dele) ou o administrador (todos)
+create policy pedidos_ler_proprios_ou_admin on public.pedidos for select to authenticated
+  using (public.mfa_ok() and (user_id = (select auth.uid()) or public.sou_admin()));
+
+-- Criar: só em nome de si mesmo, liberado, com itens válidos
+create policy pedidos_criar_proprio on public.pedidos for insert to authenticated
+  with check (user_id = (select auth.uid()) and public.pode_pedir() and public.itens_validos(itens));
+
+-- Editar e excluir: só o administrador
+create policy pedidos_editar_admin on public.pedidos for update to authenticated
+  using (public.sou_admin()) with check (public.sou_admin() and public.itens_validos(itens));
+create policy pedidos_excluir_admin on public.pedidos for delete to authenticated
+  using (public.sou_admin());
+
+-- Ninguém falsifica autor, data ou dono pelo acesso direto à tabela
+create or replace function public.pedidos_protege() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    if new.user_id is not null and new.user_id is distinct from auth.uid() then
+      raise exception 'Pedido só pode ser criado em seu próprio nome';
+    end if;
+    new.user_id := auth.uid();
+    new.autor_nome := coalesce((select nome from public.perfis where id = auth.uid()), 'Desconhecido');
+    new.criado_em := now();
+    new.editado_em := null; new.editado_por := null;
+    new.obs := left(new.obs, 500);
+  else
+    new.id := old.id; new.user_id := old.user_id; new.autor_nome := old.autor_nome;
+    new.criado_em := old.criado_em; new.empresa_id := old.empresa_id;
+    new.editado_em := now();
+    new.editado_por := (select nome from public.perfis where id = auth.uid());
+    new.obs := left(new.obs, 500);
+  end if;
+  return new;
+end $$;
+drop trigger if exists pedidos_protege on public.pedidos;
+create trigger pedidos_protege before insert or update on public.pedidos
+  for each row execute function public.pedidos_protege();
+
+grant select, insert, update, delete on public.pedidos to authenticated;
+
+-- ---------- 5. Funções que o app chama (mesmos nomes de antes) ----------
+create or replace function public.meu_estado() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare p public.perfis;
+begin
+  if auth.uid() is null then raise exception 'Não autenticado'; end if;
+  if not public.mfa_ok() then return jsonb_build_object('mfa', true); end if;
+  select * into p from public.perfis where id = auth.uid();
+  return jsonb_build_object('tipo', p.tipo, 'nome', p.nome,
+    'admin', exists (select 1 from public.admins where user_id = auth.uid()),
+    'ativo', coalesce(p.ativo, false) or exists (select 1 from public.admins where user_id = auth.uid()),
+    -- compatibilidade com o site antigo
+    'vinculo', case when coalesce(p.ativo, false) then 'aprovado' else 'nenhum' end,
+    'empresa', 'Dorneles Mango Hidráulica');
+end $$;
+
+create or replace function public.criar_pedido(p_itens jsonb, p_obs text, p_categoria text default 'terminais')
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare pid uuid;
+begin
+  if not public.mfa_ok() then raise exception 'Confirme a verificação em duas etapas'; end if;
+  if not public.pode_pedir() then raise exception 'Sua conta ainda não foi liberada pelo administrador'; end if;
+  if not public.itens_validos(p_itens) then raise exception 'Itens inválidos'; end if;
+  insert into public.pedidos(empresa_id, user_id, autor_nome, categoria, itens, obs)
+    values ((select empresa_id from public.vinculos where user_id = auth.uid() and status = 'aprovado'),
+            auth.uid(), (select nome from public.perfis where id = auth.uid()),
+            coalesce(p_categoria, 'terminais'), p_itens, left(p_obs, 500))
+    returning id into pid;
+  return pid;
+end $$;
+
+-- Só o ADMINISTRADOR edita
+create or replace function public.editar_pedido(p_id uuid, p_itens jsonb, p_obs text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.sou_admin() then raise exception 'Só o administrador pode editar pedidos'; end if;
+  if not exists (select 1 from public.pedidos where id = p_id) then raise exception 'Pedido não encontrado'; end if;
+  if not public.itens_validos(p_itens) then raise exception 'Itens inválidos: confira os códigos e as quantidades'; end if;
+  update public.pedidos set itens = p_itens, obs = left(p_obs, 500) where id = p_id;
+end $$;
+
+-- Só o ADMINISTRADOR exclui
+create or replace function public.excluir_pedido(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.sou_admin() then raise exception 'Só o administrador pode excluir pedidos'; end if;
+  delete from public.pedidos where id = p_id;
+end $$;
+
+-- Leitura de foto: precisa estar liberado; limite de 60 por hora
+create or replace function public.registrar_leitura() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.pode_pedir() then raise exception 'Sem permissão para pedidos'; end if;
+  if (select count(*) from public.leituras_foto
+      where user_id = auth.uid() and criado_em > now() - interval '1 hour') >= 60 then
+    raise exception 'Limite de leituras por hora atingido';
+  end if;
+  insert into public.leituras_foto(user_id) values (auth.uid());
+  delete from public.leituras_foto where criado_em < now() - interval '2 days';
+end $$;
+
+-- Painel do administrador: funcionários (com situação de acesso) e totais
+create or replace function public.admin_painel() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.sou_admin() then raise exception 'Acesso negado'; end if;
+  return jsonb_build_object(
+    'empresas', '[]'::jsonb,
+    'pessoas', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'nome', p.nome, 'email', u.email,
+        'ativo', p.ativo, 'liberado_em', p.liberado_em,
+        'pedidos', (select count(*) from public.pedidos x where x.user_id = p.id),
+        'criado_em', p.criado_em,
+        'online', coalesce(p.ultimo_acesso > now() - interval '3 minutes', false),
+        'confirmado', u.email_confirmed_at is not null,
+        'ultimo_login', u.last_sign_in_at,
+        'duas_etapas', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
+        'bloqueado', coalesce(u.banned_until > now(), false),
+        'admin', exists (select 1 from public.admins a where a.user_id = p.id),
+        'voce', p.id = auth.uid()) order by p.ativo, p.nome)
+      from public.perfis p join auth.users u on u.id = p.id
+      where p.tipo = 'pessoa'), '[]'),
+    'aguardando', (select count(*) from public.perfis where tipo = 'pessoa' and not ativo),
+    'total_pedidos', (select count(*) from public.pedidos),
+    'historico', coalesce((select jsonb_agg(jsonb_build_object('alvo', l.alvo_nome, 'acao', l.acao, 'quando', l.quando) order by l.quando desc)
+      from (select * from public.admin_log order by quando desc limit 30) l), '[]')
+  );
+end $$;
+
+-- Ações do administrador: liberar, suspender, bloquear, desbloquear, encerrar_sessoes, remover
+create or replace function public.admin_acao(alvo uuid, acao text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare nm text;
+begin
+  if not public.sou_admin() then raise exception 'Acesso negado'; end if;
+  if acao not in ('liberar','suspender','remover','bloquear','desbloquear','encerrar_sessoes') then raise exception 'Ação inválida'; end if;
+  if alvo = auth.uid() then raise exception 'Você não pode fazer isso na sua própria conta'; end if;
+  if exists (select 1 from public.admins where user_id = alvo) then raise exception 'Não é possível agir sobre outro administrador'; end if;
+  select p.nome into nm from public.perfis p where p.id = alvo;
+  if nm is null then raise exception 'Conta não encontrada'; end if;
+
+  if acao = 'liberar' then update public.perfis set ativo = true, liberado_em = now() where id = alvo; end if;
+  if acao = 'suspender' then update public.perfis set ativo = false where id = alvo; end if;
+  if acao in ('bloquear','encerrar_sessoes','remover') then delete from auth.sessions where user_id = alvo; end if;
+  if acao = 'bloquear' then update auth.users set banned_until = 'infinity' where id = alvo; end if;
+  if acao = 'desbloquear' then update auth.users set banned_until = null where id = alvo; end if;
+  if acao = 'remover' then delete from auth.users where id = alvo; end if;
+
+  insert into public.admin_log(admin_id, alvo_nome, acao) values (auth.uid(), nm, acao);
+end $$;
+
+-- ---------- 6. Permissões ----------
+revoke execute on function public.pode_pedir(), public.pedidos_protege() from anon, public;
+grant execute on function public.pode_pedir() to authenticated;
+grant execute on function public.meu_estado(), public.criar_pedido(jsonb, text, text), public.editar_pedido(uuid, jsonb, text),
+  public.excluir_pedido(uuid), public.registrar_leitura(), public.admin_painel(), public.admin_acao(uuid, text),
+  public.sou_admin(), public.itens_validos(jsonb) to authenticated;
+
+-- =====================================================================
+-- Administrador: se ainda não tiver, rode (troque pelo seu e-mail):
+-- insert into public.admins(user_id) select id from auth.users where email = 'seu-email@exemplo.com';
+-- =====================================================================
 

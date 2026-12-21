@@ -4,21 +4,27 @@
 // Segredos (Supabase > Edge Functions > Secrets):
 //   ANTHROPIC_API_KEY  obrigatório
 //   ANTHROPIC_MODEL    opcional; sem ele (ou com valor inválido) usa MODELO_PADRAO
-//   SITE_URL           opcional; endereço do site que pode chamar esta função
+//   SITE_URL           opcional; endereço(s) do site que pode(m) chamar esta função (separados por vírgula).
+//                      Os aplicativos Windows (Tauri) e Android (Capacitor) já são aceitos.
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// Endereço do site: só ele pode chamar esta função. O segredo SITE_URL, se existir, vale mais.
-// Barra ou caminho no final ("https://site.netlify.app/") são tirados, porque o navegador compara só a origem.
+// Quem pode chamar esta função pelo navegador (CORS). A autenticação continua obrigatória
+// para todos (passo 1 abaixo); isto só diz de quais "origens" o navegador aceita a resposta.
+//   - o site (segredo SITE_URL; aceita vários separados por vírgula), se ainda existir;
+//   - os aplicativos: Android/Capacitor (https://localhost) e Windows/Tauri (tauri.localhost).
 const SITE_PADRAO = "https://pedidosprecisos.netlify.app";
-const bruto = (Deno.env.get("SITE_URL") ?? SITE_PADRAO).trim();
-const SITE = bruto === "*" ? "*" : (() => { try { return new URL(bruto).origin; } catch { return SITE_PADRAO; } })();
-const cors = {
-  "Access-Control-Allow-Origin": SITE,
+const ORIGENS_APPS = ["https://localhost", "capacitor://localhost", "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
+const origem = (u: string) => { try { return new URL(u.trim()).origin; } catch { return ""; } };
+const SITES = (Deno.env.get("SITE_URL") ?? SITE_PADRAO).split(",").map((x) => x.trim() === "*" ? "*" : origem(x)).filter(Boolean);
+const PERMITIDAS = new Set([...SITES, ...ORIGENS_APPS]);
+const corsPara = (o: string | null) => ({
+  "Access-Control-Allow-Origin": SITES.includes("*") ? "*" : (o && PERMITIDAS.has(o) ? o : SITES[0] ?? ORIGENS_APPS[0]),
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
+  "Vary": "Origin",
+});
+const resposta = (cors: Record<string, string>) => (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const PROMPT_FOTO = "Você recebe a foto de uma caixinha de terminal hidráulico prensável (conexão de mangueira) OU do próprio terminal sem caixa.\nTarefa: descobrir o código do terminal no padrão interno da empresa.\n\nPadrão interno (família, ângulo opcional 45 ou 90, depois \"rosca-mangueira\" em traços de 2 dígitos):\n- FJ xx-xx: Fêmea giratória reta JIC 37° (fornecedor 100FJ)\n- FJ45 xx-xx: Fêmea giratória 45° JIC 37° (fornecedor 145FJ)\n- FJ90 xx-xx: Fêmea giratória 90° JIC 37° (fornecedor 190FJ)\n- MJ xx-xx: Macho fixo reto JIC 37° (fornecedor 100MJ)\n- FP xx-xx: Fêmea giratória reta BSP JIC (fornecedor 100FBJ)\n- FP90 xx-xx: Fêmea giratória 90° BSP JIC (fornecedor 190FBJ)\n- MM xx-xx Txx: Macho fixo reto métrico c/ rosca de vedação cone 24° (fornecedor 100MM)\n- FA xx-xx Txx: Fêmea reta DKO-DIN 2353 métrica (fornecedor 100FD)\n- FA45 xx-xx Txx: Fêmea 45° DKO-DIN 2353 métrica (fornecedor 145FD)\n- FA90 xx-xx Txx: Fêmea 90° DKO-DIN 2353 métrica (fornecedor 190FD)\n- OL xx-xx: Banjo métrico reto (olhal) (fornecedor 100BM)\n- OL90 xx-xx: Banjo métrico 90° (olhal) (fornecedor 190BM)\n- FM xx-xx: Fêmea reta giratória métrica boleada (fornecedor 100FM)\n- FM90 xx-xx: Fêmea 90° giratória métrica boleada (fornecedor 190FM)\n- MSP xx-xx: Macho fixo reto ORFS (fornecedor 100MO)\n- SP xx-xx: Fêmea giratória reta ORFS (fornecedor 100FO)\n- SP45 xx-xx: Fêmea giratória 45° ORFS (fornecedor 145FO)\n- SP90 xx-xx: Fêmea giratória 90° ORFS (fornecedor 190FO)\n- FB xx-xx: Fêmea giratória reta BSP vedação boleada 60° (fornecedor 100FB)\n- FB45 xx-xx: Fêmea giratória 45° BSP vedação boleada 60° (fornecedor 145FB)\n- FB90 xx-xx: Fêmea giratória 90° BSP vedação boleada 60° (fornecedor 190FB)\n- MN xx-xx: Macho fixo reto rosca NPTF (cônica) (fornecedor 100MN)\n- FL xx-xx 3000psi: Flange reto 3000 PSI (fornecedor 100F3)\n- FL45 xx-xx 3000psi: Flange 45° 3000 PSI (fornecedor 145F3)\n- FL90 xx-xx 3000psi: Flange 90° 3000 PSI (fornecedor 190F3)\n- FL xx-xx 6000psi: Flange reto 6000 PSI (fornecedor 100F6)\n- FL45 xx-xx 6000psi: Flange 45° 6000 PSI (fornecedor 145F6)\n- FL90 xx-xx 6000psi: Flange 90° 6000 PSI (fornecedor 190F6)\n- FL xx-xx 9000psi: Flange reto 9000 PSI Super Cat 14 mm (fornecedor 100F9)\n- FL45 xx-xx 9000psi: Flange 45° 9000 PSI Super Cat 14 mm (fornecedor 145F9)\n- FL90 xx-xx 9000psi: Flange 90° 9000 PSI Super Cat 14 mm (fornecedor 190F9)\n- MN XX - MJ XX: adaptador macho NPT × macho JIC (200NJ)\n- MO XX - MJ XX: adaptador macho O-ring × macho JIC (200OJ)\n- MM XX - MJ XX: adaptador macho métrico × macho JIC (200MJ)\n- MN XX - MN XX: niple duplo NPT (210N)\n- MJ XX - MJ XX: niple duplo JIC (210J)\n- IMBMJ XX-XX: adaptador macho BSP × macho JIC (200BJ)\nAlguns curvos 90° têm versão longa, marcada com L no final (ex.: FJ90 06-06 L).\n\nA etiqueta pode trazer o código do fornecedor (ex.: 100FJ-06-06, 190FD-16-06-T10). Nesse caso devolva-o exatamente como está.\nSe houver etiqueta: leia SOMENTE o código do terminal, ignore lote, marca, código de barras e outras palavras. Traços sempre com 2 dígitos (6 -> 06).\nSe não houver etiqueta: examine a peça (macho ou fêmea, porca giratória, cone JIC 37°, vedação boleada 60°, face plana ORFS com anel, rosca métrica DKO com tubo, rosca cônica NPT, banjo/olhal, flange, ângulo reto/45°/90°) e estime o código. Se as medidas forem estimadas, a confiança deve ser no máximo 0.5.\n\nResponda só JSON: {\"codigo\":\"string ou null\",\"origem\":\"etiqueta|peca\",\"confianca\":0.0-1.0,\"observacao\":\"frase curta em português\"}";
@@ -32,6 +38,8 @@ const modeloCfg = (Deno.env.get("ANTHROPIC_MODEL") ?? "").trim();
 const MODELO = /^claude-[a-z0-9.-]{3,60}$/.test(modeloCfg) ? modeloCfg : MODELO_PADRAO;
 
 Deno.serve(async (req) => {
+  const cors = corsPara(req.headers.get("Origin"));
+  const json = resposta(cors);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Método não permitido" }, 405);
 
@@ -42,7 +50,7 @@ Deno.serve(async (req) => {
   const { data: { user } } = await supa.auth.getUser();
   if (!user) return json({ erro: "Faça login de novo" }, 401);
 
-  // 2. Pode fazer pedidos? (aprovado pela empresa, duas etapas ok, limite de 60 por hora)
+  // 2. Pode fazer pedidos? (liberado pelo administrador, duas etapas ok, limite de 60 por hora)
   const { error: permErr } = await supa.rpc("registrar_leitura");
   if (permErr) return json({ erro: permErr.message }, 403);
 

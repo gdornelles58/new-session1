@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- Segurança: só carrega arquivos do próprio app e só conversa com o Supabase do projeto.
+     Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
+<title>Pedidos Dorneles</title>
+<link rel="stylesheet" href="estilo.css">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<script src="tema.js"></script>
+<link rel="icon" href="icones/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icones/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<aside id="side">
+  <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>Dorneles Mango</i></b></div>
+  <nav id="sideNav" aria-label="Menu"></nav>
+  <div class="side-foot"><span>Conectado como</span><b id="whoami"></b><button id="btnSair" class="hide">Sair</button></div>
+</aside>
+<div id="pill"><div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg></div><nav id="pillNav" aria-label="Menu"></nav></div>
+<main>
+<div class="msg err" id="cfgMsg"></div>
+
+<!-- BOAS-VINDAS -->
+<section id="v-welcome">
+  <div class="hero">
+    <div>
+      <h1>Bem-vindo ao seu balcão de pedidos</h1>
+      <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
+      <button class="pri" id="goLogin">Entrar ou criar conta</button>
+    </div>
+    <svg viewBox="0 0 400 240" role="img" aria-label="Terminal hidráulico prensado: o código da caixinha FJ 06-06 vira o código do fornecedor 100FJ-06-06">
+      <rect class="ic-chip" x="14" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="32" y="45">Na caixinha</text>
+      <text class="ic-big" x="32" y="72">FJ 06-06</text>
+      <path class="ic-sk" stroke-width="2.2" d="M184 53h32m-8-7 8 7-8 7"/>
+      <rect class="ic-chip-hot" x="226" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="244" y="45">Código do fornecedor</text>
+      <text class="ic-big-hot" x="244" y="72">100FJ-06-06</text>
+      <path class="ic-hotk" d="M272 92v34"/>
+      <path class="ic-axis" d="M2 170h396"/>
+      <rect class="ic-dark" x="6" y="148" width="134" height="44" rx="6"/>
+      <path class="ic-braid" stroke-width="1.2" d="M12 150l10 40M22 150l-10 40M22 150l10 40M32 150l-10 40M32 150l10 40M42 150l-10 40M42 150l10 40M52 150l-10 40M52 150l10 40M62 150l-10 40M62 150l10 40M72 150l-10 40M72 150l10 40M82 150l-10 40M82 150l10 40M92 150l-10 40M92 150l10 40M102 150l-10 40M102 150l10 40M112 150l-10 40M112 150l10 40M122 150l-10 40M122 150l10 40M132 150l-10 40"/>
+      <rect class="ic-metal" x="128" y="138" width="100" height="64" rx="6"/>
+      <path class="ic-line" d="M142 140v60M154 140v60M166 140v60M178 140v60M190 140v60M202 140v60M214 140v60"/>
+      <rect class="ic-hi" x="132" y="143" width="92" height="6" rx="3"/>
+      <rect class="ic-metal2" x="228" y="152" width="18" height="36"/>
+      <rect class="ic-hot" x="246" y="130" width="52" height="80" rx="5"/>
+      <rect class="ic-hot2" x="246" y="152" width="52" height="3"/>
+      <rect class="ic-hot2" x="246" y="185" width="52" height="3"/>
+      <rect class="ic-hi" x="251" y="135" width="42" height="5" rx="2.5"/>
+      <rect class="ic-metal" x="298" y="150" width="62" height="40" rx="3"/>
+      <path class="ic-line" d="M306 151v38M312 151v38M318 151v38M324 151v38M330 151v38M336 151v38M342 151v38M348 151v38"/>
+      <polygon class="ic-metal2" points="360,154 390,162 390,178 360,186"/>
+    </svg>
+  </div>
+  <h2>O que você quer pedir?</h2>
+  <p class="mute">Faça login para liberar os pedidos. Nesta etapa só Terminais está funcionando.</p>
+  <div class="cats" id="catsWelcome"></div>
+</section>
+
+<!-- LOGIN / CADASTRO / RECUPERAÇÃO -->
+<section id="v-auth" class="hide">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Acesse sua conta</h2>
+    <div id="authTabs">
+      <div class="tabs" role="tablist" style="margin-bottom:14px">
+        <button role="tab" id="modeLogin" aria-selected="true">Entrar</button>
+        <button role="tab" id="modeCad" aria-selected="false">Criar cadastro</button>
+      </div>
+    </div>
+
+    <form id="fLogin">
+      <label for="lgEmail" id="lgLbl">E-mail</label>
+      <input id="lgEmail" type="email" autocomplete="username" required>
+      <label for="lgPw">Senha</label>
+      <input id="lgPw" type="password" autocomplete="current-password" required>
+      <div class="msg" id="lgMsg"></div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button class="pri" type="submit">Entrar</button>
+        <button class="link" type="button" id="goForgot">Esqueci a senha</button>
+      </div>
+    </form>
+
+    <form id="fCadPessoa" class="hide">
+      <h3>Cadastro de funcionário</h3>
+      <p class="mute" style="font-size:14px">Depois do cadastro, o administrador libera seu acesso aos pedidos.</p>
+      <div class="grid2">
+        <div><label for="cpNome">Nome completo</label><input id="cpNome" required autocomplete="name"></div>
+        <div><label for="cpCpf">CPF</label><input id="cpCpf" required inputmode="numeric" placeholder="000.000.000-00"></div>
+        <div><label for="cpNasc">Data de nascimento</label><input id="cpNasc" type="date" required></div>
+        <div><label for="cpTel">Celular (com DDD)</label><input id="cpTel" required inputmode="tel" placeholder="(51) 99999-9999"></div>
+        <div><label for="cpCargo">Cargo / função</label><input id="cpCargo" required></div>
+        <div><label for="cpEmail">E-mail (será seu login)</label><input id="cpEmail" type="email" required autocomplete="email"></div>
+        <div><label for="cpPw">Senha</label><input id="cpPw" type="password" required autocomplete="new-password"></div>
+        <div><label for="cpPw2">Repita a senha</label><input id="cpPw2" type="password" required autocomplete="new-password"></div>
+      </div>
+      <p class="mute" style="font-size:14px">Mínimo 10 caracteres, com letra maiúscula, minúscula, número e símbolo.</p>
+      <label class="chk"><input type="checkbox" id="cpLgpd" required> Li e aceito a <a href="#" data-priv>política de privacidade</a>. Autorizo o uso dos meus dados só para identificar quem faz os pedidos (LGPD, art. 7º, I).</label>
+      <div class="msg" id="cpMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Criar cadastro</button>
+    </form>
+
+
+    <div id="boxConfirme" class="hide">
+      <h3>Confirme seu e-mail</h3>
+      <p>Enviamos um link para <b id="confEmail"></b>. Para ativar a conta neste aplicativo, copie o link do e-mail e cole abaixo. Depois o administrador libera seu acesso.</p>
+      <details class="colar"><summary>Colar o link do e-mail</summary>
+        <p class="mute" style="font-size:14px">No e-mail, <b>não toque no link</b>: segure (celular) ou clique com o botão direito (computador), escolha <b>Copiar endereço do link</b> e cole aqui.</p>
+        <label for="confLink">Link do e-mail</label><input id="confLink" inputmode="url" autocomplete="off" placeholder="https://...supabase.co/auth/v1/verify?token=...">
+        <div class="msg" id="confLinkMsg"></div>
+        <button type="button" class="pri" id="confLinkBtn" style="margin-top:10px">Usar link</button>
+      </details>
+      <button class="link" id="confOk">Ir para o login</button>
+    </div>
+
+    <div id="boxForgot" class="hide">
+      <h3>Recuperar senha</h3>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="fgTabEmail" aria-selected="true">Por e-mail</button>
+        <button role="tab" id="fgTabSms" aria-selected="false">Por SMS</button>
+      </div>
+      <form id="fFgEmail">
+        <p class="mute">Enviaremos um link para criar uma nova senha.</p>
+        <label for="fgEmail">E-mail cadastrado</label><input id="fgEmail" type="email" required autocomplete="email">
+        <div class="msg" id="fgEmailMsg"></div>
+        <button class="pri" type="submit" style="margin-top:12px">Enviar link</button>
+      <details class="colar"><summary>Já recebi o e-mail: colar o link</summary>
+        <p class="mute" style="font-size:14px">No e-mail, <b>não toque no link</b>: segure (celular) ou clique com o botão direito (computador), escolha <b>Copiar endereço do link</b> e cole aqui.</p>
+        <label for="fgLink">Link do e-mail</label><input id="fgLink" inputmode="url" autocomplete="off" placeholder="https://...supabase.co/auth/v1/verify?token=...">
+        <div class="msg" id="fgLinkMsg"></div>
+        <button type="button" class="pri" id="fgLinkBtn" style="margin-top:10px">Usar link</button>
+      </details>
+      </form>
+      <form id="fFgSms" class="hide">
+        <p class="mute">Funciona se você cadastrou o celular em "Segurança" depois de entrar.</p>
+        <label for="fgTel">Celular (com DDD)</label><input id="fgTel" inputmode="tel" required placeholder="(51) 99999-9999">
+        <div id="fgSmsCodeBox" class="hide"><label for="fgSmsCode">Código recebido por SMS</label><input id="fgSmsCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        <div class="msg" id="fgSmsMsg"></div>
+        <button class="pri" type="submit" id="fgSmsBtn" style="margin-top:12px">Enviar código</button>
+      </form>
+      <button class="link" id="fgBack">Voltar ao login</button>
+    </div>
+
+    <form id="fNovaSenha" class="hide">
+      <h3>Crie uma nova senha</h3>
+      <label for="nsPw">Nova senha</label><input id="nsPw" type="password" required autocomplete="new-password">
+      <label for="nsPw2">Repita</label><input id="nsPw2" type="password" required autocomplete="new-password">
+      <div class="msg" id="nsMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Salvar nova senha</button>
+    </form>
+
+    <form id="f2fa" class="hide">
+      <h3>Verificação em duas etapas</h3>
+      <p class="mute">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+      <label for="tfCode">Código</label><input id="tfCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <div class="msg" id="tfMsg"></div>
+      <button class="pri" type="submit" style="margin-top:12px">Confirmar</button>
+    </form>
+  </div>
+</section>
+
+<!-- FUNCIONÁRIO AGUARDANDO LIBERAÇÃO -->
+<section id="v-link" class="hide">
+  <div class="card" style="max-width:600px;margin:0 auto">
+    <h2>Aguardando liberação</h2>
+    <p>Seu cadastro foi recebido. O administrador da Dorneles Mango Hidráulica precisa liberar o seu acesso aos pedidos. Esta tela atualiza sozinha.</p>
+    <div class="msg warn" id="lkStatus"></div>
+  </div>
+  <div class="card" style="max-width:600px;margin:16px auto" id="secLink"></div>
+</section>
+
+<!-- INÍCIO FUNCIONÁRIO -->
+<section id="v-home" class="hide">
+  <h1 id="homeTitle">Novo pedido</h1>
+  <p class="mute" id="homeSub"></p>
+  <div class="cats" id="catsHome"></div>
+  <div class="card" style="margin-top:20px"><h3>Meus pedidos</h3><div id="homeOrders"></div></div>
+  <div class="card" id="secHome"></div>
+</section>
+
+<!-- TERMINAIS -->
+<section id="v-term" class="hide">
+  <div class="row" style="justify-content:space-between"><h1 style="margin:0">Terminais</h1><button id="termBack">Voltar</button></div>
+  <p class="mute">O código da caixinha é lido e convertido para o código do fornecedor.</p>
+  <div class="card">
+    <h3>Fotos dos terminais</h3>
+    <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Cada foto vira uma linha: confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
+    <div id="lote"></div>
+  </div>
+  <div class="card">
+    <h3>Itens do pedido</h3>
+    <div id="cart"></div>
+    <label for="tObs">Observação (opcional)</label><input id="tObs" maxlength="500">
+    <div class="msg" id="cartMsg"></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="btnFechar" disabled>Gerar pedido</button><button id="btnLimpar">Limpar</button></div>
+  </div>
+  <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
+</section>
+
+<!-- PEDIDO GERADO -->
+<section id="v-done" class="hide">
+  <div class="card" style="max-width:720px;margin:0 auto">
+    <h2>Pedido</h2>
+    <p class="mute">Copie o texto ou envie por WhatsApp ao fornecedor.</p>
+    <pre id="doneTxt"></pre>
+    <div class="row"><button class="pri" id="doneCopy">Copiar pedido</button><a id="doneWa" class="btnlink" target="_blank" rel="noopener">Enviar por WhatsApp</a><button id="doneBack">Voltar ao início</button></div>
+    <div class="msg ok" id="doneMsg"></div>
+  </div>
+</section>
+
+<!-- EDITAR PEDIDO (só administrador) -->
+<section id="v-editar" class="hide">
+  <div class="card" style="max-width:820px;margin:0 auto">
+    <h2>Editar pedido <span class="mute" id="edNum"></span></h2>
+    <p class="mute" id="edInfo"></p>
+    <div id="edItens" class="ed-lista"></div>
+    <div class="row" style="margin-top:10px"><button id="edAdd">+ Adicionar item</button></div>
+    <label for="edObs">Observação (opcional)</label>
+    <input id="edObs" maxlength="500">
+    <div class="msg" id="edMsg"></div>
+    <div class="row" style="margin-top:14px"><button class="pri" id="edSalvar">Salvar alterações</button><button id="edCancelar">Cancelar</button></div>
+  </div>
+</section>
+
+<!-- TODOS OS PEDIDOS (só administrador) -->
+<section id="v-pedidos" class="hide">
+  <h1>Pedidos</h1>
+  <p class="mute">Todos os pedidos de todos os funcionários. Só você (administrador) vê esta tela.</p>
+  <div class="card">
+    <div class="filtros">
+      <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
+      <div><label for="pdDe">De</label><input id="pdDe" type="date"></div>
+      <div><label for="pdAte">Até</label><input id="pdAte" type="date"></div>
+      <div class="filtros-btn"><button id="pdLimpar" type="button">Limpar filtros</button></div>
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:14px">
+      <span class="mute" id="pdResumo"></span>
+      <span class="row"><button id="pdCopiar" type="button">Copiar lista</button><button id="pdWa" type="button">Enviar lista por WhatsApp</button></span>
+    </div>
+  </div>
+  <div class="card"><div class="msg" id="pdMsg"></div><div id="pdLista"></div></div>
+</section>
+
+<!-- ADMIN -->
+<section id="v-admin" class="hide">
+  <h1>Funcionários</h1>
+  <p class="mute">Libere quem acabou de se cadastrar, suspenda o acesso aos pedidos, bloqueie, desconecte ou remova contas. CPF, telefone, nascimento e senhas ficam bloqueados pelo banco de dados e não chegam a este painel.</p>
+  <div class="stats" id="adStats"></div>
+  <div class="msg" id="adMsg"></div>
+  <div class="card"><h3>Contas</h3><div id="adUsers"></div></div>
+  <div class="card"><h3>Senhas</h3><p class="mute" style="margin:0">Nenhuma senha pode ser vista, nem por você, nem pelo Supabase: o sistema guarda só um código embaralhado que não volta a ser a senha. Se alguém esqueceu a senha, a pessoa usa <b>Esqueci a senha</b> na tela de login. Se a senha pode ter vazado, use <b>Desconectar</b> e peça para a pessoa criar uma nova pelo <b>Esqueci a senha</b>.</p></div>
+  <div class="card"><h3>Histórico do administrador</h3><div id="adLog"></div></div>
+  <div class="card" id="secAd"></div>
+</section>
+
+<!-- MEUS DADOS -->
+<section id="v-priv" class="hide">
+  <div class="priv-wrap">
+    <header><span class="eyebrow">Conta e privacidade</span><h1>Meus dados</h1><p>O que está guardado sobre você, conforme a LGPD, e as preferências deste aparelho.</p></header>
+
+    <div class="card">
+      <div class="card-tit"><h3>Dados cadastrados</h3><button class="link" type="button" data-priv>Política de privacidade</button></div>
+      <dl id="privData" class="dados" aria-live="polite"></dl>
+      <div class="row"><button id="privCopy" type="button">Copiar meus dados</button><button id="privExport" type="button">Baixar arquivo (.txt)</button></div>
+      <div class="msg" id="privCopyMsg"></div>
+    </div>
+
+    <div class="card cfg" id="privCfg">
+      <h3>Configurações adicionais</h3>
+      <p class="mute" style="font-size:14px;margin:0 0 4px">Ficam salvas só neste aparelho.</p>
+      <div class="cfg-linha col">
+        <div><b>Aparência</b><small class="mute">Automático segue o tema do celular ou computador.</small></div>
+        <div class="tabs" role="radiogroup" aria-label="Aparência" id="cfgTema">
+          <button type="button" role="radio" data-tema="auto">Automático</button><button type="button" role="radio" data-tema="light">Claro</button><button type="button" role="radio" data-tema="dark">Escuro</button>
+        </div>
+      </div>
+      <div class="cfg-linha cfg-term">
+        <div><b>Descrição do catálogo no pedido</b><small class="mute">Mostra a descrição do terminal e o código da caixinha nos itens do pedido.</small></div>
+        <input type="checkbox" class="sw" id="cfgDesc" aria-label="Mostrar descrição do catálogo nos itens do pedido">
+      </div>
+      <div class="cfg-linha cfg-term" id="cfgAbrirLinha">
+        <div><b>Abrir direto em Terminais</b><small class="mute">Depois de entrar, vai direto para a tela de pedido de terminais.</small></div>
+        <input type="checkbox" class="sw" id="cfgAbrir" aria-label="Abrir direto em Terminais depois de entrar">
+      </div>
+    </div>
+
+    <div class="card zona-perigo">
+      <h3>Excluir conta</h3>
+      <p class="mute" style="font-size:15px">Apaga sua conta e seus dados. Não dá para desfazer.</p>
+      <div class="row"><button id="privDel" class="perigo" type="button">Excluir minha conta</button><button id="privBack" type="button">Voltar</button></div>
+      <div class="msg" id="privMsg"></div>
+    </div>
+  </div>
+</section>
+
+<!-- POLÍTICA -->
+<section id="v-politica" class="hide">
+  <div class="card" style="max-width:760px;margin:0 auto">
+    <h2>Política de privacidade</h2>
+    <p><b>Quais dados:</b> nome, CPF, data de nascimento, celular, cargo e e-mail dos funcionários; pedidos feitos.</p>
+    <p><b>Para quê:</b> identificar quem faz cada pedido. Não vendemos nem compartilhamos dados com terceiros. As fotos enviadas para leitura do código não são guardadas.</p>
+    <p><b>Quem vê:</b> cada funcionário vê os próprios dados e só os próprios pedidos. O administrador (o responsável pela Dorneles Mango Hidráulica) vê todos os pedidos e, de cada conta, o nome, o e-mail de login e a situação (liberada, online, último acesso, bloqueada). Ele não vê CPF, telefone, data de nascimento nem senha.</p>
+    <p><b>Onde ficam:</b> em banco de dados com criptografia em trânsito e em repouso, protegido por regras de acesso por usuário.</p>
+    <p><b>Responsável pelos dados (controlador):</b> <span id="polContato">Dorneles Mango Hidráulica, e-mail <a href="mailto:gdornelles58@gmail.com">gdornelles58@gmail.com</a>, telefone/WhatsApp <a href="tel:+5534996677465">(34) 99667-7465</a></span>.</p>
+    <p><b>Seus direitos (LGPD, art. 18):</b> ver, copiar, corrigir e excluir seus dados a qualquer momento em "Meus dados".</p>
+    <button id="polBack">Voltar</button>
+  </div>
+</section>
+</main>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="catalogo.js"></script>
+<script src="lote.js"></script>
+<script src="olho.js"></script>
+<script src="nav.js"></script>
+<script src="nativo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
