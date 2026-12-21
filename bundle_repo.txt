@@ -1,5 +1,5 @@
 # bundle_repo.txt — gdornelles58/new-session1
-# 48 arquivos
+# 49 arquivos
 
 #   .mcp.json
 #   app-src/app.js
@@ -33,6 +33,7 @@
 #   prototipo/lote.js
 #   prototipo/nav.js
 #   prototipo/olho.js
+#   scripts/gerar-icones.py
 #   scripts/nova-versao.py
 #   servidor/supabase/functions/ler-foto/index.ts
 #   servidor/supabase/schema.sql
@@ -1033,7 +1034,7 @@ input[type=number],.stats b,.qtd-step input{font-variant-numeric:tabular-nums}
 /* ---------- estrutura: menu lateral (computador) e pílula flutuante (celular) ---------- */
 #side{position:fixed;inset:0 auto 0 0;width:252px;border-right:var(--hair) solid var(--line);background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);display:flex;flex-direction:column;padding:22px 12px 16px;z-index:10}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 10px 22px;font:600 16px/1.15 var(--display);letter-spacing:-.02em;color:var(--ink);text-decoration:none}
-.brand svg{width:34px;height:34px;flex:none}
+.brand .marca{height:34px;width:auto;flex:none;background:#fff;border-radius:8px;padding:2px 3px;box-shadow:0 0 0 var(--hair) var(--line)}
 .brand b{font-weight:650}.brand i{font-style:normal;color:var(--mute);font-weight:500}
 #side .brand i{display:block;font-size:13px;margin-top:2px}
 #sideNav{display:grid;gap:2px}
@@ -1054,7 +1055,7 @@ main{margin-left:252px;max-width:1180px;padding:40px 40px 80px}
   #side{display:none}
   main{margin-left:0;padding:24px 16px 120px}
   #pill{display:flex;align-items:center;gap:4px;position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:20;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border:var(--hair) solid var(--line);border-radius:999px;padding:6px 6px 6px 10px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
-  #pill .brand{padding:0 6px 0 0}#pill .brand svg{width:28px;height:28px}
+  #pill .brand{padding:0 6px 0 0}#pill .brand .marca{height:28px}
   #pillNav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
   #pillNav::-webkit-scrollbar{display:none}
   #pillNav button{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:none;color:var(--ink);font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
@@ -1279,11 +1280,11 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
   <div class="atu-acoes"><button type="button" id="atuDepois">Depois</button><button type="button" class="pri" id="atuOk">Atualizar</button></div>
 </div>
 <aside id="side">
-  <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg><b>Pedidos<i>Dorneles Mango</i></b></div>
+  <div class="brand"><img class="marca" src="icones/marca.png" alt="" width="58" height="34"><b>Pedidos<i>Dorneles Mango</i></b></div>
   <nav id="sideNav" aria-label="Menu"></nav>
   <div class="side-foot"><span>Conectado como</span><b id="whoami"></b><button id="btnSair" class="hide">Sair</button></div>
 </aside>
-<div id="pill"><div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="currentColor"/><path d="M7 14h7v6H7zM14 12h5v10h-5zM19 15h8v4h-8z" fill="var(--bg)"/><path d="M21 15h4v4h-4z" fill="#e8541b"/></svg></div><nav id="pillNav" aria-label="Menu"></nav></div>
+<div id="pill"><div class="brand"><img class="marca" src="icones/marca.png" alt="" width="58" height="34"></div><nav id="pillNav" aria-label="Menu"></nav></div>
 <main>
 <div class="msg err" id="cfgMsg"></div>
 
@@ -3550,6 +3551,99 @@ new MutationObserver(() => {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
 })();
+
+
+================================================================================
+# ARQUIVO: scripts/gerar-icones.py
+================================================================================
+#!/usr/bin/env python3
+"""Gera todos os ícones do app a partir da logo em marca/logo-dorneles.jpg.
+
+Uso (na raiz do repositório):  python3 scripts/gerar-icones.py
+Depois: cd apps/desktop && ./node_modules/.bin/tauri icon ../../marca/icone-1024.png
+
+Usa só o emblema (escudo com os terminais); a frase "Soluções e serviços" fica de fora
+porque some nos tamanhos pequenos. Fundo branco e margens seguras para ícone redondo
+e adaptativo do Android.
+"""
+import base64, glob, io, os
+from PIL import Image, ImageDraw, ImageOps
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOGO = os.path.join(RAIZ, "marca/logo-dorneles.jpg")
+ICONES = os.path.join(RAIZ, "app-src/icones")
+RES = os.path.join(RAIZ, "apps/android/app/src/main/res")
+BRANCO = (255, 255, 255)
+
+
+def emblema():
+    im = Image.open(LOGO).convert("RGB")
+    corte = int(im.height * 0.70)  # acima da frase "Soluções e serviços"
+    m = ImageOps.grayscale(im.crop((0, 0, im.width, corte))).point(lambda v: 255 if v < 232 else 0)
+    x0, y0, x1, y1 = m.getbbox()
+    p = 8
+    return im.crop((max(0, x0 - p), max(0, y0 - p), min(im.width, x1 + p), min(corte, y1 + p)))
+
+
+def no_quadro(em, lado, largura_rel, fundo=BRANCO):
+    """Emblema centralizado num quadrado `lado`, ocupando `largura_rel` da largura."""
+    w = round(lado * largura_rel)
+    h = round(w * em.height / em.width)
+    e = em.resize((w, h), Image.LANCZOS)
+    base = Image.new("RGB", (lado, lado), fundo)
+    base.paste(e, ((lado - w) // 2, (lado - h) // 2))
+    return base
+
+
+def redondo(img):
+    m = Image.new("L", img.size, 0)
+    ImageDraw.Draw(m).ellipse((0, 0, img.width - 1, img.height - 1), fill=255)
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.paste(img.convert("RGBA"), (0, 0), m)
+    return out
+
+
+def main():
+    em = emblema()
+    os.makedirs(os.path.join(RAIZ, "marca"), exist_ok=True)
+    # mestre para o Tauri (Windows)
+    no_quadro(em, 1024, 0.86).save(os.path.join(RAIZ, "marca/icone-1024.png"))
+    # emblema solto (menu do app)
+    marca = em.copy(); marca.thumbnail((240, 240), Image.LANCZOS)
+    marca.save(os.path.join(ICONES, "marca.png"), optimize=True)
+
+    # web / interface
+    no_quadro(em, 192, 0.86).save(os.path.join(ICONES, "icon-192.png"), optimize=True)
+    no_quadro(em, 512, 0.86).save(os.path.join(ICONES, "icon-512.png"), optimize=True)
+    no_quadro(em, 512, 0.66).save(os.path.join(ICONES, "icon-maskable-512.png"), optimize=True)  # zona segura 80%
+    no_quadro(em, 180, 0.80).save(os.path.join(ICONES, "apple-touch-icon.png"), optimize=True)
+    no_quadro(em, 32, 0.96).save(os.path.join(ICONES, "favicon-32.png"), optimize=True)
+    buf = io.BytesIO(); no_quadro(em, 256, 0.86).save(buf, "PNG", optimize=True)
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256">'
+           f'<image width="256" height="256" href="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}"/></svg>')
+    open(os.path.join(ICONES, "icon.svg"), "w").write(svg)
+
+    # Android: ícone comum, redondo e adaptativo (camada da frente, zona segura 66/108)
+    dens = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+    for d, f in dens.items():
+        pasta = os.path.join(RES, f"mipmap-{d}")
+        no_quadro(em, round(48 * f), 0.84).save(os.path.join(pasta, "ic_launcher.png"), optimize=True)
+        redondo(no_quadro(em, round(48 * f), 0.80)).save(os.path.join(pasta, "ic_launcher_round.png"), optimize=True)
+        no_quadro(em, round(108 * f), 0.54).save(os.path.join(pasta, "ic_launcher_foreground.png"), optimize=True)
+
+    # Android: tela de abertura (fundo branco, emblema no centro)
+    for p in glob.glob(os.path.join(RES, "drawable*/splash.png")):
+        w, h = Image.open(p).size
+        base = Image.new("RGB", (w, h), BRANCO)
+        lado = min(w, h)
+        q = no_quadro(em, lado, 0.62)
+        base.paste(q, ((w - lado) // 2, (h - lado) // 2))
+        base.save(p, optimize=True)
+    print("Ícones gerados.")
+
+
+if __name__ == "__main__":
+    main()
 
 
 ================================================================================
