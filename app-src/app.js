@@ -37,18 +37,18 @@ const SITE = CFG.REDIRECT_URL || undefined;
 const EMPRESA = 'Dorneles Mango Hidráulica';
 
 /* ---------- navegação ---------- */
-const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'done', 'pedidos', 'editar', 'admin', 'priv', 'politica'];
+const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'engates', 'egpedido', 'done', 'pedidos', 'editar', 'admin', 'priv', 'politica'];
 let lastView = 'welcome';
 function view(v) { VIEWS.forEach(x => show($('v-' + x), x === v)); if (v !== 'politica') lastView = v; scrollTo(0, 0); renderNav(v); }
 function renderNav(v) {
   const it = []; const I = (k, label, icon, go) => it.push({ k, label, icon, go });
   if (!ST) { I('welcome', 'Início', 'home', () => view('welcome')); I('auth', 'Entrar', 'login', () => openAuth('login')); }
-  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('admin', 'Funcionários', 'building', () => renderAdmin()); I('priv', 'Meus dados', 'user', () => openPriv()); }
-  else if (ST.ativo) { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('admin', 'Funcionários', 'building', () => renderAdmin()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.ativo) { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('priv', 'Meus dados', 'user', () => openPriv()); }
   else { I('link', 'Aguardando', 'link', () => renderLink()); I('priv', 'Meus dados', 'user', () => openPriv()); }
   I('politica', 'Privacidade', 'shield', () => view('politica'));
   if (ST) I('sair', 'Sair', 'logout', () => sair());
-  Nav.render(it, { done: ST && ST.admin ? 'pedidos' : 'term', editar: 'pedidos' }[v] || v);
+  Nav.render(it, { done: ST && ST.admin ? 'pedidos' : 'term', editar: 'pedidos', egpedido: 'engates' }[v] || v);
 }
 let ST = null; // estado do usuário (meu_estado)
 let idleT, beatT;
@@ -71,7 +71,7 @@ const ICON = {
   rep: '<svg viewBox="0 0 120 64" aria-hidden="true"><circle class="ic-ring" cx="30" cy="32" r="19"/><path class="ic-hil" d="M15 22A19 19 0 0 1 30 13"/><circle class="ic-ring2" cx="30" cy="32" r="9"/><polygon class="ic-steel" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-hatch" d="M66.6 17.4L64.0 20.0M69.3 18.7L64.0 24.0M71.9 20.1L64.0 28.0M74.5 21.5L64.0 32.0M77.1 22.9L64.0 36.0M79.8 24.2L66.6 37.4M82.4 25.6L69.3 38.7M85.0 27.0L71.9 40.1M87.0 29.0L74.5 41.5M87.0 33.0L77.1 42.9M87.0 37.0L79.8 44.2M87.0 41.0L82.4 45.6M87.0 45.0L85.0 47.0M89.1 26.9L87.0 29.0M97.5 22.5L87.0 33.0M105.8 18.2L87.0 37.0M110.0 18.0L87.0 41.0M110.0 22.0L87.0 45.0M110.0 26.0L89.1 46.9M110.0 30.0L97.5 42.5M110.0 34.0L105.8 38.2"/><polygon class="ic-edge" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-axis" d="M58 57h58"/></svg>',
   eng: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h60"/><rect class="ic-metal2" x="3" y="24" width="22" height="16" rx="2"/><path class="ic-line" d="M3 29h22M3 35h22"/><rect class="ic-metal" x="23" y="17" width="23" height="30" rx="4"/><path class="ic-line" d="M27 18v28M30.5 18v28M34 18v28M37.5 18v28M41 18v28"/><rect class="ic-hi" x="25" y="19.5" width="19" height="3" rx="1.5"/><rect class="ic-metal2" x="46" y="25" width="12" height="14" rx="2"/><rect class="ic-steel" x="66" y="17" width="8" height="30" rx="2"/><rect class="ic-metal" x="72" y="27" width="42" height="10" rx="5"/><rect class="ic-hi" x="75" y="28.5" width="34" height="2" rx="1"/><circle class="ic-dark" cx="105" cy="32" r="2.2"/><path class="ic-sk" stroke-width="2.2" d="M105 32V50C105 57 117 57 117 50C117 44 111 42 109 38"/></svg>',
   lub: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-sk" stroke-width="4" d="M22 34C8 34 8 52 22 52"/><path class="ic-steel" d="M22 56V34Q22 28 28 28H58Q64 28 64 34V56Z"/><rect class="ic-hi" x="22" y="40" width="42" height="7"/><path class="ic-metal2" d="M30 28Q43 15 56 28Z"/><rect class="ic-metal2" x="39" y="12" width="8" height="6" rx="1.5"/><polygon class="ic-metal" points="50,23 106,8.5 107.5,12 53,27"/><circle class="ic-metal2" cx="107" cy="10.5" r="2.2"/><path class="ic-steel" d="M110 19c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z"/><rect class="ic-metal2" x="20" y="55" width="46" height="3" rx="1.5"/></svg>' };
-const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
+const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / Pinos', 1], ['lub', 'Lubefer', 0]];
 function renderCats(el, cb) {
   // Foto realista da categoria (app-src/imagens/). Se a imagem não carregar, volta o desenho (SVG).
   el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}"><span class="cat-img"><img src="imagens/${esc(k)}.webp" alt="" width="768" height="429" decoding="async"></span><b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
@@ -79,7 +79,7 @@ function renderCats(el, cb) {
     const volta = () => { const k = img.closest('.cat').dataset.k; img.parentNode.innerHTML = ICON[k] || ''; };
     if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
   });
-  el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (b.dataset.k !== 'term') { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(); };
+  el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (!b.classList.contains('on')) { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(b.dataset.k); };
 }
 renderCats($('catsWelcome'), () => openAuth('login')); renderNav('welcome');
 $('goLogin').onclick = () => openAuth('login');
@@ -253,7 +253,7 @@ setInterval(async () => { if (ST && !$('v-link').classList.contains('hide')) { c
 let ORDERS = [];
 // O banco (RLS) já garante: funcionário recebe só os próprios pedidos; administrador recebe todos.
 async function loadOrders(f = {}) {
-  let q = sb.from('pedidos').select('id,user_id,autor_nome,itens,obs,criado_em,editado_em,editado_por').order('criado_em', { ascending: false }).limit(500);
+  let q = sb.from('pedidos').select('id,user_id,autor_nome,categoria,itens,obs,criado_em,editado_em,editado_por').order('criado_em', { ascending: false }).limit(500);
   if (f.user) q = q.eq('user_id', f.user);
   if (f.de) q = q.gte('criado_em', new Date(f.de + 'T00:00:00').toISOString());
   if (f.ate) q = q.lte('criado_em', new Date(f.ate + 'T23:59:59.999').toISOString());
@@ -264,7 +264,7 @@ function ordersTable(list) {
   if (!list.length) return '<p class="mute">Nenhum pedido ainda.</p>';
   const emp = ST && ST.admin;
   return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>${emp ? 'Ações' : 'Ver'}</th></tr></thead><tbody>${list.map(o =>
-    `<tr><td>${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.itens.map(i => esc(i.qtd + '× ' + i.forn)).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
+    `<tr><td>${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.categoria === 'engates' ? '<span class="pill eg-pill">Engates / Pinos</span><br>' : ''}${o.itens.map(i => esc(i.qtd + '× ' + (o.categoria === 'engates' ? (i.ref ? 'Ref. ' + i.ref : 'Cód. ' + (i.cod || i.forn)) : i.forn))).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
 }
 function bindOrders(el) {
   el.onclick = async e => {
@@ -286,10 +286,21 @@ function bindOrders(el) {
 /* ---------- editar pedido (só administrador) ---------- */
 let ED = null; // { id, linhas: [{codigo, nosso, forn, desc, qtd}] }
 function abrirEdicao(o) {
+  if (o.categoria === 'engates') return abrirEdicaoEngates(o);
+  show($('edAdd'), true);
   ED = { id: o.id, linhas: o.itens.map(i => ({ codigo: i.forn, nosso: i.nosso || '', forn: i.forn, desc: i.desc || '', qtd: i.qtd })) };
   view('editar');
   $('edNum').textContent = 'Nº ' + o.id.slice(0, 8).toUpperCase();
   $('edInfo').textContent = `Feito por ${o.autor_nome} em ${fmtDate(o.criado_em)}. Você pode trocar códigos, mudar quantidades, tirar ou incluir itens. Digite o código da caixinha (ex.: FJ 06-06) ou o do fornecedor.`;
+  $('edObs').value = o.obs || ''; msg($('edMsg'), '');
+  desenharEdicao();
+}
+// Pedido de engates: o administrador muda quantidades ou tira itens (os códigos vêm do catálogo).
+function abrirEdicaoEngates(o) {
+  ED = { id: o.id, eng: true, linhas: o.itens.map(i => ({ ...i })) };
+  view('editar'); show($('edAdd'), false);
+  $('edNum').textContent = 'Nº ' + o.id.slice(0, 8).toUpperCase();
+  $('edInfo').textContent = `Engates / Pinos · feito por ${o.autor_nome} em ${fmtDate(o.criado_em)}. Mude as quantidades ou tire itens. Para incluir produtos, faça um pedido novo na aba Engates / Pinos.`;
   $('edObs').value = o.obs || ''; msg($('edMsg'), '');
   desenharEdicao();
 }
@@ -299,6 +310,15 @@ function linhaInfo(l) {
   return `<b>${esc(r.forn)}</b> <span class="mute">${esc(r.desc || '')}</span>${r.noCatalogo === false ? '<br><span class="aviso">Medida fora do catálogo: confira.</span>' : ''}`;
 }
 function desenharEdicao() {
+  if (ED.eng) {
+    $('edItens').innerHTML = ED.linhas.length ? ED.linhas.map((l, n) => `<div class="ed-item" data-n="${n}">
+      <div class="ed-campos">
+        <div class="ed-eng">${esc(linhaEngate(l, n).replace(/^\d+\. \d+x — /, ''))}</div>
+        <div><label for="edQ${n}">Qtd</label><input id="edQ${n}" data-q="${n}" type="number" min="1" inputmode="numeric" value="${l.qtd}"></div>
+        <button class="mini perigo" data-x="${n}" aria-label="Tirar item">Tirar</button>
+      </div></div>`).join('') : '<p class="mute">Nenhum item. Para apagar o pedido inteiro, use Excluir.</p>';
+    return;
+  }
   $('edItens').innerHTML = ED.linhas.length ? ED.linhas.map((l, n) => `<div class="ed-item" data-n="${n}">
       <div class="ed-campos">
         <div><label for="edC${n}">Código</label><input id="edC${n}" data-c="${n}" value="${esc(l.codigo)}" autocomplete="off" autocapitalize="characters"></div>
@@ -320,6 +340,12 @@ $('edSalvar').onclick = async () => {
   const M = $('edMsg');
   if (!ED.linhas.length) return msg(M, 'O pedido precisa de pelo menos um item. Para apagar o pedido inteiro, use Excluir.');
   const itens = [];
+  if (ED.eng) {
+    for (const [n, l] of ED.linhas.entries()) {
+      if (!(l.qtd >= 1 && l.qtd <= 999999)) return msg(M, `Item ${n + 1}: quantidade inválida.`);
+      itens.push({ ...l, qtd: l.qtd });
+    }
+  } else
   for (const [n, l] of ED.linhas.entries()) {
     const r = convert(l.codigo);
     if (r.err) return msg(M, `Item ${n + 1}: ${r.err}`);
@@ -337,7 +363,7 @@ $('edSalvar').onclick = async () => {
 async function renderHome() {
   view('home');
   $('homeTitle').textContent = 'Olá, ' + ST.nome.split(' ')[0]; $('homeSub').textContent = EMPRESA + ' · escolha a categoria.';
-  renderCats($('catsHome'), openTerm);
+  renderCats($('catsHome'), k => (k === 'eng' ? openEngates() : openTerm()));
   $('homeOrders').innerHTML = ordersTable(await loadOrders()); bindOrders($('homeOrders'));
   renderSec($('secHome'));
 }
@@ -475,9 +501,11 @@ $('btnFechar').onclick = async () => {
   cart = []; $('tObs').value = ''; renderCart();
   await loadOrders(); const o = ORDERS.find(x => x.id === id); if (o) showDone(o, true);
 };
+const linhaEngate = (i, n) => `${String(n + 1).padStart(2, '0')}. ${i.qtd}x — Ref.: ${i.ref || '—'} | Cód.: ${i.cod || '—'} — ${i.desc || ''}`;
 function orderText(o) {
-  return `PEDIDO DE TERMINAIS\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
-    o.itens.map((i, n) => `${String(n + 1).padStart(2, '0')}. ${i.forn} - ${i.qtd} un.`).join('\n') + (o.obs ? `\n\nObs.: ${o.obs}` : '');
+  const eng = o.categoria === 'engates';
+  return `PEDIDO DE ${eng ? 'ENGATES / PINOS' : 'TERMINAIS'}\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
+    o.itens.map((i, n) => eng ? linhaEngate(i, n) : `${String(n + 1).padStart(2, '0')}. ${i.forn} - ${i.qtd} un.`).join('\n') + (o.obs ? `\n\nObs.: ${o.obs}` : '');
 }
 function showDone(o, fresh) {
   view('done'); const t = orderText(o); $('doneTxt').textContent = t;
@@ -571,6 +599,11 @@ $('v-admin').addEventListener('click', async e => {
 setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAdmin(); }, 30000);
 
 /* ---------- início ---------- */
+/* ---------- engates / pinos (engates.js) ---------- */
+const Eng = window.Engates({ $, esc, msg, show, view, sb, tr, loadOrders, showDone, route, orders: () => ORDERS });
+delete window.Engates;
+function openEngates() { return Eng.open(); }
+
 (async () => {
   const { data: { session } } = await sb.auth.getSession();
   if (session && !veioDeLink) posLogin(false);

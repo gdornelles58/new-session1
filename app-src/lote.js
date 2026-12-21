@@ -51,6 +51,7 @@
     return { blob, b64, thumb: t.toDataURL('image/jpeg', 0.7) };
   }
 
+  window.prepararFoto = preparar; // usado também pela aba Engates / Pinos
   window.Lote = function ({ root, read, onAdd, convert }) {
     let seq = 0;
     const items = []; // {id, foto, thumb, estado, codigo, info, qtd}

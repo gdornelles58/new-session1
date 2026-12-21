@@ -9,14 +9,16 @@ Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O 
 
 | Pasta | O que é |
 |---|---|
-| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `imagens/` (fotos das categorias), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
+| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `imagens/` (fotos das categorias), `engates.js` + `engates-catalogo.json` + `imagens/engates/` (aba Engates / Pinos, catálogo Hidrauservice), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
 | `apps/desktop/` | App **Windows** (Tauri). Configuração em `apps/desktop/src-tauri/tauri.conf.json` |
 | `apps/android/` | App **Android** (Capacitor). Projeto Android Studio normal |
 | `dist/atualizacao/` | Arquivos que os apps leem para saber se há versão nova |
+| `scripts/catalogo-engates.py` | Importa de novo o catálogo da Hidrauservice (166 produtos, fotos) e atualiza o catálogo usado pela IA em `ler-foto/engates.ts` |
+| `scripts/gerar-icones.py` | Refaz os ícones a partir de `marca/logo-dorneles.jpg` |
 | `scripts/nova-versao.py` | Lança uma versão nova (gera, assina e publica em `dist/`) |
 | `capacitor.config.json` | Configuração do Capacitor (`appId` `com.dornelesmango.pedidos`, `webDir` `app-src`) |
 | `supabase/migrations/001_pedidos_por_usuario.sql` | Regras de acesso novas (administrador e funcionários). Rode depois de `servidor/supabase/schema.sql` |
-| `servidor/supabase/functions/ler-foto/` | Função que lê a foto (exige login; aceita os apps Windows e Android) |
+| `servidor/supabase/functions/ler-foto/` | Função que lê a foto (exige login; aceita os apps Windows e Android). Modo padrão: código do terminal. `modo: "engates"`: os 3 a 5 itens do catálogo mais parecidos com a peça (`engates.ts`, gerado) |
 | `servidor/web/` | **Site antigo (descontinuado)**: veja abaixo |
 | `prototipo/` | Primeira versão (artefato do Claude), só para referência |
 

@@ -284,3 +284,67 @@ details.colar summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .atu-bar small{display:block;font-size:14px;color:var(--mute);line-height:1.35}
 .atu-acoes{display:flex;gap:8px;flex-shrink:0}
 @media(max-width:480px){.atu-bar{flex-direction:column;align-items:stretch}.atu-acoes button{flex:1}}
+
+/* ---------- Engates / Pinos (estilo app de delivery) ---------- */
+#v-engates{padding-bottom:110px}
+.eg-topo{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -4px;padding:8px 4px 8px}
+.eg-sub{margin:6px 0 12px}
+.eg-busca{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.eg-campo{flex:1 1 320px;display:flex;align-items:center;gap:8px;background:var(--card);border:var(--hair) solid var(--line);border-radius:14px;padding:0 14px;box-shadow:var(--shadow)}
+.eg-campo:focus-within{outline:2px solid var(--acc);outline-offset:1px}
+.eg-campo svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round}
+.eg-campo input{border:0;background:transparent;box-shadow:none;outline:0;min-height:48px;padding:0;margin:0;width:100%;font-size:16px}
+.eg-foto-btns{display:flex;gap:8px}
+.eg-fotobtn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;min-height:48px;padding:0 18px;border-radius:980px;border:var(--hair) solid var(--line);background:var(--card);font-weight:600;font-size:15px;cursor:pointer;margin:0}
+.eg-fotobtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.eg-fotobtn.pri{background:var(--accBtn);color:var(--accInk);border-color:transparent}
+.eg-fotobtn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.eg-pilulas{display:flex;gap:8px;overflow-x:auto;padding:12px 2px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.eg-pilulas::-webkit-scrollbar{display:none}
+.eg-pilulas button{flex:none;min-height:38px;padding:6px 14px;font-size:14px;white-space:nowrap}
+.eg-pilulas button small{color:var(--mute);font-weight:500;margin-left:2px}
+.eg-pilulas button.on{background:var(--acc);color:var(--accInk);border-color:transparent;font-weight:600}
+.eg-pilulas button.on small{color:inherit;opacity:.8}
+.eg-qtdres{font-size:14px;margin:6px 2px 10px}
+.eg-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.eg-card{display:flex;flex-direction:column;background:var(--card);border:var(--hair) solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
+.eg-foto{aspect-ratio:4/3;background:#fff;display:flex;align-items:center;justify-content:center;border-bottom:var(--hair) solid var(--line)}
+.eg-foto img{width:100%;height:100%;object-fit:contain;padding:10px}
+.eg-foto svg{width:46%;opacity:.8}
+.eg-info{display:flex;flex-direction:column;gap:4px;padding:12px 14px 14px;flex:1}
+.eg-info h3{font-size:15px;line-height:1.3;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.eg-cat{font-size:12px;color:var(--steel);font-weight:600}
+.eg-cods{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.eg-cods b{color:var(--ink);font-weight:600}
+.eg-acao{margin-top:auto;padding-top:8px}
+.eg-add{width:100%;min-height:42px;border-color:var(--acc);color:var(--acc);font-weight:600}
+.eg-add:hover{background:var(--accSoft)}
+.eg-step{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;width:100%}
+.eg-step input{width:100%;min-width:0;text-align:center;padding-left:2px;padding-right:2px}
+.eg-match{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
+.eg-match b{align-self:flex-start;font-size:12px;padding:3px 9px;border-radius:999px}
+.eg-match b.alta{background:var(--accSoft);color:var(--acc)}
+.eg-match b.media{background:var(--goldSoft);color:var(--goldText)}
+.eg-match b.baixa{background:var(--tile2);color:var(--mute)}
+.eg-match small{font-size:13px;color:var(--mute);line-height:1.3}
+.eg-ia{border-top:3px solid var(--gold);scroll-margin-top:190px}
+.eg-ia-top{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.eg-ia-top .msg{flex:1;margin:0}
+.eg-ia-foto img{width:64px;height:64px;object-fit:cover;border-radius:12px;display:block}
+.eg-vazio{grid-column:1/-1;padding:24px 4px}
+.eg-barra{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:30;width:min(640px,calc(100% - 24px));display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--acc);color:#fff;border-radius:18px;padding:10px 10px 10px 18px;box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.eg-barra b{display:block;font-size:17px}
+.eg-barra small{display:block;font-size:13px;color:#fff;opacity:.9}
+.eg-barra button{background:#fff;color:var(--acc);border:0;font-weight:700}
+.eg-barra button:hover{background:#f0f6f1}
+@media(min-width:901px){.eg-barra{left:calc(50% + 126px)}}
+@media(max-width:899px){.eg-barra{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px)}}
+.eg-rev{list-style:none;padding:0;margin:8px 0 14px}
+.eg-rev li{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 0;border-top:var(--hair) solid var(--line)}
+.eg-rev li:first-child{border-top:0}
+.eg-rev-txt{font-size:15px;font-variant-numeric:tabular-nums}
+.eg-rev-txt span{color:var(--mute);font-size:14px}
+.eg-rev .eg-acao{padding:0;margin:0;flex:none;width:150px}
+.eg-pill{background:var(--goldSoft);color:var(--goldText);font-weight:600;margin-bottom:4px}
+.ed-eng{flex:1;font-size:14px;align-self:center}
+@media(max-width:600px){.eg-sub{display:none}.eg-busca{gap:8px}.eg-campo{flex-basis:100%}.eg-campo input{min-height:44px}.eg-grade{grid-template-columns:1fr 1fr;gap:10px}.eg-info{padding:10px}.eg-info h3{font-size:14px}.eg-foto-btns{width:100%}.eg-fotobtn{flex:1;justify-content:center;min-height:42px;padding:0 12px;font-size:14px}.eg-fotobtn:not(.pri){flex:0 0 auto}.eg-pilulas{padding-top:8px}.eg-rev li{flex-direction:column;align-items:stretch}.eg-rev .eg-acao{width:100%}}

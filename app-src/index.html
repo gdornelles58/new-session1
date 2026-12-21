@@ -206,6 +206,43 @@
   <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
 </section>
 
+<!-- ENGATES / PINOS (catálogo Hidrauservice) -->
+<section id="v-engates" class="hide">
+  <div class="row" style="justify-content:space-between;align-items:center"><h1 style="margin:0">Engates / Pinos</h1><button id="egBack" type="button">Voltar</button></div>
+  <p class="mute eg-sub">Catálogo Hidrauservice. Busque, filtre e escolha a quantidade direto no produto.</p>
+  <div class="eg-topo">
+    <div class="eg-busca">
+      <label class="eg-campo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="egBusca" type="search" placeholder="Nome, Ref., código, marca, 1/2, NPT, Massey…" autocomplete="off" aria-label="Buscar engates e pinos"></label>
+      <div class="eg-foto-btns">
+        <label class="eg-fotobtn pri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Identificar pela foto</span><input type="file" id="egFotoCam" accept="image/*" capture="environment" hidden></label>
+        <label class="eg-fotobtn"><span>Galeria</span><input type="file" id="egFotoGal" accept="image/*" hidden></label>
+      </div>
+    </div>
+    <div class="eg-pilulas" id="egCats" role="tablist" aria-label="Categorias"></div>
+  </div>
+  <div class="card eg-ia hide" id="egIa" aria-live="polite">
+    <div class="card-tit"><h3>Parecidos com a foto</h3><button class="link" type="button" id="egIaFechar">Fechar</button></div>
+    <div class="eg-ia-top"><div id="egIaFoto" class="eg-ia-foto"></div><div class="msg" id="egIaMsg"></div></div>
+    <div class="eg-grade" id="egIaLista"></div>
+  </div>
+  <div class="msg" id="egMsg"></div>
+  <p class="mute eg-qtdres" id="egQtdRes"></p>
+  <div class="eg-grade" id="egGrade"></div>
+  <div class="eg-barra hide" id="egBarra"><div><b id="egTot"></b><small id="egTot2"></small></div><button class="pri" type="button" id="egVer">Ver pedido</button></div>
+</section>
+
+<!-- ENGATES: CONFERIR PEDIDO (sem imagens) -->
+<section id="v-egpedido" class="hide">
+  <div class="card" style="max-width:760px;margin:0 auto">
+    <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Conferir pedido</h2><span class="pill" id="egRevTot"></span></div>
+    <p class="mute">Engates / Pinos · confira quantidade, Ref., código do fabricante e descrição.</p>
+    <div id="egRevLista"></div>
+    <label for="egObs">Observação (opcional)</label><input id="egObs" maxlength="500">
+    <div class="msg" id="egRevMsg"></div>
+    <div class="row" style="margin-top:12px"><button class="pri" type="button" id="egEnviar">Enviar pedido</button><button type="button" id="egRevVoltar">Continuar escolhendo</button></div>
+  </div>
+</section>
+
 <!-- PEDIDO GERADO -->
 <section id="v-done" class="hide">
   <div class="card" style="max-width:720px;margin:0 auto">
@@ -333,6 +370,7 @@
 <script src="nav.js?v=1.0.2"></script>
 <script src="nativo.js?v=1.0.2"></script>
 <script src="atualizacao.js?v=1.0.2"></script>
+<script src="engates.js?v=1.0.2"></script>
 <script src="app.js?v=1.0.2"></script>
 </body>
 </html>
