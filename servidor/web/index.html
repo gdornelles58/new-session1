@@ -12,6 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<script src="tema.js"></script>
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
@@ -38,17 +39,29 @@
       <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
       <button class="pri" id="goLogin">Entrar ou criar conta</button>
     </div>
-    <svg viewBox="0 0 400 260" role="img" aria-label="Terminal hidráulico prensado em uma mangueira">
-      <rect x="0" y="104" width="170" height="52" rx="10" fill="#0e1114"/>
-      <path d="M20 104v52M45 104v52M70 104v52M95 104v52M120 104v52M145 104v52" stroke="#2a3137" stroke-width="6"/>
-      <rect x="160" y="94" width="96" height="72" rx="6" fill="#b9c2c9"/>
-      <path d="M172 94v72M188 94v72M204 94v72M220 94v72M236 94v72" stroke="#8d979f" stroke-width="3"/>
-      <rect x="256" y="108" width="34" height="44" fill="#d5dbe0"/>
-      <polygon points="290,96 332,96 344,130 332,164 290,164 278,130" fill="#e8541b"/>
-      <polygon points="296,106 326,106 334,130 326,154 296,154 288,130" fill="#c2410c"/>
-      <rect x="344" y="112" width="44" height="36" fill="#d5dbe0"/>
-      <text x="200" y="60" fill="#c9d0d6"  font-size="22" text-anchor="middle">FJ 06-06</text>
-      <path d="M200 68v22" stroke="#e8541b" stroke-width="2"/>
+    <svg viewBox="0 0 400 240" role="img" aria-label="Terminal hidráulico prensado: o código da caixinha FJ 06-06 vira o código do fornecedor 100FJ-06-06">
+      <rect class="ic-chip" x="14" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="32" y="45">Na caixinha</text>
+      <text class="ic-big" x="32" y="72">FJ 06-06</text>
+      <path class="ic-sk" stroke-width="2.2" d="M184 53h32m-8-7 8 7-8 7"/>
+      <rect class="ic-chip-hot" x="226" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="244" y="45">Código do fornecedor</text>
+      <text class="ic-big-hot" x="244" y="72">100FJ-06-06</text>
+      <path class="ic-hotk" d="M272 92v34"/>
+      <path class="ic-axis" d="M2 170h396"/>
+      <rect class="ic-dark" x="6" y="148" width="134" height="44" rx="6"/>
+      <path class="ic-braid" stroke-width="1.2" d="M12 150l10 40M22 150l-10 40M22 150l10 40M32 150l-10 40M32 150l10 40M42 150l-10 40M42 150l10 40M52 150l-10 40M52 150l10 40M62 150l-10 40M62 150l10 40M72 150l-10 40M72 150l10 40M82 150l-10 40M82 150l10 40M92 150l-10 40M92 150l10 40M102 150l-10 40M102 150l10 40M112 150l-10 40M112 150l10 40M122 150l-10 40M122 150l10 40M132 150l-10 40"/>
+      <rect class="ic-metal" x="128" y="138" width="100" height="64" rx="6"/>
+      <path class="ic-line" d="M142 140v60M154 140v60M166 140v60M178 140v60M190 140v60M202 140v60M214 140v60"/>
+      <rect class="ic-hi" x="132" y="143" width="92" height="6" rx="3"/>
+      <rect class="ic-metal2" x="228" y="152" width="18" height="36"/>
+      <rect class="ic-hot" x="246" y="130" width="52" height="80" rx="5"/>
+      <rect class="ic-hot2" x="246" y="152" width="52" height="3"/>
+      <rect class="ic-hot2" x="246" y="185" width="52" height="3"/>
+      <rect class="ic-hi" x="251" y="135" width="42" height="5" rx="2.5"/>
+      <rect class="ic-metal" x="298" y="150" width="62" height="40" rx="3"/>
+      <path class="ic-line" d="M306 151v38M312 151v38M318 151v38M324 151v38M330 151v38M336 151v38M342 151v38M348 151v38"/>
+      <polygon class="ic-metal2" points="360,154 390,162 390,178 360,186"/>
     </svg>
   </div>
   <h2>O que você quer pedir?</h2>
@@ -259,11 +272,41 @@
 
 <!-- MEUS DADOS -->
 <section id="v-priv" class="hide">
-  <div class="card" style="max-width:760px;margin:0 auto">
-    <h2>Meus dados (LGPD)</h2>
-    <pre id="privData"></pre>
-    <div class="row"><button id="privCopy">Copiar meus dados</button><button id="privDel" style="color:var(--bad)">Excluir minha conta</button><button id="privBack">Voltar</button></div>
-    <div class="msg" id="privMsg"></div>
+  <div class="priv-wrap">
+    <header><span class="eyebrow">Conta e privacidade</span><h1>Meus dados</h1><p>O que está guardado sobre você, conforme a LGPD, e as preferências deste aparelho.</p></header>
+
+    <div class="card">
+      <div class="card-tit"><h3>Dados cadastrados</h3><button class="link" type="button" data-priv>Política de privacidade</button></div>
+      <dl id="privData" class="dados" aria-live="polite"></dl>
+      <div class="row"><button id="privCopy" type="button">Copiar meus dados</button><button id="privExport" type="button">Baixar arquivo (.txt)</button></div>
+      <div class="msg" id="privCopyMsg"></div>
+    </div>
+
+    <div class="card cfg" id="privCfg">
+      <h3>Configurações adicionais</h3>
+      <p class="mute" style="font-size:14px;margin:0 0 4px">Ficam salvas só neste aparelho.</p>
+      <div class="cfg-linha col">
+        <div><b>Aparência</b><small class="mute">Automático segue o tema do celular ou computador.</small></div>
+        <div class="tabs" role="radiogroup" aria-label="Aparência" id="cfgTema">
+          <button type="button" role="radio" data-tema="auto">Automático</button><button type="button" role="radio" data-tema="light">Claro</button><button type="button" role="radio" data-tema="dark">Escuro</button>
+        </div>
+      </div>
+      <div class="cfg-linha cfg-term">
+        <div><b>Descrição do catálogo no pedido</b><small class="mute">Mostra a descrição do terminal e o código da caixinha nos itens do pedido.</small></div>
+        <input type="checkbox" class="sw" id="cfgDesc" aria-label="Mostrar descrição do catálogo nos itens do pedido">
+      </div>
+      <div class="cfg-linha cfg-term" id="cfgAbrirLinha">
+        <div><b>Abrir direto em Terminais</b><small class="mute">Depois de entrar, vai direto para a tela de pedido de terminais.</small></div>
+        <input type="checkbox" class="sw" id="cfgAbrir" aria-label="Abrir direto em Terminais depois de entrar">
+      </div>
+    </div>
+
+    <div class="card zona-perigo">
+      <h3>Excluir conta</h3>
+      <p class="mute" style="font-size:15px">Apaga sua conta e seus dados. Não dá para desfazer.</p>
+      <div class="row"><button id="privDel" class="perigo" type="button">Excluir minha conta</button><button id="privBack" type="button">Voltar</button></div>
+      <div class="msg" id="privMsg"></div>
+    </div>
   </div>
 </section>
 

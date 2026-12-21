@@ -64,11 +64,11 @@ $('polBack').onclick = () => view(lastView);
 
 /* ---------- categorias ---------- */
 const ICON = {
-  term: '<svg viewBox="0 0 40 40"><rect x="2" y="15" width="14" height="10" fill="#23292e"/><rect x="15" y="13" width="10" height="14" fill="#9aa3ab"/><polygon points="25,12 33,12 36,20 33,28 25,28" fill="#e8541b"/></svg>',
-  mang: '<svg viewBox="0 0 40 40"><path d="M6 30c0-14 28-6 28-20" stroke="#23292e" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
-  rep: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" stroke="#23292e" stroke-width="5" fill="none"/><circle cx="20" cy="20" r="6" stroke="#9aa3ab" stroke-width="3" fill="none"/></svg>',
-  eng: '<svg viewBox="0 0 40 40"><rect x="4" y="16" width="32" height="8" fill="#9aa3ab"/><rect x="14" y="10" width="12" height="20" rx="2" fill="#23292e"/></svg>',
-  lub: '<svg viewBox="0 0 40 40"><path d="M20 5c6 9 10 14 10 20a10 10 0 0 1-20 0c0-6 4-11 10-20z" fill="#23292e"/></svg>' };
+  term: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h120"/><rect class="ic-dark" x="2" y="22" width="30" height="20" rx="3"/><path class="ic-braid" stroke-width=".9" d="M5 23l5 18M10 23l-5 18M13 23l5 18M18 23l-5 18M21 23l5 18M26 23l-5 18"/><rect class="ic-metal" x="28" y="17" width="36" height="30" rx="3"/><path class="ic-line" d="M35 18v28M41 18v28M47 18v28M53 18v28M59 18v28"/><rect class="ic-hi" x="30" y="19.5" width="32" height="3" rx="1.5"/><rect class="ic-metal2" x="64" y="25" width="7" height="14"/><rect class="ic-hot" x="71" y="13" width="22" height="38" rx="2.5"/><rect class="ic-hot2" x="71" y="23" width="22" height="2"/><rect class="ic-hot2" x="71" y="39" width="22" height="2"/><rect class="ic-hi" x="73" y="15.5" width="18" height="3" rx="1.5"/><rect class="ic-metal" x="93" y="23" width="17" height="18" rx="1.5"/><path class="ic-line" d="M97 24v16M101 24v16M105 24v16"/><polygon class="ic-metal2" points="110,25 118,28 118,36 110,39"/></svg>',
+  mang: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-hose" d="M14 50C40 50 42 16 66 16S96 28 106 28"/><path class="ic-braid" stroke-width="9" stroke-dasharray="1.4 2.2" d="M14 50C40 50 42 16 66 16S96 28 106 28"/><path class="ic-hil" d="M18 45.5C38 45 40 12.5 66 11.5"/><rect class="ic-metal" x="2" y="42" width="14" height="16" rx="2"/><path class="ic-line" d="M6 43v14M10 43v14"/><rect class="ic-metal" x="104" y="20" width="14" height="16" rx="2"/><path class="ic-line" d="M108 21v14M112 21v14"/><rect class="ic-steel" x="22" y="41.5" width="5" height="17" rx="1"/><rect class="ic-metal2" x="21" y="37" width="7" height="5" rx="1"/><rect class="ic-steel" x="94" y="19.5" width="5" height="17" rx="1"/><rect class="ic-metal2" x="93" y="15" width="7" height="5" rx="1"/></svg>',
+  rep: '<svg viewBox="0 0 120 64" aria-hidden="true"><circle class="ic-ring" cx="30" cy="32" r="19"/><path class="ic-hil" d="M15 22A19 19 0 0 1 30 13"/><circle class="ic-ring2" cx="30" cy="32" r="9"/><polygon class="ic-steel" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-hatch" d="M66.6 17.4L64.0 20.0M69.3 18.7L64.0 24.0M71.9 20.1L64.0 28.0M74.5 21.5L64.0 32.0M77.1 22.9L64.0 36.0M79.8 24.2L66.6 37.4M82.4 25.6L69.3 38.7M85.0 27.0L71.9 40.1M87.0 29.0L74.5 41.5M87.0 33.0L77.1 42.9M87.0 37.0L79.8 44.2M87.0 41.0L82.4 45.6M87.0 45.0L85.0 47.0M89.1 26.9L87.0 29.0M97.5 22.5L87.0 33.0M105.8 18.2L87.0 37.0M110.0 18.0L87.0 41.0M110.0 22.0L87.0 45.0M110.0 26.0L89.1 46.9M110.0 30.0L97.5 42.5M110.0 34.0L105.8 38.2"/><polygon class="ic-edge" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-axis" d="M58 57h58"/></svg>',
+  eng: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h60"/><rect class="ic-metal2" x="3" y="24" width="22" height="16" rx="2"/><path class="ic-line" d="M3 29h22M3 35h22"/><rect class="ic-metal" x="23" y="17" width="23" height="30" rx="4"/><path class="ic-line" d="M27 18v28M30.5 18v28M34 18v28M37.5 18v28M41 18v28"/><rect class="ic-hi" x="25" y="19.5" width="19" height="3" rx="1.5"/><rect class="ic-metal2" x="46" y="25" width="12" height="14" rx="2"/><rect class="ic-steel" x="66" y="17" width="8" height="30" rx="2"/><rect class="ic-metal" x="72" y="27" width="42" height="10" rx="5"/><rect class="ic-hi" x="75" y="28.5" width="34" height="2" rx="1"/><circle class="ic-dark" cx="105" cy="32" r="2.2"/><path class="ic-sk" stroke-width="2.2" d="M105 32V50C105 57 117 57 117 50C117 44 111 42 109 38"/></svg>',
+  lub: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-sk" stroke-width="4" d="M22 34C8 34 8 52 22 52"/><path class="ic-steel" d="M22 56V34Q22 28 28 28H58Q64 28 64 34V56Z"/><rect class="ic-hi" x="22" y="40" width="42" height="7"/><path class="ic-metal2" d="M30 28Q43 15 56 28Z"/><rect class="ic-metal2" x="39" y="12" width="8" height="6" rx="1.5"/><polygon class="ic-metal" points="50,23 106,8.5 107.5,12 53,27"/><circle class="ic-metal2" cx="107" cy="10.5" r="2.2"/><path class="ic-steel" d="M110 19c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z"/><rect class="ic-metal2" x="20" y="55" width="46" height="3" rx="1.5"/></svg>' };
 const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
 function renderCats(el, cb) {
   el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}">${ICON[k] || ''}<b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
@@ -149,7 +149,7 @@ async function posLogin(fromLoginForm) {
   const { data: { user } } = await sb.auth.getUser(); ST.email = user?.email; ST.phone = user?.phone;
   show($('btnSair'), true); $('whoami').textContent = ST.nome;
   clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => sb.rpc('heartbeat'), 60000);
-  route();
+  route(true);
 }
 $('f2fa').onsubmit = async e => {
   e.preventDefault();
@@ -215,11 +215,12 @@ sb.auth.onAuthStateChange(ev => {
 if (/error_description/.test(location.hash)) { const d = new URLSearchParams(location.hash.slice(1)).get('error_description'); setTimeout(() => { openAuth('login'); msg($('lgMsg'), 'O link expirou ou já foi usado. ' + (d || ''), 'warn'); }, 0); }
 
 /* ---------- roteamento ---------- */
-function route() {
+function route(inicial) {
   if (ST.admin) return renderAdmin();
   if (ST.tipo === 'empresa') return renderCompany();
   if (ST.vinculo !== 'aprovado') return renderLink();
   if (new URLSearchParams(location.search).get('abrir') === 'terminais') { history.replaceState(null, '', location.pathname); return openTerm(); }
+  if (inicial === true && Prefs.abrirTerminais()) return openTerm();
   renderHome();
 }
 
@@ -378,16 +379,46 @@ async function renderSec(el) {
 const alertBox = (box, t) => { box.innerHTML = `<div class="msg err">${esc(t)}</div>`; };
 
 /* ---------- meus dados ---------- */
+let PRIV_TXT = '';
+const soDig = v => String(v ?? '').replace(/\D/g, '');
+function fmtDado(k, v) {
+  const d = soDig(v);
+  if (/^cpf/.test(k) && d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (k === 'cnpj' && d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  if ((k === 'celular' || k === 'telefone') && (d.length === 10 || d.length === 11)) return d.replace(/(\d{2})(\d{4,5})(\d{4})/, '($1) $2-$3');
+  if (k === 'nascimento' && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return String(v).split('-').reverse().join('/');
+  return String(v ?? '');
+}
 async function openPriv() {
-  view('priv'); msg($('privMsg'), '');
+  view('priv'); msg($('privMsg'), ''); msg($('privCopyMsg'), '');
   const L = { cpf: 'CPF', nascimento: 'Nascimento', celular: 'Celular', cargo: 'Cargo', razao: 'Razão social', cnpj: 'CNPJ', ie: 'Inscrição estadual', endereco: 'Endereço', telefone: 'Telefone', responsavel: 'Responsável', cpf_responsavel: 'CPF do responsável' };
   let d = {};
   if (ST.tipo === 'pessoa') { const r = await sb.from('dados_pessoais').select('dados').maybeSingle(); d = r.data?.dados || {}; }
   else { const r = await sb.from('empresa_dados').select('dados').maybeSingle(); d = r.data?.dados || {}; }
-  $('privData').textContent = [`Nome: ${ST.nome}`, `E-mail: ${ST.email}`, ...Object.entries(d).map(([k, v]) => `${L[k] || k}: ${v}`)].join('\n');
+  const linhas = [['Nome', ST.nome || ''], ['E-mail', ST.email || ''], ...Object.entries(d).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [L[k] || k, fmtDado(k, v)])];
+  PRIV_TXT = linhas.map(([k, v]) => `${k}: ${v}`).join('\n');
+  $('privData').innerHTML = linhas.length ? linhas.map(([k, v]) => `<div class="dado"><dt>${esc(k)}</dt><dd>${esc(v) || '—'}</dd></div>`).join('') : '<div class="vazio">Nenhum dado encontrado.</div>';
+  desenharCfg();
 }
 $('privBack').onclick = () => route();
-$('privCopy').onclick = async () => { try { await navigator.clipboard.writeText($('privData').textContent); msg($('privMsg'), 'Copiado.', 'ok'); } catch { msg($('privMsg'), 'Não foi possível copiar.'); } };
+const textoExport = () => `MEUS DADOS (LGPD)\nGerado em ${new Date().toLocaleString('pt-BR')}\n\n${PRIV_TXT}\n`;
+$('privCopy').onclick = async () => { try { await navigator.clipboard.writeText(textoExport()); msg($('privCopyMsg'), 'Copiado.', 'ok'); } catch { msg($('privCopyMsg'), 'Não foi possível copiar.'); } };
+$('privExport').onclick = () => {
+  const url = URL.createObjectURL(new Blob([textoExport()], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'meus-dados.txt'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); msg($('privCopyMsg'), 'Arquivo meus-dados.txt baixado.', 'ok');
+};
+/* configurações adicionais (só neste aparelho; ver tema.js) */
+function desenharCfg() {
+  const t = Prefs.tema();
+  document.querySelectorAll('#cfgTema [data-tema]').forEach(b => { const on = b.dataset.tema === t; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
+  $('cfgDesc').checked = Prefs.descCarrinho();
+  $('cfgAbrir').checked = Prefs.abrirTerminais();
+  show($('cfgAbrirLinha'), !ST || (!ST.admin && ST.tipo === 'pessoa'));
+}
+$('cfgTema').onclick = e => { const b = e.target.closest('[data-tema]'); if (!b) return; Prefs.setTema(b.dataset.tema); desenharCfg(); };
+$('cfgDesc').onchange = e => { Prefs.setDescCarrinho(e.target.checked); renderCart(); };
+$('cfgAbrir').onchange = e => Prefs.setAbrirTerminais(e.target.checked);
 let delArm = 0;
 $('privDel').onclick = async () => {
   if (Date.now() - delArm > 5000) { delArm = Date.now(); return msg($('privMsg'), `Toque de novo em "Excluir minha conta" em até 5 segundos para confirmar. ${ST.tipo === 'empresa' ? 'Isso apaga a empresa, os vínculos e todos os pedidos dela.' : 'Isso apaga seus dados pessoais.'}`, 'warn'); }
@@ -413,7 +444,7 @@ function renderCart() {
   const el = $('cart'); $('btnFechar').disabled = !cart.length;
   if (!cart.length) { el.innerHTML = '<p class="mute">Nenhum item ainda.</p>'; return; }
   el.innerHTML = `<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i, n) =>
-    `<tr><td><b>${esc(i.forn)}</b><br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small></td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+    `<tr><td><b>${esc(i.forn)}</b>${Prefs.descCarrinho() ? `<br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small>` : ''}</td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
   el.oninput = e => { const n = e.target.dataset.q; if (n != null) { const v = parseInt(e.target.value, 10); if (v > 0) cart[n].qtd = v; } };
   el.onclick = e => {
     const s = e.target.closest('[data-qs]');

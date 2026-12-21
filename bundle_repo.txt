@@ -1,5 +1,5 @@
 # bundle_repo.txt — gdornelles58/new-session1
-# 20 arquivos
+# 21 arquivos
 
 #   .mcp.json
 #   netlify.toml
@@ -21,6 +21,7 @@
 #   servidor/web/nav.js
 #   servidor/web/olho.js
 #   servidor/web/sw.js
+#   servidor/web/tema.js
 
 
 ================================================================================
@@ -1361,11 +1362,11 @@ $('polBack').onclick = () => view(lastView);
 
 /* ---------- categorias ---------- */
 const ICON = {
-  term: '<svg viewBox="0 0 40 40"><rect x="2" y="15" width="14" height="10" fill="#23292e"/><rect x="15" y="13" width="10" height="14" fill="#9aa3ab"/><polygon points="25,12 33,12 36,20 33,28 25,28" fill="#e8541b"/></svg>',
-  mang: '<svg viewBox="0 0 40 40"><path d="M6 30c0-14 28-6 28-20" stroke="#23292e" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
-  rep: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="13" stroke="#23292e" stroke-width="5" fill="none"/><circle cx="20" cy="20" r="6" stroke="#9aa3ab" stroke-width="3" fill="none"/></svg>',
-  eng: '<svg viewBox="0 0 40 40"><rect x="4" y="16" width="32" height="8" fill="#9aa3ab"/><rect x="14" y="10" width="12" height="20" rx="2" fill="#23292e"/></svg>',
-  lub: '<svg viewBox="0 0 40 40"><path d="M20 5c6 9 10 14 10 20a10 10 0 0 1-20 0c0-6 4-11 10-20z" fill="#23292e"/></svg>' };
+  term: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h120"/><rect class="ic-dark" x="2" y="22" width="30" height="20" rx="3"/><path class="ic-braid" stroke-width=".9" d="M5 23l5 18M10 23l-5 18M13 23l5 18M18 23l-5 18M21 23l5 18M26 23l-5 18"/><rect class="ic-metal" x="28" y="17" width="36" height="30" rx="3"/><path class="ic-line" d="M35 18v28M41 18v28M47 18v28M53 18v28M59 18v28"/><rect class="ic-hi" x="30" y="19.5" width="32" height="3" rx="1.5"/><rect class="ic-metal2" x="64" y="25" width="7" height="14"/><rect class="ic-hot" x="71" y="13" width="22" height="38" rx="2.5"/><rect class="ic-hot2" x="71" y="23" width="22" height="2"/><rect class="ic-hot2" x="71" y="39" width="22" height="2"/><rect class="ic-hi" x="73" y="15.5" width="18" height="3" rx="1.5"/><rect class="ic-metal" x="93" y="23" width="17" height="18" rx="1.5"/><path class="ic-line" d="M97 24v16M101 24v16M105 24v16"/><polygon class="ic-metal2" points="110,25 118,28 118,36 110,39"/></svg>',
+  mang: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-hose" d="M14 50C40 50 42 16 66 16S96 28 106 28"/><path class="ic-braid" stroke-width="9" stroke-dasharray="1.4 2.2" d="M14 50C40 50 42 16 66 16S96 28 106 28"/><path class="ic-hil" d="M18 45.5C38 45 40 12.5 66 11.5"/><rect class="ic-metal" x="2" y="42" width="14" height="16" rx="2"/><path class="ic-line" d="M6 43v14M10 43v14"/><rect class="ic-metal" x="104" y="20" width="14" height="16" rx="2"/><path class="ic-line" d="M108 21v14M112 21v14"/><rect class="ic-steel" x="22" y="41.5" width="5" height="17" rx="1"/><rect class="ic-metal2" x="21" y="37" width="7" height="5" rx="1"/><rect class="ic-steel" x="94" y="19.5" width="5" height="17" rx="1"/><rect class="ic-metal2" x="93" y="15" width="7" height="5" rx="1"/></svg>',
+  rep: '<svg viewBox="0 0 120 64" aria-hidden="true"><circle class="ic-ring" cx="30" cy="32" r="19"/><path class="ic-hil" d="M15 22A19 19 0 0 1 30 13"/><circle class="ic-ring2" cx="30" cy="32" r="9"/><polygon class="ic-steel" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-hatch" d="M66.6 17.4L64.0 20.0M69.3 18.7L64.0 24.0M71.9 20.1L64.0 28.0M74.5 21.5L64.0 32.0M77.1 22.9L64.0 36.0M79.8 24.2L66.6 37.4M82.4 25.6L69.3 38.7M85.0 27.0L71.9 40.1M87.0 29.0L74.5 41.5M87.0 33.0L77.1 42.9M87.0 37.0L79.8 44.2M87.0 41.0L82.4 45.6M87.0 45.0L85.0 47.0M89.1 26.9L87.0 29.0M97.5 22.5L87.0 33.0M105.8 18.2L87.0 37.0M110.0 18.0L87.0 41.0M110.0 22.0L87.0 45.0M110.0 26.0L89.1 46.9M110.0 30.0L97.5 42.5M110.0 34.0L105.8 38.2"/><polygon class="ic-edge" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-axis" d="M58 57h58"/></svg>',
+  eng: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h60"/><rect class="ic-metal2" x="3" y="24" width="22" height="16" rx="2"/><path class="ic-line" d="M3 29h22M3 35h22"/><rect class="ic-metal" x="23" y="17" width="23" height="30" rx="4"/><path class="ic-line" d="M27 18v28M30.5 18v28M34 18v28M37.5 18v28M41 18v28"/><rect class="ic-hi" x="25" y="19.5" width="19" height="3" rx="1.5"/><rect class="ic-metal2" x="46" y="25" width="12" height="14" rx="2"/><rect class="ic-steel" x="66" y="17" width="8" height="30" rx="2"/><rect class="ic-metal" x="72" y="27" width="42" height="10" rx="5"/><rect class="ic-hi" x="75" y="28.5" width="34" height="2" rx="1"/><circle class="ic-dark" cx="105" cy="32" r="2.2"/><path class="ic-sk" stroke-width="2.2" d="M105 32V50C105 57 117 57 117 50C117 44 111 42 109 38"/></svg>',
+  lub: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-sk" stroke-width="4" d="M22 34C8 34 8 52 22 52"/><path class="ic-steel" d="M22 56V34Q22 28 28 28H58Q64 28 64 34V56Z"/><rect class="ic-hi" x="22" y="40" width="42" height="7"/><path class="ic-metal2" d="M30 28Q43 15 56 28Z"/><rect class="ic-metal2" x="39" y="12" width="8" height="6" rx="1.5"/><polygon class="ic-metal" points="50,23 106,8.5 107.5,12 53,27"/><circle class="ic-metal2" cx="107" cy="10.5" r="2.2"/><path class="ic-steel" d="M110 19c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z"/><rect class="ic-metal2" x="20" y="55" width="46" height="3" rx="1.5"/></svg>' };
 const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
 function renderCats(el, cb) {
   el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}">${ICON[k] || ''}<b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
@@ -1446,7 +1447,7 @@ async function posLogin(fromLoginForm) {
   const { data: { user } } = await sb.auth.getUser(); ST.email = user?.email; ST.phone = user?.phone;
   show($('btnSair'), true); $('whoami').textContent = ST.nome;
   clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => sb.rpc('heartbeat'), 60000);
-  route();
+  route(true);
 }
 $('f2fa').onsubmit = async e => {
   e.preventDefault();
@@ -1512,11 +1513,12 @@ sb.auth.onAuthStateChange(ev => {
 if (/error_description/.test(location.hash)) { const d = new URLSearchParams(location.hash.slice(1)).get('error_description'); setTimeout(() => { openAuth('login'); msg($('lgMsg'), 'O link expirou ou já foi usado. ' + (d || ''), 'warn'); }, 0); }
 
 /* ---------- roteamento ---------- */
-function route() {
+function route(inicial) {
   if (ST.admin) return renderAdmin();
   if (ST.tipo === 'empresa') return renderCompany();
   if (ST.vinculo !== 'aprovado') return renderLink();
   if (new URLSearchParams(location.search).get('abrir') === 'terminais') { history.replaceState(null, '', location.pathname); return openTerm(); }
+  if (inicial === true && Prefs.abrirTerminais()) return openTerm();
   renderHome();
 }
 
@@ -1675,16 +1677,46 @@ async function renderSec(el) {
 const alertBox = (box, t) => { box.innerHTML = `<div class="msg err">${esc(t)}</div>`; };
 
 /* ---------- meus dados ---------- */
+let PRIV_TXT = '';
+const soDig = v => String(v ?? '').replace(/\D/g, '');
+function fmtDado(k, v) {
+  const d = soDig(v);
+  if (/^cpf/.test(k) && d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (k === 'cnpj' && d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  if ((k === 'celular' || k === 'telefone') && (d.length === 10 || d.length === 11)) return d.replace(/(\d{2})(\d{4,5})(\d{4})/, '($1) $2-$3');
+  if (k === 'nascimento' && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) return String(v).split('-').reverse().join('/');
+  return String(v ?? '');
+}
 async function openPriv() {
-  view('priv'); msg($('privMsg'), '');
+  view('priv'); msg($('privMsg'), ''); msg($('privCopyMsg'), '');
   const L = { cpf: 'CPF', nascimento: 'Nascimento', celular: 'Celular', cargo: 'Cargo', razao: 'Razão social', cnpj: 'CNPJ', ie: 'Inscrição estadual', endereco: 'Endereço', telefone: 'Telefone', responsavel: 'Responsável', cpf_responsavel: 'CPF do responsável' };
   let d = {};
   if (ST.tipo === 'pessoa') { const r = await sb.from('dados_pessoais').select('dados').maybeSingle(); d = r.data?.dados || {}; }
   else { const r = await sb.from('empresa_dados').select('dados').maybeSingle(); d = r.data?.dados || {}; }
-  $('privData').textContent = [`Nome: ${ST.nome}`, `E-mail: ${ST.email}`, ...Object.entries(d).map(([k, v]) => `${L[k] || k}: ${v}`)].join('\n');
+  const linhas = [['Nome', ST.nome || ''], ['E-mail', ST.email || ''], ...Object.entries(d).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [L[k] || k, fmtDado(k, v)])];
+  PRIV_TXT = linhas.map(([k, v]) => `${k}: ${v}`).join('\n');
+  $('privData').innerHTML = linhas.length ? linhas.map(([k, v]) => `<div class="dado"><dt>${esc(k)}</dt><dd>${esc(v) || '—'}</dd></div>`).join('') : '<div class="vazio">Nenhum dado encontrado.</div>';
+  desenharCfg();
 }
 $('privBack').onclick = () => route();
-$('privCopy').onclick = async () => { try { await navigator.clipboard.writeText($('privData').textContent); msg($('privMsg'), 'Copiado.', 'ok'); } catch { msg($('privMsg'), 'Não foi possível copiar.'); } };
+const textoExport = () => `MEUS DADOS (LGPD)\nGerado em ${new Date().toLocaleString('pt-BR')}\n\n${PRIV_TXT}\n`;
+$('privCopy').onclick = async () => { try { await navigator.clipboard.writeText(textoExport()); msg($('privCopyMsg'), 'Copiado.', 'ok'); } catch { msg($('privCopyMsg'), 'Não foi possível copiar.'); } };
+$('privExport').onclick = () => {
+  const url = URL.createObjectURL(new Blob([textoExport()], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'meus-dados.txt'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000); msg($('privCopyMsg'), 'Arquivo meus-dados.txt baixado.', 'ok');
+};
+/* configurações adicionais (só neste aparelho; ver tema.js) */
+function desenharCfg() {
+  const t = Prefs.tema();
+  document.querySelectorAll('#cfgTema [data-tema]').forEach(b => { const on = b.dataset.tema === t; b.setAttribute('aria-selected', on); b.setAttribute('aria-checked', on); });
+  $('cfgDesc').checked = Prefs.descCarrinho();
+  $('cfgAbrir').checked = Prefs.abrirTerminais();
+  show($('cfgAbrirLinha'), !ST || (!ST.admin && ST.tipo === 'pessoa'));
+}
+$('cfgTema').onclick = e => { const b = e.target.closest('[data-tema]'); if (!b) return; Prefs.setTema(b.dataset.tema); desenharCfg(); };
+$('cfgDesc').onchange = e => { Prefs.setDescCarrinho(e.target.checked); renderCart(); };
+$('cfgAbrir').onchange = e => Prefs.setAbrirTerminais(e.target.checked);
 let delArm = 0;
 $('privDel').onclick = async () => {
   if (Date.now() - delArm > 5000) { delArm = Date.now(); return msg($('privMsg'), `Toque de novo em "Excluir minha conta" em até 5 segundos para confirmar. ${ST.tipo === 'empresa' ? 'Isso apaga a empresa, os vínculos e todos os pedidos dela.' : 'Isso apaga seus dados pessoais.'}`, 'warn'); }
@@ -1710,7 +1742,7 @@ function renderCart() {
   const el = $('cart'); $('btnFechar').disabled = !cart.length;
   if (!cart.length) { el.innerHTML = '<p class="mute">Nenhum item ainda.</p>'; return; }
   el.innerHTML = `<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i, n) =>
-    `<tr><td><b>${esc(i.forn)}</b><br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small></td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+    `<tr><td><b>${esc(i.forn)}</b>${Prefs.descCarrinho() ? `<br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small>` : ''}</td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
   el.oninput = e => { const n = e.target.dataset.q; if (n != null) { const v = parseInt(e.target.value, 10); if (v > 0) cart[n].qtd = v; } };
   el.onclick = e => {
     const s = e.target.closest('[data-qs]');
@@ -2014,24 +2046,52 @@ window.CONFIG = {
 
 /* Dorneles Mango Hidráulica · Pedidos de terminais
    Visual claro no estilo Apple: fundo #F5F5F7, cartões brancos, bordas finíssimas,
-   vidro fosco no menu. Azul = ações. Laranja técnico = só destaques de Terminais.
-   Tema escuro automático (#000000 / #161618). */
-:root{color-scheme:light dark;
---bg:light-dark(#f5f5f7,#000000);--card:light-dark(#ffffff,#161618);
---tile:light-dark(#f5f5f7,#1c1c1e);--tile2:light-dark(#e8e8ed,#2c2c2e);
---ink:light-dark(#1d1d1f,#f5f5f7);--mute:light-dark(#6e6e73,#98989d);--sub:light-dark(#6e6e73,#a1a1a6);
---line:light-dark(rgba(0,0,0,.12),rgba(255,255,255,.14));--hair:1px;
---acc:light-dark(#0071e3,#0a84ff);--accHover:light-dark(#0077ed,#409cff);--accInk:#ffffff;
---accSoft:light-dark(rgba(0,113,227,.1),rgba(10,132,255,.18));
---hot:#e8541b;--hotSoft:light-dark(rgba(232,84,27,.1),rgba(232,84,27,.2));
---ok:light-dark(#248a3d,#30d158);--bad:light-dark(#d70015,#ff453a);--warn:light-dark(#8a6100,#ffd60a);
---glass:light-dark(rgba(255,255,255,.72),rgba(22,22,24,.72));
+   vidro fosco no menu. Azul = ações. Aço #3A5A78 = detalhes secundários.
+   Laranja técnico #E8541B = só Terminais. Tema escuro #000000 / #161618. */
+/* Cores explícitas (sem funções de cor novas), para que navegadores antigos,
+   WebViews e o app instalado (PWA) nunca ignorem o tema.
+   Claro é o padrão; escuro vale pela preferência do sistema (se o usuário não
+   escolheu "Claro") ou quando o usuário escolhe "Escuro" em Meus dados. */
+:root{color-scheme:light;
+--bg:#f5f5f7;--card:#ffffff;--tile:#efeff4;--tile2:#e5e5ea;
+--ink:#1d1d1f;--mute:#6e6e73;--sub:#6e6e73;--line:rgba(60,60,67,.16);--hair:1px;
+--acc:#0071e3;--accHover:#0062c4;--accInk:#ffffff;--accSoft:rgba(0,113,227,.1);
+--steel:#3a5a78;--steelSoft:rgba(58,90,120,.1);
+--hot:#e8541b;--hot2:#c2410c;--hotSoft:rgba(232,84,27,.1);
+--ok:#248a3d;--bad:#d70015;--warn:#8a6100;
+--okSoft:rgba(36,138,61,.11);--badSoft:rgba(215,0,21,.1);--warnSoft:rgba(138,97,0,.12);
+--glass:rgba(255,255,255,.72);--glassFallback:#ffffff;
 --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04);
+--icDark:#2b2f33;--icMetal:#cfd6dc;--icMetal2:#9aa6b1;--icLine:rgba(0,0,0,.22);--icBraid:#66717c;--icHi:rgba(255,255,255,.6);
 --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;
+--bg:#000000;--card:#161618;--tile:#1c1c1e;--tile2:#2c2c2e;
+--ink:#f5f5f7;--mute:#98989d;--sub:#a1a1a6;--line:rgba(235,235,245,.16);
+--acc:#0a84ff;--accHover:#409cff;--accSoft:rgba(10,132,255,.18);
+--steel:#8fb0ce;--steelSoft:rgba(143,176,206,.16);
+--hotSoft:rgba(232,84,27,.2);
+--ok:#30d158;--bad:#ff453a;--warn:#ffd60a;
+--okSoft:rgba(48,209,88,.14);--badSoft:rgba(255,69,58,.14);--warnSoft:rgba(255,214,10,.14);
+--glass:rgba(22,22,24,.72);--glassFallback:#161618;
+--shadow:0 0 0 rgba(0,0,0,0);
+--icDark:#4a5057;--icMetal:#a9b4be;--icMetal2:#76828d;--icLine:rgba(0,0,0,.35);--icBraid:#8a96a1;--icHi:rgba(255,255,255,.25);}}
+:root[data-theme="dark"]{color-scheme:dark;
+--bg:#000000;--card:#161618;--tile:#1c1c1e;--tile2:#2c2c2e;
+--ink:#f5f5f7;--mute:#98989d;--sub:#a1a1a6;--line:rgba(235,235,245,.16);
+--acc:#0a84ff;--accHover:#409cff;--accSoft:rgba(10,132,255,.18);
+--steel:#8fb0ce;--steelSoft:rgba(143,176,206,.16);
+--hotSoft:rgba(232,84,27,.2);
+--ok:#30d158;--bad:#ff453a;--warn:#ffd60a;
+--okSoft:rgba(48,209,88,.14);--badSoft:rgba(255,69,58,.14);--warnSoft:rgba(255,214,10,.14);
+--glass:rgba(22,22,24,.72);--glassFallback:#161618;
+--shadow:0 0 0 rgba(0,0,0,0);
+--icDark:#4a5057;--icMetal:#a9b4be;--icMetal2:#76828d;--icLine:rgba(0,0,0,.35);--icBraid:#8a96a1;--icHi:rgba(255,255,255,.25);}
+:root[data-theme="light"]{color-scheme:light}
 @media(min-resolution:2dppx){:root{--hair:.5px}}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* sem suporte a vidro fosco: fundo sólido */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#side,#pill{background:var(--glassFallback)!important}}
 *{box-sizing:border-box;min-width:0}
 [hidden],.hide{display:none!important}
 html{scroll-padding-top:24px;-webkit-text-size-adjust:100%}
@@ -2055,7 +2115,7 @@ input[type=number],.stats b,.qtd-step input{font-variant-numeric:tabular-nums}
 #side .brand i{display:block;font-size:13px;margin-top:2px}
 #sideNav{display:grid;gap:2px}
 #sideNav button{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ink);font:500 15px var(--sans);letter-spacing:-.01em;text-align:left;cursor:pointer}
-#sideNav button svg{color:var(--mute)}
+#sideNav button svg{color:var(--steel)}
 #sideNav button:hover{background:var(--tile2)}
 #sideNav button.on{background:var(--accSoft);color:var(--acc);font-weight:600}
 #sideNav button.on svg{color:var(--acc)}
@@ -2106,9 +2166,9 @@ a.btnlink:hover{background:var(--tile2)}
 .tabs button:hover{background:none}
 .tabs button[aria-selected=true]{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 var(--hair) var(--line)}
 .msg{padding:10px 14px;border-radius:12px;margin:12px 0;font-size:15px;font-weight:500}
-.msg.err{background:color-mix(in srgb,var(--bad) 10%,transparent);color:var(--bad)}
-.msg.ok{background:color-mix(in srgb,var(--ok) 11%,transparent);color:var(--ok)}
-.msg.warn{background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--warn)}
+.msg.err{background:var(--badSoft);color:var(--bad)}
+.msg.ok{background:var(--okSoft);color:var(--ok)}
+.msg.warn{background:var(--warnSoft);color:var(--warn)}
 .msg:empty{display:none}
 .chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;color:var(--sub)}
 .chk input{width:20px;min-height:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--acc)}
@@ -2120,34 +2180,31 @@ pre{white-space:pre-wrap;background:var(--tile);padding:16px;border-radius:14px;
 
 /* etiquetas */
 .pill,.cat .tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:500;letter-spacing:0;background:var(--tile2);color:var(--mute)}
-.pill.on{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
-.pill.pend{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
-.pill.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.pill.on{background:var(--okSoft);color:var(--ok)}
+.pill.pend{background:var(--warnSoft);color:var(--warn)}
+.pill.bad{background:var(--badSoft);color:var(--bad)}
 
 /* ---------- boas-vindas ---------- */
-.eyebrow{display:block;font:600 14px var(--sans);letter-spacing:0;color:var(--mute);margin-bottom:10px}
+.eyebrow{display:block;font:600 14px var(--sans);letter-spacing:0;color:var(--steel);margin-bottom:10px}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:36px;align-items:center;margin-bottom:44px}
 .hero h1{font-size:clamp(34px,5.2vw,52px)}
 .hero p{color:var(--sub);font-size:19px;max-width:32em}
 .hero button.pri{min-height:50px;padding:0 26px;font-size:17px}
 .hero svg{width:100%;height:auto;background:var(--card);border-radius:22px;border:var(--hair) solid var(--line);box-shadow:var(--shadow);padding:22px}
-.hero svg text{fill:var(--mute);font-family:var(--sans)}
-.hero svg text:first-of-type{fill:var(--ink);font-family:var(--mono);font-weight:600}
 @media(max-width:760px){.hero{grid-template-columns:1fr;gap:20px}}
 
 /* categorias */
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:14px}
 .cat{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;padding:0;border-radius:18px;border:var(--hair) solid var(--line);background:var(--card);box-shadow:var(--shadow);min-height:0;color:var(--ink);overflow:hidden;transition:transform .2s,box-shadow .2s}
 .cat:hover{background:var(--card);transform:translateY(-2px);box-shadow:0 10px 30px rgba(0,0,0,.08)}
-.cat svg{width:100%;height:128px;padding:34px;background:var(--tile)}
-.cat svg [fill="#23292e"]{fill:var(--ink)}.cat svg [stroke="#23292e"]{stroke:var(--ink)}
+.cat svg{width:100%;height:132px;padding:36px 14px 10px;background:var(--tile)}
 .cat b{display:flex;align-items:center;gap:8px;padding:12px 14px;font:600 15px var(--sans)}
 .cat b::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tile2);flex:none}
 .cat.on{box-shadow:var(--shadow),inset 0 0 0 1.5px var(--hot)}
 .cat.on b::before{background:var(--hot);box-shadow:0 0 0 3px var(--hotSoft)}
 .cat .tag{position:absolute;top:12px;left:12px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--mute);font-size:11px;padding:3px 9px}
 .cat.on .tag{background:var(--hot);color:#fff}
-.cat:not(.on) svg{opacity:.4}
+.cat:not(.on) svg{opacity:.62}
 @media(prefers-reduced-motion:reduce){.cat,button{transition:none}.cat:hover{transform:none}}
 
 /* ---------- Terminais: o balcão ---------- */
@@ -2161,7 +2218,7 @@ pre{white-space:pre-wrap;background:var(--tile);padding:16px;border-radius:14px;
 #cart td b.num{font-size:16px}
 /* quantidade com − e + */
 .qtd-step{display:inline-grid;grid-template-columns:44px minmax(56px,84px) 44px;align-items:stretch;border:var(--hair) solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;max-width:100%}
-.qtd-step button{min-height:44px;padding:0;border:0;border-radius:0;background:var(--tile);font-size:20px;line-height:1;color:var(--acc)}
+.qtd-step button{min-height:44px;padding:0;border:0;border-radius:0;background:var(--tile);font-size:20px;line-height:1;color:var(--steel)}
 .qtd-step button:hover{background:var(--tile2)}
 .qtd-step input{border:0;border-radius:0;min-height:44px;text-align:center;padding:8px 4px;font-weight:600;-moz-appearance:textfield}
 .qtd-step input:focus{box-shadow:inset 0 0 0 2px var(--acc)}
@@ -2174,13 +2231,13 @@ pre{white-space:pre-wrap;background:var(--tile);padding:16px;border-radius:14px;
 .conv .arrow{font-size:24px;color:var(--mute)}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:12px 8px;border-bottom:var(--hair) solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--mute);font-weight:500}
+th{font-size:13px;color:var(--steel);font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:14px;margin-bottom:16px}
 .stats div{background:var(--card);border:var(--hair) solid var(--line);border-radius:18px;padding:18px;color:var(--mute);font-size:14px;box-shadow:var(--shadow)}
 .stats b{display:block;font:700 40px/1.05 var(--display);letter-spacing:-.03em;color:var(--ink);margin-bottom:4px}
 @media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:var(--hair) solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
 .side-foot:has(#whoami:empty){display:none}
-@media(max-width:600px){.cats{grid-template-columns:1fr 1fr;gap:10px}.cat svg{height:96px;padding:24px}.cat .tag{top:10px;left:10px}}
+@media(max-width:600px){.cats{grid-template-columns:1fr 1fr;gap:10px}.cat svg{height:104px;padding:32px 8px 6px}.cat .tag{top:10px;left:10px}}
 .qr img{display:block}
 dialog{border:var(--hair) solid var(--line);border-radius:22px;padding:24px;max-width:min(92vw,460px);background:var(--card);color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.2)}
 dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
@@ -2188,7 +2245,7 @@ dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(4px);ba
 @media(display-mode:standalone){body{padding-top:env(safe-area-inset-top)}#side{padding-top:max(22px,env(safe-area-inset-top))}}
 button.mini{min-height:34px;padding:0 12px;font-size:13px}
 button.perigo{color:var(--bad)}
-button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+button.perigo:hover{background:var(--badSoft)}
 .adlog{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:14px}
 .ed-lista{display:grid;gap:10px}
 .ed-item{background:var(--tile);border:var(--hair) solid var(--line);border-radius:16px;padding:12px}
@@ -2198,6 +2255,58 @@ button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .ed-info{font-size:14px;margin-top:8px}.ed-info b{font-variant-numeric:tabular-nums}.ed-info .st.err{color:var(--bad);font-weight:600}.ed-info .aviso{color:var(--warn)}
 @media(max-width:520px){.ed-campos{grid-template-columns:minmax(0,1fr) 90px}.ed-campos button{grid-column:1/-1}}
 .ademail{font-size:13px;color:var(--sub);overflow-wrap:anywhere;user-select:all}
+
+/* ---------- desenhos técnicos (categorias e capa) ---------- */
+.ic-dark{fill:var(--icDark)}.ic-metal{fill:var(--icMetal)}.ic-metal2{fill:var(--icMetal2)}.ic-steel{fill:var(--steel)}
+.ic-hi{fill:var(--icHi)}.ic-hot{fill:var(--hot)}.ic-hot2{fill:var(--hot2)}
+.ic-line{fill:none;stroke:var(--icLine);stroke-width:1.4;stroke-linecap:round}
+.ic-braid{fill:none;stroke:var(--icBraid)}
+.ic-sk{fill:none;stroke:var(--steel);stroke-linecap:round;stroke-linejoin:round}
+.ic-axis{fill:none;stroke:var(--mute);stroke-width:.8;stroke-dasharray:6 2 1.5 2}
+.ic-txt{fill:var(--ink);font:600 15px var(--sans);letter-spacing:-.01em}
+.ic-txt2{fill:var(--mute);font:500 11px var(--sans)}
+.ic-chip{fill:var(--card);stroke:var(--line)}
+.ic-chip-hot{fill:var(--hotSoft);stroke:var(--hot)}
+.ic-hotk{fill:none;stroke:var(--hot);stroke-width:1.5;stroke-dasharray:3 3}
+.hero svg{padding:10px 14px}
+
+/* ---------- Meus dados (LGPD) e configurações ---------- */
+.priv-wrap{max-width:760px;margin:0 auto}
+.priv-wrap>header{margin-bottom:18px}
+.priv-wrap>header p{color:var(--sub);margin:0}
+.card-tit{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.card-tit h3{margin:0}
+.dados{margin:0 0 14px;display:grid;border-radius:14px;overflow:hidden;border:var(--hair) solid var(--line)}
+.dados .dado{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:12px;padding:12px 14px;background:var(--card);border-top:var(--hair) solid var(--line)}
+.dados .dado:first-child{border-top:0}
+.dados dt{color:var(--mute);font-size:14px;font-weight:500}
+.dados dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dados .vazio{padding:14px;color:var(--mute)}
+@media(max-width:520px){.dados .dado{grid-template-columns:1fr;gap:2px}}
+.cfg{display:grid}
+.cfg-linha{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:var(--hair) solid var(--line)}
+.cfg-linha:first-of-type{border-top:0}
+.cfg-linha>div:first-child{flex:1}
+.cfg-linha b{display:block;font-weight:600;font-size:16px}
+.cfg-linha small{display:block;font-size:14px;line-height:1.35}
+.cfg .tabs{margin:0;min-width:240px}
+.cfg-term b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-right:8px;vertical-align:2px}
+/* interruptor estilo iOS (checkbox nativo, acessível) */
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;min-height:31px;padding:0;margin:0;border:0;border-radius:999px;background:var(--tile2);position:relative;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .2s}
+.sw:checked{background:var(--ok)}
+.sw:checked::after{transform:translateX(20px)}
+.sw:focus-visible{outline:2px solid var(--acc);outline-offset:2px;box-shadow:none}
+@media(max-width:560px){.cfg-linha.col{flex-direction:column;align-items:stretch}.cfg .tabs{min-width:0}}
+.zona-perigo h3{color:var(--bad)}
+.ic-hose{fill:none;stroke:var(--icDark);stroke-width:13}
+.ic-hil{fill:none;stroke:var(--icHi);stroke-width:1.6;stroke-linecap:round}
+.ic-ring{fill:none;stroke:var(--icDark);stroke-width:8}
+.ic-ring2{fill:none;stroke:var(--icMetal2);stroke-width:2.5}
+.ic-hatch{fill:none;stroke:var(--icHi);stroke-width:1}
+.ic-edge{fill:none;stroke:var(--steel);stroke-width:1.2;stroke-linejoin:round}
+.ic-big{fill:var(--ink);font:700 22px var(--sans);letter-spacing:-.02em}
+.ic-big-hot{fill:var(--hot);font:700 22px var(--sans);letter-spacing:-.02em}
 
 
 ================================================================================
@@ -2218,6 +2327,7 @@ button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<script src="tema.js"></script>
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
@@ -2244,17 +2354,29 @@ button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
       <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
       <button class="pri" id="goLogin">Entrar ou criar conta</button>
     </div>
-    <svg viewBox="0 0 400 260" role="img" aria-label="Terminal hidráulico prensado em uma mangueira">
-      <rect x="0" y="104" width="170" height="52" rx="10" fill="#0e1114"/>
-      <path d="M20 104v52M45 104v52M70 104v52M95 104v52M120 104v52M145 104v52" stroke="#2a3137" stroke-width="6"/>
-      <rect x="160" y="94" width="96" height="72" rx="6" fill="#b9c2c9"/>
-      <path d="M172 94v72M188 94v72M204 94v72M220 94v72M236 94v72" stroke="#8d979f" stroke-width="3"/>
-      <rect x="256" y="108" width="34" height="44" fill="#d5dbe0"/>
-      <polygon points="290,96 332,96 344,130 332,164 290,164 278,130" fill="#e8541b"/>
-      <polygon points="296,106 326,106 334,130 326,154 296,154 288,130" fill="#c2410c"/>
-      <rect x="344" y="112" width="44" height="36" fill="#d5dbe0"/>
-      <text x="200" y="60" fill="#c9d0d6"  font-size="22" text-anchor="middle">FJ 06-06</text>
-      <path d="M200 68v22" stroke="#e8541b" stroke-width="2"/>
+    <svg viewBox="0 0 400 240" role="img" aria-label="Terminal hidráulico prensado: o código da caixinha FJ 06-06 vira o código do fornecedor 100FJ-06-06">
+      <rect class="ic-chip" x="14" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="32" y="45">Na caixinha</text>
+      <text class="ic-big" x="32" y="72">FJ 06-06</text>
+      <path class="ic-sk" stroke-width="2.2" d="M184 53h32m-8-7 8 7-8 7"/>
+      <rect class="ic-chip-hot" x="226" y="20" width="160" height="66" rx="16"/>
+      <text class="ic-txt2" x="244" y="45">Código do fornecedor</text>
+      <text class="ic-big-hot" x="244" y="72">100FJ-06-06</text>
+      <path class="ic-hotk" d="M272 92v34"/>
+      <path class="ic-axis" d="M2 170h396"/>
+      <rect class="ic-dark" x="6" y="148" width="134" height="44" rx="6"/>
+      <path class="ic-braid" stroke-width="1.2" d="M12 150l10 40M22 150l-10 40M22 150l10 40M32 150l-10 40M32 150l10 40M42 150l-10 40M42 150l10 40M52 150l-10 40M52 150l10 40M62 150l-10 40M62 150l10 40M72 150l-10 40M72 150l10 40M82 150l-10 40M82 150l10 40M92 150l-10 40M92 150l10 40M102 150l-10 40M102 150l10 40M112 150l-10 40M112 150l10 40M122 150l-10 40M122 150l10 40M132 150l-10 40"/>
+      <rect class="ic-metal" x="128" y="138" width="100" height="64" rx="6"/>
+      <path class="ic-line" d="M142 140v60M154 140v60M166 140v60M178 140v60M190 140v60M202 140v60M214 140v60"/>
+      <rect class="ic-hi" x="132" y="143" width="92" height="6" rx="3"/>
+      <rect class="ic-metal2" x="228" y="152" width="18" height="36"/>
+      <rect class="ic-hot" x="246" y="130" width="52" height="80" rx="5"/>
+      <rect class="ic-hot2" x="246" y="152" width="52" height="3"/>
+      <rect class="ic-hot2" x="246" y="185" width="52" height="3"/>
+      <rect class="ic-hi" x="251" y="135" width="42" height="5" rx="2.5"/>
+      <rect class="ic-metal" x="298" y="150" width="62" height="40" rx="3"/>
+      <path class="ic-line" d="M306 151v38M312 151v38M318 151v38M324 151v38M330 151v38M336 151v38M342 151v38M348 151v38"/>
+      <polygon class="ic-metal2" points="360,154 390,162 390,178 360,186"/>
     </svg>
   </div>
   <h2>O que você quer pedir?</h2>
@@ -2465,11 +2587,41 @@ button.perigo:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
 
 <!-- MEUS DADOS -->
 <section id="v-priv" class="hide">
-  <div class="card" style="max-width:760px;margin:0 auto">
-    <h2>Meus dados (LGPD)</h2>
-    <pre id="privData"></pre>
-    <div class="row"><button id="privCopy">Copiar meus dados</button><button id="privDel" style="color:var(--bad)">Excluir minha conta</button><button id="privBack">Voltar</button></div>
-    <div class="msg" id="privMsg"></div>
+  <div class="priv-wrap">
+    <header><span class="eyebrow">Conta e privacidade</span><h1>Meus dados</h1><p>O que está guardado sobre você, conforme a LGPD, e as preferências deste aparelho.</p></header>
+
+    <div class="card">
+      <div class="card-tit"><h3>Dados cadastrados</h3><button class="link" type="button" data-priv>Política de privacidade</button></div>
+      <dl id="privData" class="dados" aria-live="polite"></dl>
+      <div class="row"><button id="privCopy" type="button">Copiar meus dados</button><button id="privExport" type="button">Baixar arquivo (.txt)</button></div>
+      <div class="msg" id="privCopyMsg"></div>
+    </div>
+
+    <div class="card cfg" id="privCfg">
+      <h3>Configurações adicionais</h3>
+      <p class="mute" style="font-size:14px;margin:0 0 4px">Ficam salvas só neste aparelho.</p>
+      <div class="cfg-linha col">
+        <div><b>Aparência</b><small class="mute">Automático segue o tema do celular ou computador.</small></div>
+        <div class="tabs" role="radiogroup" aria-label="Aparência" id="cfgTema">
+          <button type="button" role="radio" data-tema="auto">Automático</button><button type="button" role="radio" data-tema="light">Claro</button><button type="button" role="radio" data-tema="dark">Escuro</button>
+        </div>
+      </div>
+      <div class="cfg-linha cfg-term">
+        <div><b>Descrição do catálogo no pedido</b><small class="mute">Mostra a descrição do terminal e o código da caixinha nos itens do pedido.</small></div>
+        <input type="checkbox" class="sw" id="cfgDesc" aria-label="Mostrar descrição do catálogo nos itens do pedido">
+      </div>
+      <div class="cfg-linha cfg-term" id="cfgAbrirLinha">
+        <div><b>Abrir direto em Terminais</b><small class="mute">Depois de entrar, vai direto para a tela de pedido de terminais.</small></div>
+        <input type="checkbox" class="sw" id="cfgAbrir" aria-label="Abrir direto em Terminais depois de entrar">
+      </div>
+    </div>
+
+    <div class="card zona-perigo">
+      <h3>Excluir conta</h3>
+      <p class="mute" style="font-size:15px">Apaga sua conta e seus dados. Não dá para desfazer.</p>
+      <div class="row"><button id="privDel" class="perigo" type="button">Excluir minha conta</button><button id="privBack" type="button">Voltar</button></div>
+      <div class="msg" id="privMsg"></div>
+    </div>
   </div>
 </section>
 
@@ -2855,8 +3007,8 @@ new MutationObserver(() => {
 /* Deixa o aplicativo instalável e abre rápido mesmo com internet fraca.
    Só guarda os arquivos do próprio app. Nunca guarda dados de login,
    pedidos ou qualquer resposta do servidor (Supabase). */
-const VERSAO = 'pedidos-v2';
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'catalogo.js', 'lote.js', 'olho.js', 'nav.js', 'instalar.js', 'config.js',
+const VERSAO = 'pedidos-v3';
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'catalogo.js', 'lote.js', 'olho.js', 'nav.js', 'instalar.js', 'tema.js', 'config.js',
   'manifest.json', 'icones/icon-192.png', 'icones/icon-512.png', 'icones/icon-maskable-512.png', 'icones/apple-touch-icon.png',
   'icones/favicon-32.png', 'icones/icon.svg'];
 
@@ -2877,4 +3029,43 @@ self.addEventListener('fetch', e => {
     return res;
   }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
 });
+
+
+================================================================================
+# ARQUIVO: servidor/web/tema.js
+================================================================================
+
+/* Preferências locais deste aparelho (não vão para o servidor).
+   Carregado no <head> para aplicar o tema antes de a página aparecer.
+   dm_theme: 'auto' | 'light' | 'dark'
+   dm_term_desc: '1' mostra a descrição do catálogo nos itens do pedido (padrão), '0' esconde
+   dm_term_abrir: '1' abre direto em Terminais depois de entrar */
+(function () {
+  const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : v; } catch { return padrao; } };
+  const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* modo privado: só nesta sessão */ } };
+  const COR = { light: '#f5f5f7', dark: '#000000' };
+
+  function aplicar(t) {
+    const html = document.documentElement;
+    if (t === 'light' || t === 'dark') html.dataset.theme = t; else delete html.dataset.theme;
+    // barra do navegador / app instalado acompanha a escolha
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+      const orig = m.dataset.orig || (m.dataset.orig = m.getAttribute('content'));
+      m.setAttribute('content', t === 'light' || t === 'dark' ? COR[t] : orig);
+    });
+  }
+
+  const Prefs = {
+    tema: () => { const t = ler('dm_theme', 'auto'); return ['auto', 'light', 'dark'].includes(t) ? t : 'auto'; },
+    setTema: t => { t = ['light', 'dark'].includes(t) ? t : 'auto'; gravar('dm_theme', t); aplicar(t); },
+    descCarrinho: () => ler('dm_term_desc', '1') !== '0',
+    setDescCarrinho: on => gravar('dm_term_desc', on ? '1' : '0'),
+    abrirTerminais: () => ler('dm_term_abrir', '0') === '1',
+    setAbrirTerminais: on => gravar('dm_term_abrir', on ? '1' : '0')
+  };
+  window.Prefs = Prefs;
+  aplicar(Prefs.tema());
+  // as metas de cor vêm depois deste script no HTML: reaplica quando existirem
+  document.addEventListener('DOMContentLoaded', () => aplicar(Prefs.tema()));
+})();
 
