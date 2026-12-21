@@ -83,11 +83,13 @@ Depois disso, cada pessoa cadastra o celular dentro do app, em **Segurança > Ca
 4. No Supabase, vá em **Edge Functions > Secrets** e adicione:
    - `ANTHROPIC_API_KEY` = a chave que você copiou
    - `SITE_URL` = `https://pedidosprecisos.netlify.app` (o endereço do seu site). Este segredo é opcional: a função já vem com esse endereço.
+   - `ANTHROPIC_MODEL` (opcional) = o modelo de IA que lê a foto, por exemplo `claude-opus-5-5`. Sem ele, a função usa `claude-opus-5-5`. Um valor que não comece com `claude-` é ignorado.
 5. Vá em **Edge Functions > Deploy a new function > Via Editor**.
    - Nome da função: `ler-foto` (exatamente assim)
    - Apague o código de exemplo.
    - Cole todo o conteúdo de `supabase/functions/ler-foto/index.ts`.
    - Clique em **Deploy**.
+   - Alternativa pelo terminal (na pasta `servidor` do repositório): `npx supabase login` e depois `npx supabase functions deploy ler-foto --project-ref ffacfcfinlkwkjeccvxo`.
 
 ## Passo 7: ligar o site ao seu Supabase
 

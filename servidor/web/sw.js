@@ -1,9 +1,10 @@
 /* Deixa o aplicativo instalável e abre rápido mesmo com internet fraca.
    Só guarda os arquivos do próprio app. Nunca guarda dados de login,
    pedidos ou qualquer resposta do servidor (Supabase). */
-const VERSAO = 'pedidos-v1';
-const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'catalogo.js', 'lote.js', 'olho.js', 'nav.js', 'config.js',
-  'manifest.json', 'icones/icon-192.png', 'icones/icon-512.png', 'icones/apple-touch-icon.png', 'icones/favicon-32.png'];
+const VERSAO = 'pedidos-v2';
+const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'catalogo.js', 'lote.js', 'olho.js', 'nav.js', 'instalar.js', 'config.js',
+  'manifest.json', 'icones/icon-192.png', 'icones/icon-512.png', 'icones/icon-maskable-512.png', 'icones/apple-touch-icon.png',
+  'icones/favicon-32.png', 'icones/icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

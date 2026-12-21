@@ -71,7 +71,7 @@ const ICON = {
   lub: '<svg viewBox="0 0 40 40"><path d="M20 5c6 9 10 14 10 20a10 10 0 0 1-20 0c0-6 4-11 10-20z" fill="#23292e"/></svg>' };
 const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
 function renderCats(el, cb) {
-  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${k}">${ICON[k]}<b>${n}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
+  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}">${ICON[k] || ''}<b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
   el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (b.dataset.k !== 'term') { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(); };
 }
 renderCats($('catsWelcome'), () => openAuth('login')); renderNav('welcome');
@@ -413,9 +413,13 @@ function renderCart() {
   const el = $('cart'); $('btnFechar').disabled = !cart.length;
   if (!cart.length) { el.innerHTML = '<p class="mute">Nenhum item ainda.</p>'; return; }
   el.innerHTML = `<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i, n) =>
-    `<tr><td><b>${esc(i.forn)}</b><br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small></td><td><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" style="max-width:96px"></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+    `<tr><td><b>${esc(i.forn)}</b><br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small></td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
   el.oninput = e => { const n = e.target.dataset.q; if (n != null) { const v = parseInt(e.target.value, 10); if (v > 0) cart[n].qtd = v; } };
-  el.onclick = e => { const n = e.target.dataset.r; if (n != null) { cart.splice(n, 1); renderCart(); } };
+  el.onclick = e => {
+    const s = e.target.closest('[data-qs]');
+    if (s) { const i = cart[s.dataset.n]; if (i) { i.qtd = Math.min(999999, Math.max(1, i.qtd + Number(s.dataset.qs))); el.querySelector(`[data-q="${s.dataset.n}"]`).value = i.qtd; } return; }
+    const n = e.target.dataset.r; if (n != null) { cart.splice(n, 1); renderCart(); }
+  };
 }
 $('btnLimpar').onclick = () => { cart = []; renderCart(); };
 $('btnFechar').onclick = async () => {
@@ -438,7 +442,7 @@ function showDone(o, fresh) {
 $('doneCopy').onclick = async () => { try { await navigator.clipboard.writeText($('doneTxt').textContent); msg($('doneMsg'), 'Copiado.', 'ok'); } catch { msg($('doneMsg'), 'Selecione o texto e copie.', 'warn'); } };
 $('doneBack').onclick = () => route();
 function renderConvTable() {
-  $('convTable').innerHTML = `<table><thead><tr><th>Nosso</th><th>Fornecedor</th><th>Descrição no catálogo</th></tr></thead><tbody>${TABLE.map(r => `<tr><td>${r[1]}${r[2]} xx-xx${r[3].t ? ' Txx' : ''}${r[3].psi ? ' ' + r[3].psi + 'psi' : ''}</td><td>${r[0]}-xx-xx${r[3].t ? '-Txx' : ''}</td><td>${esc(r[4])}</td></tr>`).join('')}${Object.entries(DOUBLE).map(([k, v]) => `<tr><td>${k.replace('-', ' XX - ')} XX</td><td>${v[0]}-xx-xx</td><td>${esc(v[1])}</td></tr>`).join('')}<tr><td>IMBMJ XX-XX</td><td>${IMBMJ[0]}-xx-xx</td><td>${esc(IMBMJ[1])}</td></tr></tbody></table>`;
+  $('convTable').innerHTML = `<table><thead><tr><th>Nosso</th><th>Fornecedor</th><th>Descrição no catálogo</th></tr></thead><tbody>${TABLE.map(r => `<tr><td>${esc(r[1] + r[2])} xx-xx${r[3].t ? ' Txx' : ''}${r[3].psi ? ' ' + esc(r[3].psi) + 'psi' : ''}</td><td class="num">${esc(r[0])}-xx-xx${r[3].t ? '-Txx' : ''}</td><td>${esc(r[4])}</td></tr>`).join('')}${Object.entries(DOUBLE).map(([k, v]) => `<tr><td>${esc(k.replace('-', ' XX - '))} XX</td><td class="num">${esc(v[0])}-xx-xx</td><td>${esc(v[1])}</td></tr>`).join('')}<tr><td>IMBMJ XX-XX</td><td class="num">${esc(IMBMJ[0])}-xx-xx</td><td>${esc(IMBMJ[1])}</td></tr></tbody></table>`;
 }
 
 /* ---------- painel da empresa ---------- */

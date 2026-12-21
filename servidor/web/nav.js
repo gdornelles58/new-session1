@@ -14,12 +14,13 @@
     login: P('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>'),
     logout: P('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
   };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   window.Nav = {
     render(items, ativo) {
       for (const id of ['sideNav', 'pillNav']) {
         const el = document.getElementById(id); if (!el) continue;
-        el.innerHTML = items.map(i => `<button type="button" data-k="${i.k}" class="${i.k === ativo ? 'on' : ''}"${i.k === ativo ? ' aria-current="page"' : ''}>${ICON[i.icon] || ''}<span>${i.label}</span></button>`).join('');
-        el.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) items.find(x => x.k === b.dataset.k)?.go(); };
+        el.innerHTML = items.map(i => `<button type="button" data-k="${esc(i.k)}" class="${i.k === ativo ? 'on' : ''}"${i.k === ativo ? ' aria-current="page"' : ''}>${ICON[i.icon] || ''}<span>${esc(i.label)}</span></button>`).join('');
+        el.onclick = e => { const b = e.target.closest('button[data-k]'); if (b) items.find(x => String(x.k) === b.dataset.k)?.go(); };
         if (id === 'pillNav') el.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
       }
     },

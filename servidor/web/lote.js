@@ -9,21 +9,21 @@
   const css = `
 .lote-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
 .lote-btns label{margin:0}
-.lote-btns span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 14px;border-radius:999px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:center}
+.lote-btns span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 14px;border-radius:999px;font-weight:600;cursor:pointer;border:var(--hair,1px) solid var(--line);background:var(--card);color:var(--ink);text-align:center}
 .lote-btns label:first-child span{background:var(--acc);border-color:var(--acc);color:var(--accInk,#fff)}
 .lote-btns label:focus-within span{outline:3px solid var(--acc);outline-offset:1px}
 .lote-btns svg{width:22px;height:22px;flex:none}
 .lote-drop{border:2px dashed var(--line);border-radius:18px;padding:14px;margin-top:12px;text-align:center;color:var(--mute);font-size:15px}
 .lote-drop.over{border-color:var(--acc)}
 .lote-list{display:grid;gap:12px;margin-top:14px}
-.lote-item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 12px;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--tile,var(--bg))}
+.lote-item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 12px;padding:12px;border:var(--hair,1px) solid var(--line);border-radius:18px;background:var(--tile,var(--bg))}
 .lote-item img,.lote-item .noimg{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center}
 .lote-item .st{font-size:14px;font-weight:600;margin-bottom:4px}
 .lote-item .st.ok{color:var(--ok)}.lote-item .st.warn{color:var(--warn)}.lote-item .st.err{color:var(--bad)}
-.lote-item .forn{font-family:var(--sans,system-ui);font-size:24px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+.lote-item .forn{font-family:var(--sans,system-ui);font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.2;font-variant-numeric:tabular-nums}
 .lote-item .desc{font-size:14px;color:var(--mute)}
 .lote-item .aviso{font-size:14px;color:var(--warn);margin-top:2px}
-.lote-item .linha{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.lote-item .linha>div:first-child{grid-column:1/-1}@media(min-width:620px){.lote-item .linha{grid-template-columns:minmax(0,1fr) 120px auto}.lote-item .linha>div:first-child{grid-column:auto}}
+.lote-item .linha{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.lote-item .linha>div:first-child{grid-column:1/-1}@media(min-width:620px){.lote-item .linha{grid-template-columns:minmax(0,1fr) 164px auto}.lote-item .linha>div:first-child{grid-column:auto}}
 .lote-item .linha label{margin:0 0 2px;font-size:13px}
 .lote-item .rm{min-height:46px;padding:6px 12px;font-size:14px}
 .lote-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
@@ -114,7 +114,7 @@
         el.innerHTML = `<div data-img></div><div>
           <div class="st" data-st></div><div data-cv></div></div>
           <div class="linha"><div><label for="lc${it.id}">Código na caixinha</label><input id="lc${it.id}" data-cod autocomplete="off" placeholder="Ex.: FJ 06-06"></div>
-          <div><label for="lq${it.id}">Quantidade</label><input id="lq${it.id}" data-qtd type="number" min="1" step="1" inputmode="numeric" placeholder="0"></div>
+          <div><label for="lq${it.id}">Quantidade</label><div class="qtd-step"><button type="button" data-step="-1" aria-label="Diminuir quantidade">−</button><input id="lq${it.id}" data-qtd type="number" min="1" step="1" inputmode="numeric" placeholder="0"><button type="button" data-step="1" aria-label="Aumentar quantidade">+</button></div></div>
           <button type="button" class="rm" data-rm aria-label="Remover esta foto">Remover</button></div>`;
         list.appendChild(el);
       }
@@ -140,6 +140,12 @@
       foot();
     });
     list.addEventListener('click', e => {
+      const st = e.target.closest('[data-step]');
+      if (st) {
+        const el = st.closest('.lote-item'), it = items.find(x => x.id == el.dataset.id), q = el.querySelector('[data-qtd]');
+        const v = Math.min(999999, Math.max(0, (parseInt(q.value, 10) || 0) + Number(st.dataset.step)));
+        q.value = v || ''; if (it) it.qtd = q.value; foot(); return;
+      }
       if (!e.target.closest('[data-rm]')) return; const el = e.target.closest('.lote-item');
       const i = items.findIndex(x => x.id == el.dataset.id); if (i >= 0) items.splice(i, 1); el.remove(); foot();
     });
