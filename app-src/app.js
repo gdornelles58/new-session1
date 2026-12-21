@@ -73,7 +73,12 @@ const ICON = {
   lub: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-sk" stroke-width="4" d="M22 34C8 34 8 52 22 52"/><path class="ic-steel" d="M22 56V34Q22 28 28 28H58Q64 28 64 34V56Z"/><rect class="ic-hi" x="22" y="40" width="42" height="7"/><path class="ic-metal2" d="M30 28Q43 15 56 28Z"/><rect class="ic-metal2" x="39" y="12" width="8" height="6" rx="1.5"/><polygon class="ic-metal" points="50,23 106,8.5 107.5,12 53,27"/><circle class="ic-metal2" cx="107" cy="10.5" r="2.2"/><path class="ic-steel" d="M110 19c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z"/><rect class="ic-metal2" x="20" y="55" width="46" height="3" rx="1.5"/></svg>' };
 const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / eixos', 0], ['lub', 'Lubefer', 0]];
 function renderCats(el, cb) {
-  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}">${ICON[k] || ''}<b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
+  // Foto realista da categoria (app-src/imagens/). Se a imagem não carregar, volta o desenho (SVG).
+  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}"><span class="cat-img"><img src="imagens/${esc(k)}.webp" alt="" width="768" height="429" decoding="async"></span><b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
+  el.querySelectorAll('.cat-img img').forEach(img => {
+    const volta = () => { const k = img.closest('.cat').dataset.k; img.parentNode.innerHTML = ICON[k] || ''; };
+    if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
+  });
   el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (b.dataset.k !== 'term') { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(); };
 }
 renderCats($('catsWelcome'), () => openAuth('login')); renderNav('welcome');

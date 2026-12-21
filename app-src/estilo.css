@@ -1,7 +1,8 @@
 /* Dorneles Mango Hidráulica · Pedidos de terminais
    Visual claro no estilo Apple: fundo #F5F5F7, cartões brancos, bordas finíssimas,
-   vidro fosco no menu. Azul = ações. Aço #3A5A78 = detalhes secundários.
-   Laranja técnico #E8541B = só Terminais. Tema escuro #000000 / #161618. */
+   vidro fosco no menu. Paleta oficial da Dorneles Mango Hidráulica (Uberaba/MG):
+   verde da marca #146C2E = ações; dourado #C8A200 = destaques e selos discretos
+   (Terminais); aço #3A5A78 = detalhes técnicos. Tema escuro #000000 / #161618. */
 /* Cores explícitas (sem funções de cor novas), para que navegadores antigos,
    WebViews e o app instalado (PWA) nunca ignorem o tema.
    Claro é o padrão; escuro vale pela preferência do sistema (se o usuário não
@@ -9,9 +10,10 @@
 :root{color-scheme:light;
 --bg:#f5f5f7;--card:#ffffff;--tile:#efeff4;--tile2:#e5e5ea;
 --ink:#1d1d1f;--mute:#6e6e73;--sub:#6e6e73;--line:rgba(60,60,67,.16);--hair:1px;
---acc:#0071e3;--accHover:#0062c4;--accInk:#ffffff;--accSoft:rgba(0,113,227,.1);
+--acc:#146c2e;--accHover:#0f5523;--accInk:#ffffff;--accSoft:rgba(20,108,46,.1);--accBtn:#146c2e;--accBtnHover:#0f5523;
 --steel:#3a5a78;--steelSoft:rgba(58,90,120,.1);
---hot:#e8541b;--hot2:#c2410c;--hotSoft:rgba(232,84,27,.1);
+--gold:#c8a200;--goldText:#7a6300;--goldSoft:rgba(200,162,0,.14);
+--hot:var(--gold);--hot2:#a68600;--hotSoft:var(--goldSoft);--hotText:var(--goldText);
 --ok:#248a3d;--bad:#d70015;--warn:#8a6100;
 --okSoft:rgba(36,138,61,.11);--badSoft:rgba(215,0,21,.1);--warnSoft:rgba(138,97,0,.12);
 --glass:rgba(255,255,255,.72);--glassFallback:#ffffff;
@@ -23,9 +25,9 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark;
 --bg:#000000;--card:#161618;--tile:#1c1c1e;--tile2:#2c2c2e;
 --ink:#f5f5f7;--mute:#98989d;--sub:#a1a1a6;--line:rgba(235,235,245,.16);
---acc:#0a84ff;--accHover:#409cff;--accSoft:rgba(10,132,255,.18);
+--acc:#2ea043;--accHover:#3fb950;--accSoft:rgba(46,160,67,.18);--accBtn:#238636;--accBtnHover:#2ea043;
 --steel:#8fb0ce;--steelSoft:rgba(143,176,206,.16);
---hotSoft:rgba(232,84,27,.2);
+--gold:#d9b51c;--goldText:#e3c234;--goldSoft:rgba(217,181,28,.18);--hot2:#b89400;
 --ok:#30d158;--bad:#ff453a;--warn:#ffd60a;
 --okSoft:rgba(48,209,88,.14);--badSoft:rgba(255,69,58,.14);--warnSoft:rgba(255,214,10,.14);
 --glass:rgba(22,22,24,.72);--glassFallback:#161618;
@@ -34,9 +36,9 @@
 :root[data-theme="dark"]{color-scheme:dark;
 --bg:#000000;--card:#161618;--tile:#1c1c1e;--tile2:#2c2c2e;
 --ink:#f5f5f7;--mute:#98989d;--sub:#a1a1a6;--line:rgba(235,235,245,.16);
---acc:#0a84ff;--accHover:#409cff;--accSoft:rgba(10,132,255,.18);
+--acc:#2ea043;--accHover:#3fb950;--accSoft:rgba(46,160,67,.18);--accBtn:#238636;--accBtnHover:#2ea043;
 --steel:#8fb0ce;--steelSoft:rgba(143,176,206,.16);
---hotSoft:rgba(232,84,27,.2);
+--gold:#d9b51c;--goldText:#e3c234;--goldSoft:rgba(217,181,28,.18);--hot2:#b89400;
 --ok:#30d158;--bad:#ff453a;--warn:#ffd60a;
 --okSoft:rgba(48,209,88,.14);--badSoft:rgba(255,69,58,.14);--warnSoft:rgba(255,214,10,.14);
 --glass:rgba(22,22,24,.72);--glassFallback:#161618;
@@ -73,8 +75,8 @@ input[type=number],.stats b,.qtd-step input{font-variant-numeric:tabular-nums}
 #sideNav button:hover{background:var(--tile2)}
 #sideNav button.on{background:var(--accSoft);color:var(--acc);font-weight:600}
 #sideNav button.on svg{color:var(--acc)}
-#sideNav button[data-k=term].on,#pillNav button[data-k=term].on{background:var(--hotSoft);color:var(--hot)}
-#sideNav button[data-k=term].on svg{color:var(--hot)}
+#sideNav button[data-k=term].on,#pillNav button[data-k=term].on{background:var(--hotSoft);color:var(--hotText)}
+#sideNav button[data-k=term].on svg{color:var(--hotText)}
 #sideNav svg,#pillNav svg{width:20px;height:20px;flex:none}
 .side-foot{margin-top:auto;padding:12px 10px 0;border-top:var(--hair) solid var(--line);font-size:13px;color:var(--mute)}
 .side-foot b{display:block;color:var(--ink);font-size:14px;font-weight:600}
@@ -105,8 +107,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
 button{font:500 15px var(--sans);letter-spacing:-.01em;min-height:44px;padding:10px 18px;border-radius:980px;border:var(--hair) solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;transition:background .15s,transform .1s,opacity .15s}
 button:hover{background:var(--tile2)}
 button:active{transform:scale(.98)}
-button.pri{background:var(--acc);border-color:transparent;color:var(--accInk);font-weight:600}
-button.pri:hover{background:var(--accHover)}
+button.pri{background:var(--accBtn);border-color:transparent;color:var(--accInk);font-weight:600}
+button.pri:hover{background:var(--accBtnHover)}
 button.link{border:0;background:none;color:var(--acc);padding:6px 2px;min-height:40px}
 button.link:hover{text-decoration:underline;background:none}
 button:disabled{opacity:.4;cursor:not-allowed;transform:none}
@@ -151,14 +153,18 @@ pre{white-space:pre-wrap;background:var(--tile);padding:16px;border-radius:14px;
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:14px}
 .cat{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:0;text-align:left;padding:0;border-radius:18px;border:var(--hair) solid var(--line);background:var(--card);box-shadow:var(--shadow);min-height:0;color:var(--ink);overflow:hidden;transition:transform .2s,box-shadow .2s}
 .cat:hover{background:var(--card);transform:translateY(-2px);box-shadow:0 10px 30px rgba(0,0,0,.08)}
-.cat svg{width:100%;height:132px;padding:36px 14px 10px;background:var(--tile)}
+.cat-img{display:block;aspect-ratio:768/429;background:#e9e9ec;overflow:hidden}
+.cat-img img{display:block;width:100%;height:100%;object-fit:contain}
+.cat-img svg{width:100%;height:100%;padding:30px 12px 8px}
+:root[data-theme="dark"] .cat-img img{filter:brightness(.92)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .cat-img img{filter:brightness(.92)}}
 .cat b{display:flex;align-items:center;gap:8px;padding:12px 14px;font:600 15px var(--sans)}
 .cat b::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tile2);flex:none}
 .cat.on{box-shadow:var(--shadow),inset 0 0 0 1.5px var(--hot)}
 .cat.on b::before{background:var(--hot);box-shadow:0 0 0 3px var(--hotSoft)}
 .cat .tag{position:absolute;top:12px;left:12px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--mute);font-size:11px;padding:3px 9px}
-.cat.on .tag{background:var(--hot);color:#fff}
-.cat:not(.on) svg{opacity:.62}
+.cat.on .tag{background:var(--gold);color:#1d1d1f;font-weight:600}
+.cat:not(.on) .cat-img>*{opacity:.72}
 @media(prefers-reduced-motion:reduce){.cat,button{transition:none}.cat:hover{transform:none}}
 
 /* ---------- Terminais: o balcão ---------- */
@@ -191,7 +197,7 @@ th{font-size:13px;color:var(--steel);font-weight:600}
 .stats b{display:block;font:700 40px/1.05 var(--display);letter-spacing:-.03em;color:var(--ink);margin-bottom:4px}
 @media(max-width:600px){table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:var(--hair) solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
 .side-foot:has(#whoami:empty){display:none}
-@media(max-width:600px){.cats{grid-template-columns:1fr 1fr;gap:10px}.cat svg{height:104px;padding:32px 8px 6px}.cat .tag{top:10px;left:10px}}
+@media(max-width:600px){.cats{grid-template-columns:1fr 1fr;gap:10px}.cat-img svg{padding:26px 6px 4px}.cat .tag{top:10px;left:10px}}
 .qr img{display:block}
 dialog{border:var(--hair) solid var(--line);border-radius:22px;padding:24px;max-width:min(92vw,460px);background:var(--card);color:var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.2)}
 dialog::backdrop{background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
@@ -260,7 +266,7 @@ button.perigo:hover{background:var(--badSoft)}
 .ic-hatch{fill:none;stroke:var(--icHi);stroke-width:1}
 .ic-edge{fill:none;stroke:var(--steel);stroke-width:1.2;stroke-linejoin:round}
 .ic-big{fill:var(--ink);font:700 22px var(--sans);letter-spacing:-.02em}
-.ic-big-hot{fill:var(--hot);font:700 22px var(--sans);letter-spacing:-.02em}
+.ic-big-hot{fill:var(--hotText);font:700 22px var(--sans);letter-spacing:-.02em}
 
 /* ---------- apps internos: filtros de pedidos e link do e-mail ---------- */
 .filtros{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end}

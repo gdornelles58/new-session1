@@ -9,7 +9,7 @@ Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O 
 
 | Pasta | O que é |
 |---|---|
-| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
+| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `imagens/` (fotos das categorias), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
 | `apps/desktop/` | App **Windows** (Tauri). Configuração em `apps/desktop/src-tauri/tauri.conf.json` |
 | `apps/android/` | App **Android** (Capacitor). Projeto Android Studio normal |
 | `dist/atualizacao/` | Arquivos que os apps leem para saber se há versão nova |
@@ -33,10 +33,11 @@ Mudanças no Supabase (regras, funções, leitura de foto) valem na hora, sem ve
 ```
 export TAURI_SIGNING_PRIVATE_KEY="$(cat /caminho/windows-atualizacao.key)"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat /caminho/windows-atualizacao.senha.txt)"
-python3 scripts/nova-versao.py 1.0.2 "O que mudou"
+python3 scripts/nova-versao.py 1.0.2 "O que mudou" --teste   # só gera, em dist-teste/ (ninguém recebe)
+python3 scripts/nova-versao.py 1.0.2 "O que mudou"           # gera e publica em dist/
 git add -A dist apps app-src && git add -f dist/*.zip && git commit -m "Versão 1.0.2" && git push
 ```
-O script sobe o número da versão, gera o instalador e o `.apk` assinados, troca os arquivos de `dist/` e escreve os dois `.json`. Em poucos minutos depois do push, os apps instalados mostram "Nova versão disponível".
+O script recusa número igual ou menor que o publicado, sobe a versão uma vez só (pode testar e depois publicar o mesmo número), troca o `?v=` dos arquivos em `app-src/index.html` (para o WebView nunca usar CSS/JS antigo), gera o instalador e o `.apk` assinados, troca os arquivos de `dist/` e escreve os dois `.json`. Em poucos minutos depois do push, os apps instalados mostram "Nova versão disponível".
 
 **As chaves (guarde com cuidado, NUNCA no GitHub):**
 

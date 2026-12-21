@@ -2,7 +2,11 @@
 """Lança uma versão nova dos aplicativos (Windows + Android) com atualização automática.
 
 Uso (na raiz do repositório):
+    python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão" --teste
+        Só gera e põe em dist-teste/ (fora do GitHub). Ninguém recebe nada.
     python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão"
+        Gera e publica em dist/ (depois do push, os apps instalados atualizam).
+Pode rodar --teste e depois publicar com o MESMO número: a versão só sobe uma vez.
 
 O que faz:
   1. Sobe o número da versão (Tauri, Cargo, package.json e Android: versionCode +1).
@@ -40,8 +44,17 @@ def trocar(caminho, padrao, novo):
 def main():
     if len(sys.argv) < 2 or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
         sys.exit(__doc__)
-    v = sys.argv[1]
-    notas = sys.argv[2] if len(sys.argv) > 2 else f"Versão {v}"
+    args = [a for a in sys.argv[1:] if a != "--teste"]
+    teste = "--teste" in sys.argv
+    v = args[0]
+    notas = args[1] if len(args) > 1 else f"Versão {v}"
+    def tupla(x): return tuple(int(n) for n in x.split("."))
+    atual = json.load(open(os.path.join(DESK, "src-tauri/tauri.conf.json"), encoding="utf-8"))["version"]
+    publicada = json.load(open(os.path.join(RAIZ, "dist/atualizacao/android.json"), encoding="utf-8"))["versao"]
+    if tupla(v) <= tupla(publicada):
+        sys.exit(f"A versão {v} precisa ser maior que a publicada ({publicada}), senão os apps não atualizam.")
+    if tupla(v) < tupla(atual):
+        sys.exit(f"A versão {v} é menor que a do código ({atual}).")
     for var in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
         if not os.environ.get(var):
             sys.exit(f"Falta a variável {var} (chave de atualização do Windows). Veja README.md.")
@@ -57,7 +70,13 @@ def main():
     json.dump(j, open(pj, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     trocar(os.path.join(DESK, "src-tauri/Cargo.toml"), r'^version = "[^"]+"', f'version = "{v}"')
     gradle = os.path.join(ANDR, "app/build.gradle")
-    codigo = int(re.search(r"versionCode (\d+)", open(gradle).read()).group(1)) + 1
+    codigo = int(re.search(r"versionCode (\d+)", open(gradle).read()).group(1))
+    if v != atual:  # versão nova: o Android exige versionCode maior
+        codigo += 1
+    # ?v= nos arquivos da interface: o WebView nunca usa CSS/JS antigo depois de atualizar
+    idx = os.path.join(RAIZ, "app-src/index.html")
+    h = open(idx, encoding="utf-8").read()
+    open(idx, "w", encoding="utf-8").write(re.sub(r"\?v=\d+\.\d+\.\d+", "?v=" + v, h))
     trocar(gradle, r"versionCode \d+", f"versionCode {codigo}")
     trocar(gradle, r'versionName "[^"]+"', f'versionName "{v}"')
 
@@ -71,6 +90,14 @@ def main():
     sh("npx cap sync android", RAIZ)
     sh("./gradlew assembleRelease", ANDR)
     apk = os.path.join(ANDR, "app/build/outputs/apk/release/app-release.apk")
+
+    if teste:
+        pasta = os.path.join(RAIZ, "dist-teste")
+        os.makedirs(pasta, exist_ok=True)
+        shutil.copy(exe, os.path.join(pasta, f"Pedidos-Dorneles-{v}-instalador.exe"))
+        shutil.copy(apk, os.path.join(pasta, f"Pedidos-Dorneles-{v}.apk"))
+        print(f"\nTeste pronto em dist-teste/ (versão {v}, Android versionCode {codigo}). Nada foi publicado.")
+        return
 
     # 4. dist/
     for f in glob.glob(os.path.join(RAIZ, "dist/windows/*.exe")) + glob.glob(os.path.join(RAIZ, "dist/android/*.apk")):

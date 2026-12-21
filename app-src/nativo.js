@@ -18,6 +18,14 @@
     if (externo(href)) { e.preventDefault(); window.abrirExterno(a.href); }
   });
 
+  // Nos apps não existe Service Worker: se sobrou algum de versões antigas
+  // (ou do site), remove junto com o cache, para o visual novo sempre aparecer.
+  if (window.__TAURI__ || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations)
+      navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+    if (window.caches && caches.keys) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+  }
+
   window.NATIVO = {
     plataforma: window.__TAURI__ ? 'windows' : (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? 'android' : 'web')
   };

@@ -1,6 +1,6 @@
 [package]
 name = "pedidos-dorneles"
-version = "1.0.1"
+version = "1.0.2"
 description = "Pedidos Dorneles - Dorneles Mango Hidráulica"
 authors = ["Dorneles Mango Hidráulica"]
 edition = "2021"
