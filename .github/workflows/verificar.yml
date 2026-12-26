@@ -31,13 +31,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0"'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
       - run: npm ci
       - run: npm run recursos
       - run: node scripts/preparar-teste.cjs
       - run: npx cap sync android
       - run: bash gradlew assembleDebug
         working-directory: apps/android
+      - run: |
+          apk=apps/android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep '^package:' | grep -F 'com.dornelesmango.pedidos.teste' | grep -F '1.1.0'
+          sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android-teste
@@ -58,6 +63,11 @@ jobs:
       - run: node scripts/preparar-teste.cjs
       - run: npm run tauri -- build --bundles nsis
         working-directory: apps/desktop
+      - run: |
+          $exe = Get-Item apps/desktop/src-tauri/target/release/bundle/nsis/*.exe -ErrorAction Stop
+          if (!$exe -or $exe.Length -lt 100000) { throw 'Instalador ausente ou incompleto' }
+          $exe.Name
+          (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
       - uses: actions/upload-artifact@v4
         with:
           name: windows-teste
