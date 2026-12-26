@@ -1,4 +1,10 @@
 .env
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+*.key
 .env.*
 *.zip
 node_modules/

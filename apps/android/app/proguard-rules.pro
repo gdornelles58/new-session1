@@ -20,5 +20,6 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
+-keep class com.dornelesmango.pedidos.RelatorioPlugin { *; }
 # Plugin de atualização (chamado pelo JavaScript)
 -keep class com.dornelesmango.pedidos.AtualizadorPlugin { *; }

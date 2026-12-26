@@ -1,6 +1,6 @@
 /* Leitura de várias fotos de terminais de uma vez.
    Usado pelo protótipo e pela versão com servidor.
-   Lote({ root, read, onAdd, convert })
+   Lote({ root, read, onAdd, convert, corrigir, associar })
      read(foto) -> Promise<{codigo, origem, confianca, observacao}>   foto = {blob, b64}
      onAdd(itens) recebe [{nosso, forn, desc, qtd}] */
 (function () {
@@ -48,12 +48,13 @@
     const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
     const t = document.createElement('canvas'); const ts = 168 / Math.max(c.width, c.height);
     t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
-    return { blob, b64, thumb: t.toDataURL('image/jpeg', 0.7) };
+    return { blob, b64, canvas:c, thumb: t.toDataURL('image/jpeg', 0.7) };
   }
 
   window.prepararFoto = preparar; // usado também pela aba Engates / Pinos
   window.Lote = function ({ root, read, onAdd, convert }) {
-    let seq = 0;
+    let seq = 0, barras=false;
+    const vistas=new Set();
     const items = []; // {id, foto, thumb, estado, codigo, info, qtd}
     root.innerHTML = `
       <div class="lote-btns">
@@ -70,7 +71,7 @@
     function addFiles(files) {
       for (const f of files) {
         if (!f.type.startsWith('image/')) continue;
-        const it = { id: ++seq, file: f, estado: 'fila', codigo: '', qtd: '' };
+        const it = { id: ++seq, barras, file: f, estado: 'fila', codigo: '', qtd: '' };
         items.push(it); draw(it, true);
       }
       pump(); foot();
@@ -82,12 +83,25 @@
         it.estado = 'lendo'; rodando++; draw(it);
         (async () => {
           try {
-            if (!it.foto) { it.foto = await preparar(it.file); it.thumb = it.foto.thumb; draw(it); }
-            const r = await read(it.foto);
-            it.info = r || {};
+            if (!it.foto) { it.foto = await preparar(it.file); if(!items.includes(it)) throw Error(); it.thumb = it.foto.thumb; draw(it); }
+            const chave=(it.barras?'b':'f')+it.foto.b64;
+            if(vistas.has(chave))throw Error('Foto repetida neste lote.');
+            vistas.add(chave); it.chave=chave;
+            let r = it.barras ? await Operacao.barras(it.foto.canvas) : await read(it.foto);
+            if(!items.includes(it))throw Error();
+            if(it.barras&&r?.codigo){
+              it.barra=r.codigo;
+              const associado=associar(it.barra);
+              if(associado)r={...r,codigo:associado};
+            }
+            for(const extra of (r?.etiquetas||[]).slice(1,20)){
+              const outra={id:++seq,estado:'lido',codigo:extra.codigo,info:extra,thumb:it.thumb,foto:it.foto,qtd:''};
+              items.push(outra);draw(outra);
+            }
+            it.info = r || {};delete it.foto.canvas;
             if (r?.codigo && !it.editado) it.codigo = r.codigo;
             it.estado = r?.codigo ? 'lido' : 'naolido';
-          } catch (e) { it.estado = 'erro'; it.erro = e?.message || 'Não foi possível ler.'; }
+          } catch (e) { if(it.foto)delete it.foto.canvas;it.estado = 'erro'; it.erro = e?.message || 'Não foi possível ler.'; }
           rodando--; if (items.includes(it)) draw(it); foot(); pump();
         })();
       }
@@ -99,8 +113,9 @@
       if (it.estado === 'manual') return ['', 'Digite o código da caixinha'];
       if (it.estado === 'erro') return ['err', esc(it.erro) + ' Digite o código.'];
       if (it.estado === 'naolido') return ['warn', 'Não consegui ler. ' + esc(it.info?.observacao || '') + ' Digite o código.'];
+      if(it.barra)return ['ok','Código de barras · '+esc(it.barra)+(it.barra===it.codigo && convert(it.codigo)?.err?' · informe o código do terminal':'')];
       const pct = Math.round((it.info?.confianca || 0) * 100);
-      return [pct >= 70 ? 'ok' : 'warn', `${it.info?.origem === 'peca' ? 'Identificado pela peça' : 'Lido da etiqueta'} · confiança ${pct}%${pct < 70 ? '. Confira!' : ''}`];
+      return [pct >= 85 ? 'ok' : pct>=70?'warn':'err', `${it.info?.origem === 'peca' ? 'Identificado pela peça' : 'Lido da etiqueta'} · confiança ${pct}%${pct < 70 ? '. Confira!' : ''}`];
     }
     function convHtml(it) {
       const r = convert(it.codigo);
@@ -125,13 +140,13 @@
       el.querySelector('[data-cv]').innerHTML = convHtml(it);
       if (novo && it.estado === 'manual') cod.focus();
     }
-    function validos() { return items.filter(it => { const r = convert(it.codigo); return r && !r.err && parseInt(it.qtd, 10) > 0; }); }
+    function validos() { return items.filter(it => { const r = convert(it.codigo); return r && !r.err && Pedidos.qtd(it.qtd) && !["lendo","fila"].includes(it.estado); }); }
     function foot() {
       const v = validos().length, lendo = items.filter(x => x.estado === 'fila' || x.estado === 'lendo').length;
-      const semQtd = items.filter(it => { const r = convert(it.codigo); return r && !r.err && !(parseInt(it.qtd, 10) > 0); }).length;
+      const semQtd = items.filter(it => { const r = convert(it.codigo); return r && !r.err && !(Pedidos.qtd(it.qtd)); }).length;
       const b = $('[data-addall]'); b.disabled = !v; b.textContent = v ? `Adicionar ${v} ${v > 1 ? 'itens' : 'item'} ao pedido` : 'Adicionar ao pedido';
       $('[data-clear]').hidden = !items.length;
-      $('[data-resumo]').textContent = [lendo ? `lendo ${lendo} foto${lendo > 1 ? 's' : ''}…` : '', semQtd ? `${semQtd} sem quantidade` : ''].filter(Boolean).join(' · ');
+      $('[data-resumo]').textContent = [lendo ? `lendo ${lendo} foto${lendo > 1 ? 's' : ''}…` : '', semQtd ? `${semQtd} com quantidade inválida` : ''].filter(Boolean).join(' · ');
     }
 
     list.addEventListener('input', e => {
@@ -148,9 +163,10 @@
         q.value = v || ''; if (it) it.qtd = q.value; foot(); return;
       }
       if (!e.target.closest('[data-rm]')) return; const el = e.target.closest('.lote-item');
-      const i = items.findIndex(x => x.id == el.dataset.id); if (i >= 0) items.splice(i, 1); el.remove(); foot();
+      const i = items.findIndex(x => x.id == el.dataset.id); if(i>=0){vistas.delete(items[i].chave);items.splice(i,1)} el.remove(); foot();
     });
-    $('[data-cam]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    $('[data-cam]').onchange = e => { addFiles(e.target.files); barras=false; e.target.value = ''; };
+    $('[data-cam]').oncancel=()=>{barras=false};
     $('[data-gal]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
     $('[data-man]').onclick = () => { const it = { id: ++seq, estado: 'manual', codigo: '', qtd: '' }; items.push(it); draw(it, true); foot(); };
     const drop = $('[data-drop]');
@@ -159,11 +175,26 @@
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
     $('[data-addall]').onclick = () => {
       const v = validos(); if (!v.length) return;
-      onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: parseInt(it.qtd, 10) }; }));
+      for(const it of v){
+        const r=convert(it.codigo);
+        if((it.info?.codigo && !(it.info.confianca>=.7)) || !r.noCatalogo){
+          if(!confirm(r.forn+' · '+it.qtd+' un.\n'+(!r.noCatalogo?'Medida fora do catálogo. ':'')+(it.info?.codigo && !(it.info.confianca>=.7)?'Leitura com baixa confiança. ':'')+'Conferiu a peça e deseja adicionar?'))return;
+        }
+      }
+      if(!onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: Pedidos.qtd(it.qtd) }; }),v.map(it=>it.thumb)))return;
+      for(const it of v)if(it.barra && it.editado && it.codigo!==it.barra && confirm('Associar '+it.barra+' a '+it.codigo+' nas próximas leituras desta conta neste aparelho?'))associar(it.barra,it.codigo);
+      for(const it of v)if(!it.barras && it.info?.codigo && it.info.codigo!==it.codigo) corrigir(it.info,it.codigo);
       for (const it of v) { items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
-      foot();
+      if(!items.length)vistas.clear();foot();
     };
-    $('[data-clear]').onclick = () => { items.length = 0; list.innerHTML = ''; foot(); };
-    return { addFiles };
+    $('[data-clear]').onclick = () => { vistas.clear();barras=false;items.length = 0; list.innerHTML = ''; foot(); };
+    list.addEventListener('click',e=>{
+      if(!e.target.matches('[data-img] img'))return;
+      const it=items.find(x=>x.id==e.target.closest('[data-id]').dataset.id);
+      if(it?.foto)Operacao.ampliar('data:image/jpeg;base64,'+it.foto.b64);
+    });
+    return { addFiles, reset:()=> $('[data-clear]').click(), camera(scan){barras=scan;$('[data-cam]').click()}, manual(codigo){
+      $('[data-man]').click();const el=list.lastElementChild.querySelector('[data-cod]');el.value=codigo;el.dispatchEvent(new Event('input',{bubbles:true}));list.lastElementChild.querySelector('[data-qtd]').focus();
+    }};
   };
 })();

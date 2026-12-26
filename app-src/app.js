@@ -54,9 +54,29 @@ let ST = null; // estado do usuário (meu_estado)
 let idleT, beatT;
 function touch() { if (!ST) return; clearTimeout(idleT); idleT = setTimeout(() => sair('Sessão encerrada por inatividade.'), 15 * 60000); }
 ['pointerdown', 'keydown'].forEach(e => addEventListener(e, touch, true));
-async function sair(note) {
-  ST = null; cart = []; clearInterval(beatT); clearTimeout(idleT);
-  await sb.auth.signOut().catch(() => {});
+function limparSessao(note) {
+  PRIV_TXT='';
+  for(const form of document.forms)form.reset();
+  if(ST?.uid)try{
+    for(const k of ['terminais','engates'])localStorage.removeItem(chave(k));
+    if(note==='Conta excluída.'){
+      for(const k of ['favoritos','barras'])localStorage.removeItem(chave(k));
+      localStorage.removeItem('dorneles:fila:'+ST.uid);
+    }
+  }catch{Operacao.erro('armazenamento')}
+  ST = null; cart = []; ORDERS=[];PD_USERS=null;ED=null;anterior=null;pagina=0;consulta++;fila=null;
+  miniaturas.clear();operacao.reset();lote.reset();Eng.reset();$('painel').close();show($('rede'),false);
+  for(const id of ['tObs','edObs','pdDe','pdAte','buscaTerm'])$(id).value='';
+  for(const id of ['adUsers','adLog','adStats','privData','secAd','secHome','secLink','edInfo','cart','doneTxt','edItens','homeOrders','pdLista','pdFunc','pdResumo','pdPag','homePag','pdMsg','adMsg','fila','noticia','metricas','achados','conteudo','cartMsg','syncMsg'])$(id).replaceChildren();
+  $('doneWa').removeAttribute('href');
+  $('totalCart').textContent='Carrinho';$('pendentes').open=false;$('desfazer').hidden=true;
+  clearInterval(beatT); clearTimeout(idleT);
+  view('welcome');show($('btnSair'),false);$('whoami').textContent='';
+}
+async function sair(note){
+  limparSessao(note);
+  await sb.auth.signOut({scope:'local'}).catch(()=>{});
+  if(ST)return;
   show($('btnSair'), false); $('whoami').textContent = '';
   if (note) { openAuth('login'); msg($('lgMsg'), note, 'warn'); } else view('welcome');
 }
@@ -136,10 +156,14 @@ async function posLogin(fromLoginForm) {
     await sb.auth.signOut(); openAuth('login');
     return msg($('lgMsg'), 'Contas de empresa foram desativadas. Entre com a sua conta de funcionário.');
   }
-  ST = data; touch();
-  const { data: { user } } = await sb.auth.getUser(); ST.email = user?.email; ST.phone = user?.phone;
+  if(ST)limparSessao();
+  const estado=ST=data;touch();
+  const { data: { user } } = await sb.auth.getUser(); if(ST!==estado)return;
+  if(!user)return sair('Não foi possível confirmar a conta.');
+  ST.uid=user.id;ST.email=user.email;ST.phone=user.phone;
+  if(ST.ativo) iniciarPedidos(estado);
   show($('btnSair'), true); $('whoami').textContent = ST.nome;
-  clearInterval(beatT); sb.rpc('heartbeat'); beatT = setInterval(() => { sb.rpc('heartbeat'); if (ST && ST.admin) checarAguardando(); }, 60000);
+  clearInterval(beatT); sb.rpc('heartbeat').then(()=>{}); beatT = setInterval(() => { fila?.sincronizar();operacao.notificar(); sb.rpc('heartbeat').then(()=>{}); if (ST && ST.admin) checarAguardando(); }, 60000);
   route(true);
 }
 $('f2fa').onsubmit = async e => {
@@ -227,6 +251,7 @@ $('fgLinkBtn').onclick = () => usarLinkColado($('fgLink').value, $('fgLinkMsg'))
 const veioDeLink = /access_token|error_description/.test(location.hash);
 let recuperando = false;
 sb.auth.onAuthStateChange(ev => {
+  if(ev==='SIGNED_OUT'&&ST){limparSessao();return}
   if (ev === 'PASSWORD_RECOVERY') { recuperando = true; setTimeout(pedirNovaSenha, 0); }
   else if (ev === 'SIGNED_IN' && veioDeLink) setTimeout(() => { if (!recuperando && !ST) { history.replaceState(null, '', location.pathname); posLogin(false); } }, 400);
 });
@@ -268,29 +293,49 @@ function renderLink() {
   msg($('lkStatus'), 'Assim que o administrador liberar, esta tela muda sozinha (ou saia e entre de novo).', 'warn');
   renderSec($('secLink'));
 }
-setInterval(async () => { if (ST && !$('v-link').classList.contains('hide')) { const { data } = await sb.rpc('meu_estado'); if (data && data.ativo !== ST.ativo) { Object.assign(ST, data); route(); } } }, 30000);
+setInterval(async () => { if (ST && !$('v-link').classList.contains('hide')) { const { data } = await sb.rpc('meu_estado'); if (data && ST && data.ativo !== ST.ativo) { Object.assign(ST, data); if(ST.ativo)iniciarPedidos(ST);route(); } } }, 30000);
 
 /* ---------- pedidos ---------- */
-let ORDERS = [];
-// O banco (RLS) já garante: funcionário recebe só os próprios pedidos; administrador recebe todos.
-async function loadOrders(f = {}) {
-  let q = sb.from('pedidos').select('id,user_id,autor_nome,categoria,itens,obs,criado_em,editado_em,editado_por').order('criado_em', { ascending: false }).limit(500);
-  if (f.user) q = q.eq('user_id', f.user);
-  if (f.de) q = q.gte('criado_em', new Date(f.de + 'T00:00:00').toISOString());
-  if (f.ate) q = q.lte('criado_em', new Date(f.ate + 'T23:59:59.999').toISOString());
-  const { data, error } = await q;
-  ORDERS = error ? [] : data; return ORDERS;
+let ORDERS=[], pagina=0,consulta=0;
+async function carregarPagina(admin){
+  const token=++consulta;
+  const el=$(admin?'pdLista':'homeOrders'), nav=$(admin?'pdPag':'homePag');
+  const f=admin?{user:$('pdFunc').value,de:$('pdDe').value,ate:$('pdAte').value}:{};
+  ORDERS=[];nav.replaceChildren();el.textContent='Carregando pedidos…';
+  if(admin){$('pdResumo').textContent='';$('pdCopiar').disabled=$('pdWa').disabled=true}
+  const {data,error,count}=await operacao.pagina(f,pagina);
+  if(token!==consulta)return;
+  if(error){
+    el.innerHTML='<p role="alert">Não foi possível consultar os pedidos. Verifique a conexão.</p><button>Tentar novamente</button>';
+    el.querySelector('button').onclick=()=>carregarPagina(admin);el.onclick=null;return;
+  }
+  if(pagina&&!data.length){pagina--;return carregarPagina(admin)}
+  ORDERS=data;
+  el.innerHTML=ordersTable(data);bindOrders(el);
+  nav.innerHTML='<button>Anterior</button> Página '+(pagina+1)+' de '+Math.max(1,Math.ceil(count/30))+' <button>Próxima</button>';
+  nav.firstElementChild.disabled=!pagina;nav.lastElementChild.disabled=(pagina+1)*30>=count;
+  nav.firstElementChild.onclick=()=>{pagina--;carregarPagina(admin)};
+  nav.lastElementChild.onclick=()=>{pagina++;carregarPagina(admin)};
+  if(admin){
+    $('pdResumo').textContent=count+' pedidos no filtro · '+data.flatMap(o=>o.itens).reduce((s,i)=>s+Number(i.qtd),0)+' peças nesta página';
+    $('pdCopiar').disabled=$('pdWa').disabled=!data.length;
+  }
 }
 function ordersTable(list) {
   if (!list.length) return '<p class="mute">Nenhum pedido ainda.</p>';
   const emp = ST && ST.admin;
   return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>${emp ? 'Ações' : 'Ver'}</th></tr></thead><tbody>${list.map(o =>
-    `<tr><td>${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.categoria === 'engates' ? '<span class="pill eg-pill">Engates / Pinos</span><br>' : ''}${o.itens.map(i => esc(i.qtd + '× ' + (o.categoria === 'engates' ? (i.ref ? 'Ref. ' + i.ref : 'Cód. ' + (i.cod || i.forn)) : i.forn))).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
+    `<tr><td>${operacao.etapa(o,emp)}${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.categoria === 'engates' ? '<span class="pill eg-pill">Engates / Pinos</span><br>' : ''}${o.itens.map(i => esc(i.qtd + '× ' + (o.categoria === 'engates' ? (i.ref ? 'Ref. ' + i.ref : 'Cód. ' + (i.cod || i.forn)) : i.forn))).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-repetir="${esc(o.id)}">Repetir</button><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
 }
 function bindOrders(el) {
   el.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
-    const o = ORDERS.find(x => x.id === (b.dataset.o || b.dataset.ed || b.dataset.del)); if (!o) return;
+    const o = ORDERS.find(x => x.id === (b.dataset.repetir || b.dataset.o || b.dataset.ed || b.dataset.del)); if (!o) return;
+    if(b.dataset.repetir){
+      if(o.categoria==='engates')return Eng.restaurar(o.itens,o.obs||'',true);
+      if(cart.length&&!confirm('Substituir o carrinho atual?'))return;
+      miniaturas.clear();anterior=null;cart=structuredClone(o.itens);$('tObs').value=o.obs||'';openTerm();return;
+    }
     if (b.dataset.o) return showDone(o, false);
     if (b.dataset.ed) return abrirEdicao(o);
     if (b.dataset.del) {
@@ -352,7 +397,7 @@ function desenharEdicao() {
 $('edItens').addEventListener('input', e => {
   const c = e.target.dataset.c, q = e.target.dataset.q;
   if (c != null) { ED.linhas[c].codigo = e.target.value; $('edI' + c).innerHTML = linhaInfo(ED.linhas[c]); }
-  if (q != null) ED.linhas[q].qtd = parseInt(e.target.value, 10) || 0;
+  if (q != null) ED.linhas[q].qtd = Pedidos.qtd(e.target.value);
 });
 $('edItens').addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { ED.linhas.splice(+x.dataset.x, 1); desenharEdicao(); } });
 $('edAdd').onclick = () => { ED.linhas.push({ codigo: '', nosso: '', forn: '', desc: '', qtd: 1 }); desenharEdicao(); $('edC' + (ED.linhas.length - 1)).focus(); };
@@ -369,12 +414,15 @@ $('edSalvar').onclick = async () => {
   } else
   for (const [n, l] of ED.linhas.entries()) {
     const r = convert(l.codigo);
+    if(!r)return msg(M,'Item '+(n+1)+': digite o código.');
+    if(!r.err&&!r.noCatalogo&&!confirm(r.forn+' fora do catálogo. Confirmar?'))return;
     if (r.err) return msg(M, `Item ${n + 1}: ${r.err}`);
     if (!(l.qtd >= 1 && l.qtd <= 999999)) return msg(M, `Item ${n + 1}: quantidade inválida.`);
     const nosso = r.forn === l.forn && l.nosso ? l.nosso : (r.nosso || l.codigo.trim().toUpperCase());
     const ex = itens.find(i => i.forn === r.forn);
     if (ex) ex.qtd += l.qtd; else itens.push({ nosso, forn: r.forn, desc: r.desc || '', qtd: l.qtd });
   }
+  if(Pedidos.validar(itens))return msg(M,Pedidos.validar(itens));
   $('edSalvar').disabled = true;
   const { error } = await sb.rpc('editar_pedido', { p_id: ED.id, p_itens: itens, p_obs: $('edObs').value.trim() });
   $('edSalvar').disabled = false;
@@ -385,13 +433,15 @@ async function renderHome() {
   view('home');
   $('homeTitle').textContent = 'Olá, ' + ST.nome.split(' ')[0]; $('homeSub').textContent = EMPRESA + ' · escolha a categoria.';
   renderCats($('catsHome'), k => (k === 'eng' ? openEngates() : openTerm()));
-  $('homeOrders').innerHTML = ordersTable(await loadOrders()); bindOrders($('homeOrders'));
+  pagina=0;carregarPagina(false);
   renderSec($('secHome'));
 }
 
 /* ---------- segurança da conta ---------- */
 async function renderSec(el) {
+  const atual=ST;
   const { data: f } = await sb.auth.mfa.listFactors();
+  if(!atual||atual!==ST)return;
   const fac = f?.totp?.find(x => x.status === 'verified');
   el.innerHTML = `<h3>Segurança e privacidade</h3>
     <p>Verificação em duas etapas: <b>${fac ? 'ativada' : 'desativada'}</b></p>
@@ -451,11 +501,13 @@ function fmtDado(k, v) {
   return String(v ?? '');
 }
 async function openPriv() {
+  const atual=ST;
   view('priv'); msg($('privMsg'), ''); msg($('privCopyMsg'), '');
   const L = { cpf: 'CPF', nascimento: 'Nascimento', celular: 'Celular', cargo: 'Cargo', razao: 'Razão social', cnpj: 'CNPJ', ie: 'Inscrição estadual', endereco: 'Endereço', telefone: 'Telefone', responsavel: 'Responsável', cpf_responsavel: 'CPF do responsável' };
   let d = {};
   if (ST.tipo === 'pessoa') { const r = await sb.from('dados_pessoais').select('dados').maybeSingle(); d = r.data?.dados || {}; }
   else { const r = await sb.from('empresa_dados').select('dados').maybeSingle(); d = r.data?.dados || {}; }
+  if(!atual||atual!==ST)return;
   const linhas = [['Nome', ST.nome || ''], ['E-mail', ST.email || ''], ...Object.entries(d).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [L[k] || k, fmtDado(k, v)])];
   PRIV_TXT = linhas.map(([k, v]) => `${k}: ${v}`).join('\n');
   $('privData').innerHTML = linhas.length ? linhas.map(([k, v]) => `<div class="dado"><dt>${esc(k)}</dt><dd>${esc(v) || '—'}</dd></div>`).join('') : '<div class="vazio">Nenhum dado encontrado.</div>';
@@ -488,39 +540,51 @@ $('privDel').onclick = async () => {
 };
 
 /* ---------- terminais ---------- */
-const { TABLE, DOUBLE, IMBMJ, convert } = window.CATALOGO;
-let cart = [];
-function openTerm() { view('term'); renderCart(); renderConvTable(); }
+const { CODES, TABLE, DOUBLE, IMBMJ, convert } = window.CATALOGO;
+let cart = [],anterior=null,fila=null;
+function openTerm() { view('term');buscarTerminal();renderCart(); renderConvTable(); }
 $('termBack').onclick = () => route();
 async function lerFoto(foto) {
   const { data, error } = await sb.functions.invoke('ler-foto', { body: { imagem: foto.b64, tipo: 'image/jpeg' } });
   if (error) { let t = 'Não foi possível ler a foto.'; try { t = (await error.context.json()).erro || t; } catch {} throw new Error(t); }
   return data;
 }
-Lote({ root: $('lote'), read: lerFoto, convert, onAdd: itens => {
-  for (const r of itens) { const ex = cart.find(i => i.forn === r.forn); if (ex) ex.qtd += r.qtd; else cart.push(r); }
-  renderCart(); msg($('cartMsg'), `${itens.length} ${itens.length > 1 ? 'itens adicionados' : 'item adicionado'} ao pedido.`, 'ok');
+const miniaturas=new Map();
+const lote=Lote({ associar:(barra,codigo)=>{
+  const dados=new Map(ler('barras',[]));
+  if(codigo){dados.set(barra,codigo);guardar('barras',[...dados])}
+  return dados.get(barra);
+},corrigir:(info,codigo)=>sb.from('correcoes_leitura').insert({sugerido:info.codigo,corrigido:codigo.slice(0,40),confianca:info.confianca}).then(({error})=>{if(error)Operacao.erro('correção')}),
+ root: $('lote'), read: lerFoto, convert, onAdd: (itens,fotos) => {
+  const juntos=Pedidos.consolidar([{categoria:"terminais",itens:[...cart,...itens]}]);
+  const erro=(cart.length&&Pedidos.validar(cart))||Pedidos.validar(juntos);
+  if(erro){alert(erro);return false}
+  itens.forEach((i,n)=>{if(fotos[n])miniaturas.set(i.forn,fotos[n])});
+  cart=juntos;
+  anterior=null;renderCart(); msg($('cartMsg'), `${itens.length} ${itens.length > 1 ? 'itens adicionados' : 'item adicionado'} ao pedido.`, 'ok');return true;
 } });
 function renderCart() {
-  const el = $('cart'); $('btnFechar').disabled = !cart.length;
+  const el = $('cart'); atualizarCart();
   if (!cart.length) { el.innerHTML = '<p class="mute">Nenhum item ainda.</p>'; return; }
   el.innerHTML = `<table class="stack"><thead><tr><th>Código</th><th>Qtd</th><th></th></tr></thead><tbody>${cart.map((i, n) =>
-    `<tr><td><b>${esc(i.forn)}</b>${Prefs.descCarrinho() ? `<br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small>` : ''}</td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${i.qtd}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
-  el.oninput = e => { const n = e.target.dataset.q; if (n != null) { const v = parseInt(e.target.value, 10); if (v > 0) cart[n].qtd = v; } };
+    `<tr><td>${miniaturas.has(i.forn)?'<img width="68" height="50" alt="Terminal" src="'+esc(miniaturas.get(i.forn))+'"><br>':''}<b>${esc(i.forn)}</b>${Prefs.descCarrinho() ? `<br><small>${esc(i.desc)} · caixinha: ${esc(i.nosso)}</small>` : ''}</td><td><div class="qtd-step"><button type="button" data-qs="-1" data-n="${n}" aria-label="Diminuir quantidade">−</button><input type="number" min="1" value="${esc(i.qtd)}" data-q="${n}" aria-label="Quantidade" inputmode="numeric"><button type="button" data-qs="1" data-n="${n}" aria-label="Aumentar quantidade">+</button></div></td><td><button data-r="${n}">Remover</button></td></tr>`).join('')}</tbody></table>`;
+  el.oninput = e => { const n = e.target.dataset.q; if (n != null) { cart[n].qtd=Pedidos.qtd(e.target.value);atualizarCart(); } };
   el.onclick = e => {
     const s = e.target.closest('[data-qs]');
-    if (s) { const i = cart[s.dataset.n]; if (i) { i.qtd = Math.min(999999, Math.max(1, i.qtd + Number(s.dataset.qs))); el.querySelector(`[data-q="${s.dataset.n}"]`).value = i.qtd; } return; }
-    const n = e.target.dataset.r; if (n != null) { cart.splice(n, 1); renderCart(); }
+    if (s) { const i = cart[s.dataset.n]; if (i) { i.qtd = Math.min(999999, Math.max(1, i.qtd + Number(s.dataset.qs))); el.querySelector(`[data-q="${s.dataset.n}"]`).value = i.qtd; atualizarCart(); } return; }
+    const n = e.target.dataset.r; if (n != null) { anterior=cart.splice(n, 1)[0];renderCart(); }
   };
 }
-$('btnLimpar').onclick = () => { cart = []; renderCart(); };
-$('btnFechar').onclick = async () => {
-  if (!cart.length) return; $('btnFechar').disabled = true;
-  const { data: id, error } = await sb.rpc('criar_pedido', { p_itens: cart, p_obs: $('tObs').value.trim(), p_categoria: 'terminais' });
-  $('btnFechar').disabled = false;
-  if (error) return msg($('cartMsg'), tr(error));
-  cart = []; $('tObs').value = ''; renderCart();
-  await loadOrders(); const o = ORDERS.find(x => x.id === id); if (o) showDone(o, true);
+$('desfazer').onclick=()=>{if(anterior){const itens=Pedidos.consolidar([{categoria:'terminais',itens:[...cart,anterior]}]);if(Pedidos.validar(itens))return alert(Pedidos.validar(itens));cart=itens;anterior=null;renderCart()}};
+$('btnLimpar').onclick = () => { miniaturas.clear();cart = [];anterior=null;$('tObs').value='';renderCart(); };
+$('btnFechar').onclick=()=>{
+  if(Pedidos.validar(cart))return msg($('cartMsg'),Pedidos.validar(cart));
+  const obs=$('tObs').value.trim();
+  Operacao.abrir('Revisar pedido',cart.map(i=>'<p><b>'+esc(i.forn)+' · '+i.qtd+' un.</b><br>'+esc(i.desc)+'</p>').join('')+'<p>'+esc(obs)+'</p><button class="pri" id="confirmar">Confirmar envio</button>');
+  $('confirmar').onclick=()=>{
+    if(!enviar('terminais',cart,obs,$('cartMsg')))return;
+    $('painel').close();$('btnLimpar').click();
+  };
 };
 // Ex.: 01. Ref.: 0503030041 | Cód.: 6021800017 — Ponta de eixo entalhada 7/8" X 7/8" - 13 estrias (10 unidades)
 const unidades = q => `(${q} ${+q === 1 ? 'unidade' : 'unidades'})`;
@@ -543,24 +607,29 @@ function renderConvTable() {
 }
 
 /* ---------- todos os pedidos (administrador) ---------- */
-let PD_USERS = null;
-async function renderPedidos() {
-  view('pedidos'); msg($('pdMsg'), ''); avisoAguardando();
-  if (!PD_USERS) {
-    const { data } = await sb.rpc('admin_painel');
-    PD_USERS = data?.pessoas || [];
-    const atual = $('pdFunc').value;
-    $('pdFunc').innerHTML = '<option value="">Todos</option>' + PD_USERS.map(p => `<option value="${esc(p.id)}">${esc(p.nome)}${p.voce ? ' (você)' : ''}</option>`).join('');
-    $('pdFunc').value = atual;
+let PD_USERS=null;
+async function renderPedidos(){
+  const atual=ST;
+  if(!atual?.admin)return;
+  view('pedidos');msg($('pdMsg'),'');avisoAguardando();
+  pagina=0;operacao.limparSelecao();
+  carregarPagina(true);
+  if(!PD_USERS){
+    const {data,error}=await sb.rpc('admin_painel');
+    if(ST!==atual)return;
+    if(error)msg($('pdMsg'),'Falha ao carregar funcionários.');
+    else {
+      PD_USERS=data.pessoas||[];
+      const escolhido=$('pdFunc').value;
+      $('pdFunc').innerHTML='<option value="">Todos</option>'+PD_USERS.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.nome)+'</option>').join('');
+      $('pdFunc').value=escolhido;
+      if($('pdFunc').selectedIndex<0){$('pdFunc').selectedIndex=0;carregarPagina(true)}
+    }
   }
-  const list = await loadOrders({ user: $('pdFunc').value, de: $('pdDe').value, ate: $('pdAte').value });
-  const pecas = list.reduce((s, o) => s + o.itens.reduce((a, i) => a + (+i.qtd || 0), 0), 0);
-  $('pdResumo').textContent = `${list.length} ${list.length === 1 ? 'pedido' : 'pedidos'} · ${pecas} ${pecas === 1 ? 'peça' : 'peças'}${list.length === 500 ? ' (mostrando os 500 mais recentes)' : ''}`;
-  $('pdLista').innerHTML = ordersTable(list); bindOrders($('pdLista'));
-  $('pdCopiar').disabled = $('pdWa').disabled = !list.length;
+  operacao.dashboard(PD_USERS);
 }
-['pdFunc', 'pdDe', 'pdAte'].forEach(id => $(id).addEventListener('change', () => renderPedidos()));
-$('pdLimpar').onclick = () => { $('pdFunc').value = $('pdDe').value = $('pdAte').value = ''; renderPedidos(); };
+['pdFunc','pdDe','pdAte'].forEach(id=>$(id).onchange=()=>renderPedidos());
+$('pdLimpar').onclick=()=>{$('pdFunc').value=$('pdDe').value=$('pdAte').value='';renderPedidos()};
 const textoLista = () => ORDERS.map(orderText).join('\n\n----------\n\n');
 $('pdCopiar').onclick = async () => { try { await navigator.clipboard.writeText(textoLista()); msg($('pdMsg'), `${ORDERS.length} ${ORDERS.length === 1 ? 'pedido copiado' : 'pedidos copiados'}.`, 'ok'); } catch { msg($('pdMsg'), 'Não foi possível copiar.'); } };
 $('pdWa').onclick = () => {
@@ -595,7 +664,9 @@ function adConta(c) {
 async function renderAdmin() {
   if (adOcupado) return;
   view('admin');
+  const adm=ST;
   const { data: A, error } = await sb.rpc('admin_painel');
+  if(!adm||adm!==ST)return;
   if (error) { $('adStats').innerHTML = `<div class="msg err">${esc(tr(error))}</div>`; return; }
   PD_USERS = null;
   ST.aguardando = A.aguardando || 0; renderNav('admin'); avisoAguardando();
@@ -656,10 +727,79 @@ setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAd
 
 /* ---------- início ---------- */
 /* ---------- engates / pinos (engates.js) ---------- */
-const Eng = window.Engates({ $, esc, msg, show, view, sb, tr, loadOrders, showDone, route, orders: () => ORDERS });
+const Eng = window.Engates({ $, esc, msg, show, view, sb,tr,route,enviar,fav,ativo:()=>ST?.ativo,salvar:linhas=>guardar('engates',{linhas,obs:$('egObs').value}) });
 delete window.Engates;
 function openEngates() { return Eng.open(); }
 
+const operacao=Operacao.iniciar({sb,esc,$,estado:()=>ST,orders:()=>ORDERS,renderPedidos,fmtDate});
+const chave=k=>'dorneles:'+ST.uid+':'+k;
+function guardar(k,v){
+  if(!ST?.uid)return;
+  try{localStorage.setItem(chave(k),JSON.stringify(v))}
+  catch{ $('noticia').textContent='Armazenamento cheio. Rascunho não salvo.'}
+}
+function ler(k,padrao){try{return JSON.parse(localStorage.getItem(chave(k)))??padrao}catch{return padrao}}
+function fav(id,toggle){
+  const ids=new Set(ler('favoritos',[]));
+  if(toggle){if(ids.has(id))ids.delete(id);else ids.add(id);guardar('favoritos',[...ids])}
+  return ids.has(id);
+}
+function atualizarCart(){
+  const erro=Pedidos.validar(cart);
+  $('btnFechar').disabled=!!erro;
+  $('desfazer').hidden=!anterior;
+  $('totalCart').textContent='Carrinho · '+cart.reduce((s,i)=>s+Number(i.qtd),0)+' peças';
+  msg($('cartMsg'),cart.length?erro:'');
+  guardar('terminais',{itens:cart,obs:$('tObs').value});
+}
+$('tObs').oninput=atualizarCart;
+$('camera').onclick=()=>lote.camera(false);
+$('barras').onclick=()=>lote.camera(true);
+$('totalCart').onclick=()=>$('cart').scrollIntoView({block:'center'});
+const catalogo=Object.entries(CODES).flatMap(([k,medidas])=>medidas.map(m=>convert(k+'-'+m)));
+function buscarTerminal(){
+  const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/-/g,' ');
+  const termos=norm($('buscaTerm').value).trim().split(/\s+/);
+  const favoritos=new Set(ler('favoritos',[]));
+  const lista=catalogo.filter(i=>termos.every(t=>norm([i.forn,i.nosso,i.desc,'multi conexões'].join(' ')).includes(t)))
+    .sort((a,b)=>Number(favoritos.has(b.forn))-Number(favoritos.has(a.forn)));
+  $('achados').innerHTML=lista.slice(0,30).map(i=>'<div class="resultado"><button data-f="'+esc(i.forn)+'" aria-label="Favorito">'+(fav(i.forn)?'★':'☆')+'</button><button data-add="'+esc(i.forn)+'">'+esc(i.nosso)+' · '+esc(i.forn)+'<small>'+esc(i.desc)+'</small></button></div>').join('')||'Nenhum resultado.';
+}
+$('buscaTerm').oninput=buscarTerminal;
+$('achados').onclick=e=>{
+  const d=e.target.closest('button')?.dataset;
+  if(d?.f){fav(d.f,true);buscarTerminal()}
+  if(d?.add)lote.manual(d.add);
+};
+function rede(t=''){
+  if(!fila)return;
+  const lista=fila.ler();
+  $('conexao').textContent=(navigator.onLine?'Online':'Offline')+' · '+lista.length+' pendente(s)';
+  $('syncMsg').textContent=t;
+  $('pendentes').hidden=!lista.length;
+  $('fila').textContent=lista.map(p=>p.p_itens.map(i=>i.qtd+' × '+i.forn).join(', ')).join(' | ');
+}
+function iniciarPedidos(estado){
+  show($('rede'),true);
+  const r=ler('terminais',{itens:[],obs:''});
+  cart=r.itens;$('tObs').value=r.obs;
+  const eg=ler('engates',null);
+  if(eg)Eng.restaurar(eg.linhas,eg.obs);
+  fila=Pedidos.fila(sb,estado.uid,()=>ST===estado,rede,o=>{
+    $('noticia').textContent=o.excluido?'Pedido já excluído pelo administrador.':'Pedido salvo · '+o.id.slice(0,8);
+    if(!o.excluido&&['term','engates'].includes(lastView)&&!$('painel').open&&!cart.length&&!document.querySelector('.lote-item')&&$('egBarra').classList.contains('hide'))showDone(o,true);
+    else if(['home','pedidos'].includes(lastView))carregarPagina(estado.admin);
+  });
+  rede();fila.sincronizar();operacao.notificar();
+}
+function enviar(cat,itens,obs,el){
+  try{fila.incluir(cat,itens,obs)}
+  catch(e){$('painel').close();msg(el,e.message);return false}
+  rede('Guardado para envio neste aparelho.');fila.sincronizar();return true;
+}
+$('sync').onclick=()=>fila?.sincronizar();
+addEventListener('online',()=>{rede();fila?.sincronizar()});
+addEventListener('offline',()=>rede('Sem conexão. Os envios ficarão na fila.'));
 (async () => {
   const { data: { session } } = await sb.auth.getSession();
   if (session && !veioDeLink) posLogin(false);

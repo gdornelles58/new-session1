@@ -142,7 +142,7 @@ Deno.serve(async (req) => {
         role: "user",
         content: [
           { type: "image", source: { type: "base64", media_type: tipo as "image/jpeg", data: imagem } },
-          { type: "text", text: PROMPT_FOTO },
+          { type: "text", text: PROMPT_FOTO + "\nSe houver várias etiquetas, devolva um objeto com a chave etiquetas contendo um array de até 20 objetos nesse mesmo formato, um por etiqueta visível. Não invente etiquetas." },
         ],
       }],
     });
@@ -151,14 +151,17 @@ Deno.serve(async (req) => {
     const texto = resp.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     const m = texto.match(/\{[\s\S]*\}/);
     if (!m) return json({ codigo: null, origem: "etiqueta", confianca: 0, observacao: "Não consegui ler o código." });
-    let r: { codigo?: unknown; origem?: unknown; confianca?: unknown; observacao?: unknown };
+    type Leitura = { codigo?: unknown; origem?: unknown; confianca?: unknown; observacao?: unknown };
+    let r: Leitura & { etiquetas?: Leitura[] };
     try { r = JSON.parse(m[0]); } catch { return json({ codigo: null, origem: "etiqueta", confianca: 0, observacao: "Não consegui ler o código." }); }
-    return json({
+    const limpar = (r: Leitura) => ({
       codigo: typeof r.codigo === "string" ? r.codigo.slice(0, 40) : null,
       origem: r.origem === "peca" ? "peca" : "etiqueta",
       confianca: Math.max(0, Math.min(1, Number(r.confianca) || 0)),
       observacao: String(r.observacao ?? "").slice(0, 300),
     });
+    const etiquetas = Array.isArray(r?.etiquetas) ? r.etiquetas.filter(Boolean).slice(0,20).map(limpar) : [];
+    return json({...(etiquetas[0] || limpar(r || {})), etiquetas});
   } catch (e) {
     return erroAnthropic(e);
   }

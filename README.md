@@ -1,5 +1,7 @@
 # Pedidos Dorneles
 
+**Código da versão 1.1.0** · [Implantação, mudanças de banco e testes](VERSAO-1.1.md). Antes de instalar esta interface, aplique a migração 003 após a 002 e atualize a função de leitura de fotos.
+
 Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O funcionário fotografa a caixinha do terminal, o app lê o código e converte para o código do fornecedor (Multi Conexões), e o pedido fica salvo no Supabase.
 
 - **1 administrador** vê, edita e exclui **todos** os pedidos, com filtro por funcionário e data, copiar e WhatsApp, e libera ou suspende funcionários.

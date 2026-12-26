@@ -8,10 +8,11 @@
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
-<link rel="stylesheet" href="estilo.css?v=1.0.5">
+<link rel="stylesheet" href="estilo.css?v=1.1.0">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<script src="tema.js?v=1.0.5"></script>
+<script src="tema.js?v=1.1.0"></script>
+<link rel="stylesheet" href="operacao.css?v=1.1.0">
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
@@ -27,6 +28,8 @@
 </aside>
 <div id="pill"><div class="brand"><img class="marca" src="icones/marca.png" alt="" width="58" height="34"></div><nav id="pillNav" aria-label="Menu"></nav></div>
 <main>
+<div id="rede" class="hide"><span id="conexao"></span> <button class="mini" id="sync">Sincronizar</button> <span id="syncMsg" role="status"></span><details id="pendentes"><summary>Envios pendentes</summary><div id="fila"></div></details><div id="noticia" role="status"></div></div>
+<dialog id="painel"><button id="fecharPainel">Fechar</button><h2 id="titulo"></h2><div id="conteudo"></div></dialog>
 <div class="msg err" id="cfgMsg"></div>
 
 <!-- BOAS-VINDAS -->
@@ -183,7 +186,7 @@
   <h1 id="homeTitle">Novo pedido</h1>
   <p class="mute" id="homeSub"></p>
   <div class="cats" id="catsHome"></div>
-  <div class="card" style="margin-top:20px"><h3>Meus pedidos</h3><div id="homeOrders"></div></div>
+  <div class="card" style="margin-top:20px"><h3>Meus pedidos</h3><div id="homeOrders"></div><div class="row" id="homePag"></div></div>
   <div class="card" id="secHome"></div>
 </section>
 
@@ -193,15 +196,17 @@
   <p class="mute">O código da caixinha é lido e convertido para o código do fornecedor.</p>
   <div class="card">
     <h3>Fotos dos terminais</h3>
-    <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Cada foto vira uma linha: confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
+    <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Uma foto pode ter várias etiquetas. Para cada linha, confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
+    <details><summary>Buscar no catálogo e ver favoritos</summary><input id="buscaTerm" type="search" placeholder="Código, descrição ou fornecedor"><div id="achados"></div></details>
     <div id="lote"></div>
+    <div class="row atalhos"><button id="camera">+ Foto</button><button id="barras">Código de barras</button><button id="totalCart">Carrinho</button></div>
   </div>
   <div class="card">
     <h3>Itens do pedido</h3>
     <div id="cart"></div>
     <label for="tObs">Observação (opcional)</label><input id="tObs" maxlength="500">
     <div class="msg" id="cartMsg"></div>
-    <div class="row" style="margin-top:12px"><button class="pri" id="btnFechar" disabled>Gerar pedido</button><button id="btnLimpar">Limpar</button></div>
+    <div class="row" style="margin-top:12px"><button class="pri" id="btnFechar" disabled>Revisar pedido</button><button id="btnLimpar">Limpar</button><button id="desfazer" hidden>Desfazer</button></div>
   </div>
   <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
 </section>
@@ -228,6 +233,7 @@
   <div class="msg" id="egMsg"></div>
   <p class="mute eg-qtdres" id="egQtdRes"></p>
   <div class="eg-grade" id="egGrade"></div>
+  <button id="egDesfazer" hidden>Desfazer remoção</button>
   <div class="eg-barra hide" id="egBarra"><div><b id="egTot"></b><small id="egTot2"></small></div><button class="pri" type="button" id="egVer">Ver pedido</button></div>
 </section>
 
@@ -236,7 +242,7 @@
   <div class="card" style="max-width:760px;margin:0 auto">
     <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Conferir pedido</h2><span class="pill" id="egRevTot"></span></div>
     <p class="mute">Engates / Pinos · confira quantidade, Ref., código do fabricante e descrição.</p>
-    <div id="egRevLista"></div>
+    <button id="egRevDesfazer" hidden>Desfazer remoção</button><div id="egRevLista"></div>
     <label for="egObs">Observação (opcional)</label><input id="egObs" maxlength="500">
     <div class="msg" id="egRevMsg"></div>
     <div class="row" style="margin-top:12px"><button class="pri" type="button" id="egEnviar">Enviar pedido</button><button type="button" id="egRevVoltar">Continuar escolhendo</button></div>
@@ -272,7 +278,9 @@
 <section id="v-pedidos" class="hide">
   <h1>Pedidos</h1>
   <p class="mute">Todos os pedidos de todos os funcionários. Só você (administrador) vê esta tela.</p>
-  <div class="msg warn aguarda hide" id="pdAguarda" role="status"></div>
+  <div id="metricas"></div>
+<div class="row" id="rapidos"><button data-dias="0">Hoje</button><button data-dias="-1">Ontem</button><button data-dias="7">7 dias</button><button data-dias="30">30 dias</button><button id="estoque">Estoque e fornecedores</button><button id="eventos">Histórico</button><button id="qualidade">Diagnóstico</button></div>
+<div class="msg warn aguarda hide" id="pdAguarda" role="status"></div>
   <div class="card">
     <div class="filtros">
       <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
@@ -282,10 +290,10 @@
     </div>
     <div class="row" style="justify-content:space-between;margin-top:14px">
       <span class="mute" id="pdResumo"></span>
-      <span class="row"><button id="pdCopiar" type="button">Copiar lista</button><button id="pdWa" type="button">Enviar lista por WhatsApp</button></span>
+      <span class="row"><button id="pdCopiar" type="button">Copiar página</button><button id="pdWa" type="button">Enviar página por WhatsApp</button></span>
     </div>
   </div>
-  <div class="card"><div class="msg" id="pdMsg"></div><div id="pdLista"></div></div>
+  <div class="card"><div class="msg" id="pdMsg"></div><div class="row"><button class="pri" id="agrupar">Consolidar compra</button><button id="excel">Excel</button><button id="pdf">PDF</button><span id="selecionados"></span><small>Excel e PDF usam a seleção ou a página atual.</small></div><div id="pdLista"></div><div class="row" id="pdPag"></div></div>
 </section>
 
 <!-- ADMIN -->
@@ -365,10 +373,11 @@
   <div class="card" style="max-width:760px;margin:0 auto">
     <h2>Política de privacidade</h2>
     <p><b>Quais dados:</b> nome, CPF, data de nascimento, celular, cargo e e-mail dos funcionários; pedidos feitos.</p>
-    <p><b>Para quê:</b> identificar quem faz cada pedido. Não vendemos nem compartilhamos dados com terceiros. As fotos enviadas para leitura do código não são guardadas.</p>
+    <p><b>Para quê:</b> identificar quem faz cada pedido. O serviço de IA recebe as fotos enviadas para reconhecimento. O app registra correções de códigos e a confiança da leitura sem salvar as fotos no banco. O leitor de barras funciona no aparelho.</p>
     <p><b>Quem vê:</b> cada funcionário vê os próprios dados e só os próprios pedidos. O administrador (o responsável pela Dorneles Mango Hidráulica) vê todos os pedidos e, de cada conta, o nome, o e-mail de login e a situação (liberada, online, último acesso, bloqueada). Ele não vê CPF, telefone, data de nascimento nem senha.</p>
+    <p>O aparelho mantém favoritos, rascunhos e pedidos pendentes por conta. Sair apaga os rascunhos. Pedidos confirmados sem conexão ficam na fila até a sincronização nessa conta. As últimas 30 falhas ficam no aparelho, sem conteúdo de pedidos. O administrador pode consultar o histórico de alterações, inclusive de pedidos excluídos.</p>
     <p><b>Onde ficam:</b> em banco de dados com criptografia em trânsito e em repouso, protegido por regras de acesso por usuário.</p>
-    <p><b>Responsável pelos dados (controlador):</b> <span id="polContato">Dorneles Mango Hidráulica, e-mail <a href="mailto:gdornelles58@gmail.com">gdornelles58@gmail.com</a>, telefone/WhatsApp <a href="tel:+5534996677465">(34) 99667-7465</a></span>.</p>
+    <p><b>Responsável pelos dados (controlador):</b> <span id="polContato">Dorneles Mango Hidráulica. Para solicitar atendimento, procure o administrador da empresa</span>.</p>
     <p><b>Seus direitos (LGPD, art. 18):</b> ver, copiar, corrigir e excluir seus dados a qualquer momento em "Meus dados".</p>
     <button id="polBack">Voltar</button>
   </div>
@@ -376,14 +385,16 @@
 </main>
 
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=1.0.5"></script>
-<script src="catalogo.js?v=1.0.5"></script>
-<script src="lote.js?v=1.0.5"></script>
-<script src="olho.js?v=1.0.5"></script>
-<script src="nav.js?v=1.0.5"></script>
-<script src="nativo.js?v=1.0.5"></script>
-<script src="atualizacao.js?v=1.0.5"></script>
-<script src="engates.js?v=1.0.5"></script>
-<script src="app.js?v=1.0.5"></script>
+<script src="config.js?v=1.1.0"></script>
+<script src="catalogo.js?v=1.1.0"></script>
+<script src="pedidos.js?v=1.1.0"></script>
+<script src="operacao.js?v=1.1.0"></script>
+<script src="lote.js?v=1.1.0"></script>
+<script src="olho.js?v=1.1.0"></script>
+<script src="nav.js?v=1.1.0"></script>
+<script src="nativo.js?v=1.1.0"></script>
+<script src="atualizacao.js?v=1.1.0"></script>
+<script src="engates.js?v=1.1.0"></script>
+<script src="app.js?v=1.1.0"></script>
 </body>
 </html>
