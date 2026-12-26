@@ -41,16 +41,34 @@ jobs:
       - run: |
           apk=apps/android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep '^package:' | grep -F 'com.dornelesmango.pedidos.teste' | grep -F '1.1.0'
+          version=$(node -p "require('./package.json').version")
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep '^package:' | grep -F 'com.dornelesmango.pedidos.teste' | grep -F "versionName='$version'"
+          unzip -p "$apk" assets/public/design.css | cmp - app-src/design.css
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android-teste
           path: apps/android/app/build/outputs/apk/debug/*.apk
+      - name: Preparar pacote oficial para assinatura local
+        run: |
+          git restore -- apps/android/app/build.gradle apps/android/app/src/main/res/values/strings.xml app-src/index.html app-src/atualizacao.js
+          npx cap sync android
+          cd apps/android
+          bash gradlew assembleRelease
+          sha256sum app/build/outputs/apk/release/*-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-para-assinar
+          path: apps/android/app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
   windows:
     if: github.event_name != 'pull_request'
     needs: testes
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        canal: [teste, manual]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -61,14 +79,21 @@ jobs:
       - run: npm ci
         working-directory: apps/desktop
       - run: node scripts/preparar-teste.cjs
+        if: matrix.canal == 'teste'
+      - name: Preparar instalador manual sem publicar no atualizador
+        if: matrix.canal == 'manual'
+        run: |
+          node -e "const p='./apps/desktop/src-tauri/tauri.conf.json'; const c=require(p); c.bundle.createUpdaterArtifacts=false; require('fs').writeFileSync(p,JSON.stringify(c))"
       - run: npm run tauri -- build --bundles nsis
         working-directory: apps/desktop
       - run: |
           $exe = Get-Item apps/desktop/src-tauri/target/release/bundle/nsis/*.exe -ErrorAction Stop
           if (!$exe -or $exe.Length -lt 100000) { throw 'Instalador ausente ou incompleto' }
+          $versao = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($exe.VersionInfo.ProductVersion -ne $versao) { throw 'Versão incorreta' }
           $exe.Name
           (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-teste
+          name: windows-${{ matrix.canal }}
           path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe

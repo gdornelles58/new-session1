@@ -1,6 +1,8 @@
 # Pedidos Dorneles
 
-**Código da versão 1.1.0** · [Implantação, mudanças de banco e testes](VERSAO-1.1.md). Antes de instalar esta interface, aplique a migração 003 após a 002 e atualize a função de leitura de fotos.
+**Versão 1.2.0** · Novo balcão de pedidos, catálogo com fotos, indicadores e etapas com cores, filtros adaptados ao celular e menu Mais. O arquivo `app-src/design.css` é compartilhado entre Windows e Android. O banco mantém os [requisitos da versão 1.1](VERSAO-1.1.md).
+
+O GitHub Actions gera instaladores de teste, um instalador manual do Windows e um APK oficial ainda sem assinatura, destinado apenas à preparação da distribuição. O fluxo não altera os manifestos de atualização automática. Para atualizar pelo canal oficial, use as chaves originais e confira as assinaturas antes de publicar.
 
 Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O funcionário fotografa a caixinha do terminal, o app lê o código e converte para o código do fornecedor (Multi Conexões), e o pedido fica salvo no Supabase.
 

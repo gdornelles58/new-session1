@@ -77,7 +77,7 @@ async function sair(note){
   limparSessao(note);
   await sb.auth.signOut({scope:'local'}).catch(()=>{});
   if(ST)return;
-  show($('btnSair'), false); $('whoami').textContent = '';
+  show($('btnSair'), false); $('whoami').textContent = '';delete $('whoami').dataset.inicial;
   if (note) { openAuth('login'); msg($('lgMsg'), note, 'warn'); } else view('welcome');
 }
 $('btnSair').onclick = () => sair();
@@ -94,14 +94,18 @@ const ICON = {
 const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / Pinos', 1], ['lub', 'Lubefer', 0]];
 function renderCats(el, cb) {
   // Foto realista da categoria (app-src/imagens/). Se a imagem não carregar, volta o desenho (SVG).
-  el.innerHTML = CATS.map(([k, n, on]) => `<button class="cat${on ? ' on' : ''}" data-k="${esc(k)}"><span class="cat-img"><img src="imagens/${esc(k)}.webp" alt="" width="768" height="429" decoding="async"></span><b>${esc(n)}</b><span class="tag">${on ? 'Disponível' : 'Em breve'}</span></button>`).join('');
+  el.innerHTML = CATS.filter(c=>c[2]).map(([k,n]) =>
+    `<button class="cat on" data-k="${esc(k)}"><span class="cat-img"><img src="imagens/${esc(k)}.webp" alt="" width="768" height="429"></span>
+      <span class="cat-copy"><b>${esc(n)}</b><small>${k==='term'?'Multi Conexões':'Hidrauservice'}</small></span><span class="abrir-cat" aria-hidden="true">→</span></button>`
+  ).join('') + '<div class="futuras"><b>Em breve</b> '+CATS.filter(c=>!c[2]).map(c=>esc(c[1])).join('  ·  ')+'</div>';
   el.querySelectorAll('.cat-img img').forEach(img => {
     const volta = () => { const k = img.closest('.cat').dataset.k; img.parentNode.innerHTML = ICON[k] || ''; };
     if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
   });
-  el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; if (!b.classList.contains('on')) { b.querySelector('.tag').textContent = 'Em breve: ainda não liberado'; return; } cb(b.dataset.k); };
+  el.onclick = e => { const b = e.target.closest('.cat'); if (!b) return; cb(b.dataset.k); };
 }
 renderCats($('catsWelcome'), () => openAuth('login')); renderNav('welcome');
+$('criarConta').onclick=()=>openAuth('cad');
 $('goLogin').onclick = () => openAuth('login');
 
 /* ---------- tela de login ---------- */
@@ -162,7 +166,7 @@ async function posLogin(fromLoginForm) {
   if(!user)return sair('Não foi possível confirmar a conta.');
   ST.uid=user.id;ST.email=user.email;ST.phone=user.phone;
   if(ST.ativo) iniciarPedidos(estado);
-  show($('btnSair'), true); $('whoami').textContent = ST.nome;
+  show($('btnSair'), true); $('whoami').textContent = ST.nome;$('whoami').dataset.inicial=ST.nome?.[0]?.toUpperCase()||'';
   clearInterval(beatT); sb.rpc('heartbeat').then(()=>{}); beatT = setInterval(() => { fila?.sincronizar();operacao.notificar(); sb.rpc('heartbeat').then(()=>{}); if (ST && ST.admin) checarAguardando(); }, 60000);
   route(true);
 }
@@ -317,15 +321,16 @@ async function carregarPagina(admin){
   nav.firstElementChild.onclick=()=>{pagina--;carregarPagina(admin)};
   nav.lastElementChild.onclick=()=>{pagina++;carregarPagina(admin)};
   if(admin){
+    $('filtroTitulo').textContent=(f.de||f.ate||f.user)?'Filtros ativos':'Filtrar pedidos';
     $('pdResumo').textContent=count+' pedidos no filtro · '+data.flatMap(o=>o.itens).reduce((s,i)=>s+Number(i.qtd),0)+' peças nesta página';
     $('pdCopiar').disabled=$('pdWa').disabled=!data.length;
   }
 }
 function ordersTable(list) {
-  if (!list.length) return '<p class="mute">Nenhum pedido ainda.</p>';
+  if (!list.length) return '<div class="vazio-pedidos"><b>Nenhum pedido encontrado</b><p>Os pedidos disponíveis aparecerão aqui.</p></div>';
   const emp = ST && ST.admin;
-  return `<table class="stack"><thead><tr><th>Data</th><th>Feito por</th><th>Itens</th><th>${emp ? 'Ações' : 'Ver'}</th></tr></thead><tbody>${list.map(o =>
-    `<tr><td>${operacao.etapa(o,emp)}${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.categoria === 'engates' ? '<span class="pill eg-pill">Engates / Pinos</span><br>' : ''}${o.itens.map(i => esc(i.qtd + '× ' + (o.categoria === 'engates' ? (i.ref ? 'Ref. ' + i.ref : 'Cód. ' + (i.cod || i.forn)) : i.forn))).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-repetir="${esc(o.id)}">Repetir</button><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
+  return `<table class="stack"><thead><tr><th>Pedido</th><th>Feito por</th><th>Itens</th><th>${emp ? 'Ações' : 'Ver'}</th></tr></thead><tbody>${list.map(o =>
+    `<tr><td><strong class="numero-pedido">#${esc(o.id.slice(0,8).toUpperCase())}</strong>${operacao.etapa(o,emp)}${esc(fmtDate(o.criado_em))}${o.editado_em ? `<div class="mute" style="font-size:12px">editado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</div>` : ''}</td><td>${esc(o.autor_nome)}</td><td>${o.categoria === 'engates' ? '<span class="pill eg-pill">Engates / Pinos</span><br>' : ''}${o.itens.map(i => esc(i.qtd + '× ' + (o.categoria === 'engates' ? (i.ref ? 'Ref. ' + i.ref : 'Cód. ' + (i.cod || i.forn)) : i.forn))).join('<br>')}${o.obs ? `<div class="mute" style="font-size:13px">Obs.: ${esc(o.obs)}</div>` : ''}</td><td><div class="row" style="gap:6px"><button class="mini" data-repetir="${esc(o.id)}">Repetir</button><button class="mini" data-o="${esc(o.id)}">Texto</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
 }
 function bindOrders(el) {
   el.onclick = async e => {
@@ -608,6 +613,9 @@ function renderConvTable() {
 
 /* ---------- todos os pedidos (administrador) ---------- */
 let PD_USERS=null;
+const telaEstreita=window.matchMedia?.('(max-width: 760px)')||{matches:false};
+$('filtroDetalhes').open=!telaEstreita.matches;
+telaEstreita.addEventListener?.('change',e=>{$('filtroDetalhes').open=!e.matches});
 async function renderPedidos(){
   const atual=ST;
   if(!atual?.admin)return;
@@ -774,7 +782,8 @@ $('achados').onclick=e=>{
 function rede(t=''){
   if(!fila)return;
   const lista=fila.ler();
-  $('conexao').textContent=(navigator.onLine?'Online':'Offline')+' · '+lista.length+' pendente(s)';
+  $('conexao').classList.toggle('offline',!navigator.onLine);
+  $('conexao').textContent=(navigator.onLine?'Online':'Offline')+(lista.length?' · '+lista.length+(lista.length===1?' envio pendente':' envios pendentes'):' · Fila vazia');
   $('syncMsg').textContent=t;
   $('pendentes').hidden=!lista.length;
   $('fila').textContent=lista.map(p=>p.p_itens.map(i=>i.qtd+' × '+i.forn).join(', ')).join(' | ');

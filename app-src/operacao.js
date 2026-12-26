@@ -72,13 +72,16 @@ window.Operacao = (() => {
       return res;
     }
     function etapa(o, admin) {
-      if (!admin) return '<strong class="etapa">' + Pedidos.estados[o.etapa] + '</strong>';
+      if (!admin)
+        return '<strong class="etapa fase-' + o.etapa + '">' + Pedidos.estados[o.etapa] + '</strong>';
       return (
         '<label class="chk"><input type="checkbox" data-sel="' +
         esc(o.id) +
         '" ' +
         (selecao.has(o.id) ? 'checked' : '') +
-        '> Selecionar</label><select aria-label="Etapa do pedido" data-etapa="' +
+        '> Selecionar</label><select class="fase-' +
+        o.etapa +
+        '" aria-label="Etapa do pedido" data-etapa="' +
         esc(o.id) +
         '">' +
         Pedidos.estados
@@ -87,11 +90,13 @@ window.Operacao = (() => {
               '<option value="' + i + '" ' + (i === o.etapa ? 'selected' : '') + '>' + e + '</option>'
           )
           .join('') +
-        '</select><br>'
+        '</select>'
       );
     }
     function atualizar() {
-      $('selecionados').textContent = selecao.size + ' selecionado(s)';
+      $('selecionados').textContent = selecao.size
+        ? selecao.size + (selecao.size === 1 ? ' selecionado' : ' selecionados')
+        : '';
       $('agrupar').disabled = !selecao.size;
     }
     function limparSelecao() {
@@ -125,13 +130,22 @@ window.Operacao = (() => {
         return;
       }
       o.etapa = Number(b.value);
+      b.className = 'fase-' + o.etapa;
       b.disabled = false;
       $('pdMsg').textContent = 'Etapa atualizada.';
       dashboard();
     };
+    function marcarPeriodo(dias) {
+      $('rapidos')
+        .querySelectorAll('[data-dias]')
+        .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dias === dias)));
+    }
+    $('pdLimpar').addEventListener('click', () => marcarPeriodo());
+    for (const id of ['pdDe', 'pdAte']) $(id).addEventListener('change', () => marcarPeriodo());
     $('rapidos').onclick = (e) => {
       const n = e.target.dataset.dias;
       if (n == null) return;
+      marcarPeriodo(n);
       const dia = (delta) => new Date(Date.now() - 10800000 + delta * 86400000).toISOString().slice(0, 10);
       $('pdDe').value = dia(n < 0 ? -1 : Math.min(0, 1 - n));
       $('pdAte').value = dia(n < 0 ? -1 : 0);

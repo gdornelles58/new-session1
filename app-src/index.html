@@ -8,11 +8,12 @@
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
-<link rel="stylesheet" href="estilo.css?v=1.1.0">
+<link rel="stylesheet" href="estilo.css?v=1.2.0">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<script src="tema.js?v=1.1.0"></script>
-<link rel="stylesheet" href="operacao.css?v=1.1.0">
+<script src="tema.js?v=1.2.0"></script>
+<link rel="stylesheet" href="operacao.css?v=1.2.0">
+<link rel="stylesheet" href="design.css?v=1.2.0">
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
@@ -22,7 +23,7 @@
   <div class="atu-acoes"><button type="button" id="atuDepois">Depois</button><button type="button" class="pri" id="atuOk">Atualizar</button></div>
 </div>
 <aside id="side">
-  <div class="brand"><img class="marca" src="icones/marca.png" alt="" width="58" height="34"><b>Pedidos<i>Dorneles Mango</i></b></div>
+  <div class="brand"><img class="marca" src="icones/marca.png" alt="" width="58" height="34"><b>Dorneles<i>Mango Hidráulica</i></b></div>
   <nav id="sideNav" aria-label="Menu"></nav>
   <div class="side-foot"><span>Conectado como</span><b id="whoami"></b><button id="btnSair" class="hide">Sair</button></div>
 </aside>
@@ -36,44 +37,47 @@
 <section id="v-welcome">
   <div class="hero">
     <div>
-      <h1>Bem-vindo ao seu balcão de pedidos</h1>
-      <p>Fotografe a caixinha, confirme a quantidade e o pedido sai com o código certo do fornecedor. Entre com sua conta para começar.</p>
-      <button class="pri" id="goLogin">Entrar ou criar conta</button>
+      <span class="kicker">Dorneles Mango Hidráulica</span>
+      <h1>Balcão de pedidos</h1>
+      <p>Fotografe a etiqueta ou procure a peça no catálogo. Confira o código e a quantidade antes de enviar.</p>
+      <button class="pri" id="goLogin">Entrar <span aria-hidden="true">→</span></button>
+      <button id="criarConta">Criar conta</button>
     </div>
-    <svg viewBox="0 0 400 240" role="img" aria-label="Terminal hidráulico prensado: o código da caixinha FJ 06-06 vira o código do fornecedor 100FJ-06-06">
-      <rect class="ic-chip" x="14" y="20" width="160" height="66" rx="16"/>
-      <text class="ic-txt2" x="32" y="45">Na caixinha</text>
-      <text class="ic-big" x="32" y="72">FJ 06-06</text>
-      <path class="ic-sk" stroke-width="2.2" d="M184 53h32m-8-7 8 7-8 7"/>
-      <rect class="ic-chip-hot" x="226" y="20" width="160" height="66" rx="16"/>
-      <text class="ic-txt2" x="244" y="45">Código do fornecedor</text>
-      <text class="ic-big-hot" x="244" y="72">100FJ-06-06</text>
-      <path class="ic-hotk" d="M272 92v34"/>
-      <path class="ic-axis" d="M2 170h396"/>
-      <rect class="ic-dark" x="6" y="148" width="134" height="44" rx="6"/>
-      <path class="ic-braid" stroke-width="1.2" d="M12 150l10 40M22 150l-10 40M22 150l10 40M32 150l-10 40M32 150l10 40M42 150l-10 40M42 150l10 40M52 150l-10 40M52 150l10 40M62 150l-10 40M62 150l10 40M72 150l-10 40M72 150l10 40M82 150l-10 40M82 150l10 40M92 150l-10 40M92 150l10 40M102 150l-10 40M102 150l10 40M112 150l-10 40M112 150l10 40M122 150l-10 40M122 150l10 40M132 150l-10 40"/>
-      <rect class="ic-metal" x="128" y="138" width="100" height="64" rx="6"/>
-      <path class="ic-line" d="M142 140v60M154 140v60M166 140v60M178 140v60M190 140v60M202 140v60M214 140v60"/>
-      <rect class="ic-hi" x="132" y="143" width="92" height="6" rx="3"/>
-      <rect class="ic-metal2" x="228" y="152" width="18" height="36"/>
-      <rect class="ic-hot" x="246" y="130" width="52" height="80" rx="5"/>
-      <rect class="ic-hot2" x="246" y="152" width="52" height="3"/>
-      <rect class="ic-hot2" x="246" y="185" width="52" height="3"/>
-      <rect class="ic-hi" x="251" y="135" width="42" height="5" rx="2.5"/>
-      <rect class="ic-metal" x="298" y="150" width="62" height="40" rx="3"/>
-      <path class="ic-line" d="M306 151v38M312 151v38M318 151v38M324 151v38M330 151v38M336 151v38M342 151v38M348 151v38"/>
-      <polygon class="ic-metal2" points="360,154 390,162 390,178 360,186"/>
+    <svg viewBox="0 0 398 248" role="img" aria-label="Exemplo de conversão de terminal FJ 06-06 para 100FJ-06-06">
+      <defs>
+        <pattern id="malha" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 0L12 12M12 0L0 12" stroke="#a2d1b5" stroke-width=".8"/></pattern>
+        <pattern id="rosca" width="6" height="62" patternUnits="userSpaceOnUse"><path d="M1 0v62" stroke="#e4f6ea" stroke-width="1.4"/></pattern>
+      </defs>
+      <g stroke="#b4dcca" fill="none" stroke-width="1">
+        <path d="M6 106h386" stroke-dasharray="12 4 2 4"/>
+        <path d="M41 68V34m0 6h302m0-6v34M32 77H17m6 0v58m-6 0h15" opacity=".7"/>
+        <path d="M35 46l12-12m290 12 12-12M18 82l10-10m-10 68 10-10"/>
+      </g>
+      <g stroke="#dff7e9" stroke-width="1.5" stroke-linejoin="round" fill="#104837">
+        <path fill="url(#malha)" d="M41 77h86v58H41z"/>
+        <path d="M41 77v58M48 77v58M118 77v58M127 68h84l8 8v60l-8 8h-84l-6-6V74zM219 83h23v46h-23z"/>
+        <path d="M130 75h82m-82 62h82M135 68v76m8-76v76m10-76v76m37-76v76m9-76v76m9-76v76" fill="none" opacity=".7"/>
+        <path d="M284 78h57l18 14v28l-18 14h-57z"/>
+        <path d="M290 78h51v56h-51z" fill="url(#rosca)"/>
+        <path d="M342 78v56m8-50v44M121 106h238" opacity=".6" stroke-dasharray="8 4"/>
+        <path d="M242 58h36l9 13v70l-9 13h-36l-8-13V71z" fill="#2a5438" stroke="#f5cf72"/>
+        <path d="M234 83h53m-53 46h53m-45-71v25m36-25v25m-36 46v25m36-25v25" fill="none" stroke="#f5cf72"/>
+      </g>
+      <path d="M260 154v25h44" stroke="#f5cf72" fill="none"/><circle cx="260" cy="154" r="3" fill="#f5cf72"/>
+      <g fill="#c1e0d1" font-size="12"><text x="43" y="198">Na etiqueta</text><text x="224" y="198">No fornecedor</text></g>
+      <g font-family="Consolas,monospace" font-weight="bold" font-size="20"><text x="43" y="222" fill="white">FJ 06-06</text><text x="222" y="222" fill="#f5cf72">100FJ-06-06</text></g>
+      <path d="M166 215h31l-6-6m6 6-6 6" fill="none" stroke="#f5cf72" stroke-width="2"/>
     </svg>
   </div>
-  <h2>O que você quer pedir?</h2>
-  <p class="mute">Faça login para liberar os pedidos. Nesta etapa só Terminais está funcionando.</p>
+  <h2>Catálogo de peças</h2>
+  <p class="mute">Escolha uma categoria e entre para fazer o pedido.</p>
   <div class="cats" id="catsWelcome"></div>
 </section>
 
 <!-- LOGIN / CADASTRO / RECUPERAÇÃO -->
 <section id="v-auth" class="hide">
   <div class="card" style="max-width:600px;margin:0 auto">
-    <h2>Acesse sua conta</h2>
+    <span class="kicker">Balcão de pedidos</span><h2>Acesse sua conta</h2>
     <div id="authTabs">
       <div class="tabs" role="tablist" style="margin-bottom:14px">
         <button role="tab" id="modeLogin" aria-selected="true">Entrar</button>
@@ -195,14 +199,14 @@
   <div class="row" style="justify-content:space-between"><h1 style="margin:0">Terminais</h1><button id="termBack">Voltar</button></div>
   <p class="mute">O código da caixinha é lido e convertido para o código do fornecedor.</p>
   <div class="card">
-    <h3>Fotos dos terminais</h3>
+    <h3><span class="passo">1</span> Identificar terminais</h3>
     <p class="mute">Tire uma foto ou escolha várias da galeria de uma vez. Uma foto pode ter várias etiquetas. Para cada linha, confira o código, coloque a quantidade e adicione tudo ao pedido.</p>
     <details><summary>Buscar no catálogo e ver favoritos</summary><input id="buscaTerm" type="search" placeholder="Código, descrição ou fornecedor"><div id="achados"></div></details>
     <div id="lote"></div>
     <div class="row atalhos"><button id="camera">+ Foto</button><button id="barras">Código de barras</button><button id="totalCart">Carrinho</button></div>
   </div>
   <div class="card">
-    <h3>Itens do pedido</h3>
+    <h3><span class="passo">2</span> Revisar itens</h3>
     <div id="cart"></div>
     <label for="tObs">Observação (opcional)</label><input id="tObs" maxlength="500">
     <div class="msg" id="cartMsg"></div>
@@ -276,24 +280,26 @@
 
 <!-- TODOS OS PEDIDOS (só administrador) -->
 <section id="v-pedidos" class="hide">
-  <h1>Pedidos</h1>
-  <p class="mute">Todos os pedidos de todos os funcionários. Só você (administrador) vê esta tela.</p>
+  <div class="cab-pedidos"><div><span class="kicker">Administração</span><h1>Pedidos</h1></div>
+    <div class="row"><button id="estoque">Estoque e fornecedores</button><button id="eventos">Histórico</button><button id="qualidade">Diagnóstico</button></div>
+  </div>
   <div id="metricas"></div>
-<div class="row" id="rapidos"><button data-dias="0">Hoje</button><button data-dias="-1">Ontem</button><button data-dias="7">7 dias</button><button data-dias="30">30 dias</button><button id="estoque">Estoque e fornecedores</button><button id="eventos">Histórico</button><button id="qualidade">Diagnóstico</button></div>
-<div class="msg warn aguarda hide" id="pdAguarda" role="status"></div>
+  <div class="msg warn aguarda hide" id="pdAguarda" role="status"></div>
   <div class="card">
+    <details id="filtroDetalhes" open><summary id="filtroTitulo">Filtrar pedidos</summary>
+    <div class="row" id="rapidos"><button data-dias="0">Hoje</button><button data-dias="-1">Ontem</button><button data-dias="7">7 dias</button><button data-dias="30">30 dias</button></div>
     <div class="filtros">
       <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
       <div><label for="pdDe">De</label><input id="pdDe" type="date"></div>
       <div><label for="pdAte">Até</label><input id="pdAte" type="date"></div>
       <div class="filtros-btn"><button id="pdLimpar" type="button">Limpar filtros</button></div>
-    </div>
+    </div></details>
     <div class="row" style="justify-content:space-between;margin-top:14px">
       <span class="mute" id="pdResumo"></span>
-      <span class="row"><button id="pdCopiar" type="button">Copiar página</button><button id="pdWa" type="button">Enviar página por WhatsApp</button></span>
+      <span class="row"><button id="pdCopiar" type="button">Copiar página</button><button id="pdWa" type="button">WhatsApp</button></span>
     </div>
   </div>
-  <div class="card"><div class="msg" id="pdMsg"></div><div class="row"><button class="pri" id="agrupar">Consolidar compra</button><button id="excel">Excel</button><button id="pdf">PDF</button><span id="selecionados"></span><small>Excel e PDF usam a seleção ou a página atual.</small></div><div id="pdLista"></div><div class="row" id="pdPag"></div></div>
+  <div class="card"><div class="msg" id="pdMsg"></div><div class="row ferramentas"><button class="pri" id="agrupar">Consolidar compra</button><button id="excel">Excel</button><button id="pdf">PDF</button><span id="selecionados"></span><small>Exporte a seleção ou a página atual.</small></div><div id="pdLista"></div><div class="row" id="pdPag"></div></div>
 </section>
 
 <!-- ADMIN -->
@@ -385,16 +391,16 @@
 </main>
 
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=1.1.0"></script>
-<script src="catalogo.js?v=1.1.0"></script>
-<script src="pedidos.js?v=1.1.0"></script>
-<script src="operacao.js?v=1.1.0"></script>
-<script src="lote.js?v=1.1.0"></script>
-<script src="olho.js?v=1.1.0"></script>
-<script src="nav.js?v=1.1.0"></script>
-<script src="nativo.js?v=1.1.0"></script>
-<script src="atualizacao.js?v=1.1.0"></script>
-<script src="engates.js?v=1.1.0"></script>
-<script src="app.js?v=1.1.0"></script>
+<script src="config.js?v=1.2.0"></script>
+<script src="catalogo.js?v=1.2.0"></script>
+<script src="pedidos.js?v=1.2.0"></script>
+<script src="operacao.js?v=1.2.0"></script>
+<script src="lote.js?v=1.2.0"></script>
+<script src="olho.js?v=1.2.0"></script>
+<script src="nav.js?v=1.2.0"></script>
+<script src="nativo.js?v=1.2.0"></script>
+<script src="atualizacao.js?v=1.2.0"></script>
+<script src="engates.js?v=1.2.0"></script>
+<script src="app.js?v=1.2.0"></script>
 </body>
 </html>

@@ -17,4 +17,4 @@ fs.writeFileSync(strings, fs.readFileSync(strings, 'utf8')
 fs.writeFileSync('app-src/atualizacao.js', '// Atualização automática desativada no teste.\n');
 const html = 'app-src/index.html';
 fs.writeFileSync(html, fs.readFileSync(html, 'utf8')
-  .replace('<main>', '<main><p class="msg warn">Teste 1.1.0 · Os pedidos são gravados no banco da empresa.</p>'));
+  .replace('<main>', `<main><p class="msg warn">Teste ${config.version} · Os pedidos são gravados no banco da empresa.</p>`));

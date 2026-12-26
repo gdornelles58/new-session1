@@ -1,7 +1,7 @@
 {
   "name": "pedidos-dorneles",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Pedidos Dorneles - apps internos da Dorneles Mango Hidráulica. Interface em app-src/, Windows em apps/desktop, Android em apps/android.",
   "scripts": {
     "test": "node --test tests/*.test.cjs",

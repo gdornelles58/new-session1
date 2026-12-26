@@ -194,6 +194,18 @@ test('interface com Supabase simulado', async (t) => {
     e.value = v;
     e.dispatchEvent(new win.Event('input', { bubbles: true }));
   };
+  assert.equal(win.document.querySelectorAll('#pillNav button').length, 4);
+  click('#pillNav [data-mais]');
+  assert.ok(win.document.querySelector('#extras [data-k="admin"]'));
+  click('#extras [data-k="politica"]');
+  assert.equal($('v-politica').classList.contains('hide'), false);
+  click('#polBack');
+  click('#rapidos [data-dias="7"]');
+  await tick();
+  assert.equal($('filtroTitulo').textContent, 'Filtros ativos');
+  click('#pdLimpar');
+  await tick();
+  assert.equal($('filtroTitulo').textContent, 'Filtrar pedidos');
   click('[data-ed]');
   click('#edAdd');
   click('#edSalvar');
