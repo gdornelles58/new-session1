@@ -1,11 +1,11 @@
 {
-  "version": "1.0.5",
-  "notes": "Administrador: aviso quando um funcionário se cadastra, botões Liberar e Negar, cadastro de funcionário pelo administrador.",
-  "pub_date": "2026-12-21T17:43:35Z",
+  "version": "1.2.0",
+  "notes": "Novo balcão de pedidos, catálogo com fotos, filtros por período, acompanhamento de etapas e compras consolidadas.",
+  "pub_date": "2026-12-27T02:35:38Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QmFGWWVNd1NRRlExWCtPSGY2UzBaa3dTL3RGZnJsYlFwNUJkaHRIM2pKTjBXQlg3SnNNdG9JcmRDNmRDdGhqNzY1WTRSb09PSVNSOXgreUtsVVBkQ3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3ODc0OTk0CWZpbGU6UGVkaWRvcyBEb3JuZWxlc18xLjAuNV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4wLjUKaXg1NzhqYWVLUnMzM1JrSEpuRldMTmhFdHlEMVdLMWl0Yy9aZGljNWRMaWV3TzVuMmViTFlCcHhkZzNPU2xtZDhLemRYWVhkbEc3Y3pGSUlLVCs5RHc9PQo=",
-      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.0.5-instalador.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSaTB5dmxINGh3QmNiQWc4bFphaDU2eEpqM01XMmxvamlqR2I0VUNDdmdLWExJSnRYYkJVL2gzeVNQNjQrMmJxM2sydng2WFo0Nk82TlRlSXBld1J6NmdsTmpmTmpMRmd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzM4ODA0CWZpbGU6UGVkaWRvcy1Eb3JuZWxlcy0xLjIuMC1pbnN0YWxhZG9yLmV4ZQl2ZXJzaW9uOjEuMi4wCkJwWWlXc2ZTSSs1QmxQUGJTemx3NnVYSjRBb1BiQmdoMU12NXdrMUs5SE5VR2hmb0VyQkwzWm9Xem5ER09Yd1RCaFhSQUV3UVdYS0ZySDRwS1Y4TUN3PT0K",
+      "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/Pedidos-Dorneles-1.2.0-instalador.exe"
     }
   }
 }
