@@ -216,6 +216,7 @@ test('interface com Supabase simulado', async (t) => {
     'tema',
     'config',
     'catalogo',
+    'itens',
     'pedidos',
     'movimento',
     'operacao',
@@ -224,6 +225,10 @@ test('interface com Supabase simulado', async (t) => {
     'nav',
     'nativo',
     'engates',
+    'bancada',
+    'mangueiras',
+    'vedacoes',
+    'mesa',
     'app',
   ])
     win.eval(app(p + '.js'));

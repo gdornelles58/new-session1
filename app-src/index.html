@@ -216,6 +216,10 @@
   <details class="card"><summary><b>Tabela de conversão usada</b></summary><div class="scroll" id="convTable"></div></details>
 </section>
 
+<!-- MANGUEIRAS e GAXETAS E RASPADORES: o conteúdo é montado por bancada.js -->
+<section id="v-mangueiras" class="hide"></section>
+<section id="v-vedacoes" class="hide"></section>
+
 <!-- ENGATES / PINOS (catálogo Hidrauservice) -->
 <section id="v-engates" class="hide">
   <div class="row" style="justify-content:space-between;align-items:center"><h1 style="margin:0">Engates / Pinos</h1><button id="egBack" type="button">Voltar</button></div>
@@ -296,7 +300,7 @@
     <details id="filtroDetalhes"><summary id="filtroTitulo">Filtrar pedidos</summary>
     <div class="filtros">
       <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
-      <div><label for="pdCat">Categoria</label><select id="pdCat"><option value="">Todas</option><option value="terminais">Terminais</option><option value="engates">Engates / Pinos</option></select></div>
+      <div><label for="pdCat">Categoria</label><select id="pdCat"><option value="">Todas</option><option value="terminais">Terminais</option><option value="mangueiras">Mangueiras</option><option value="vedacoes">Gaxetas e raspadores</option><option value="engates">Engates / Pinos</option></select></div>
       <div><label for="pdDe">De</label><input id="pdDe" type="date"></div>
       <div><label for="pdAte">Até</label><input id="pdAte" type="date"></div>
     </div></details>
@@ -407,6 +411,7 @@
 <script src="vendor/supabase.js"></script>
 <script src="config.js?v=1.4.0"></script>
 <script src="catalogo.js?v=1.4.0"></script>
+<script src="itens.js?v=1.4.0"></script>
 <script src="pedidos.js?v=1.4.0"></script>
 <script src="movimento.js?v=1.4.0"></script>
 <script src="operacao.js?v=1.4.0"></script>
@@ -416,6 +421,10 @@
 <script src="nativo.js?v=1.4.0"></script>
 <script src="atualizacao.js?v=1.4.0"></script>
 <script src="engates.js?v=1.4.0"></script>
+<script src="bancada.js?v=1.4.0"></script>
+<script src="mangueiras.js?v=1.4.0"></script>
+<script src="vedacoes.js?v=1.4.0"></script>
+<script src="mesa.js?v=1.4.0"></script>
 <script src="app.js?v=1.4.0"></script>
 </body>
 </html>

@@ -37,14 +37,14 @@ const SITE = CFG.REDIRECT_URL || undefined;
 const EMPRESA = 'Dorneles Mango Hidráulica';
 
 /* ---------- navegação ---------- */
-const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'engates', 'egpedido', 'done', 'pedidos', 'editar', 'admin', 'priv', 'politica'];
+const VIEWS = ['welcome', 'auth', 'link', 'home', 'term', 'mangueiras', 'vedacoes', 'engates', 'egpedido', 'done', 'pedidos', 'editar', 'admin', 'priv', 'politica'];
 let lastView = 'welcome';
 function view(v) { VIEWS.forEach(x => show($('v-' + x), x === v)); if (v !== 'politica') lastView = v; scrollTo(0, 0); renderNav(v); }
 function renderNav(v) {
   const it = []; const I = (k, label, icon, go, badge) => it.push({ k, label, icon, go, badge });
   if (!ST) { I('welcome', 'Início', 'home', () => view('welcome')); I('auth', 'Entrar', 'login', () => openAuth('login')); }
-  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('admin', 'Funcionários', 'building', () => renderAdmin(), ST.aguardando || 0); I('priv', 'Meus dados', 'user', () => openPriv()); }
-  else if (ST.ativo) { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.admin) { I('pedidos', 'Pedidos', 'list', () => renderPedidos()); I('term', 'Terminais', 'box', () => openTerm()); I('mangueiras', 'Mangueiras', 'mangueira', () => Mang.abrir()); I('vedacoes', 'Gaxetas e raspadores', 'vedacao', () => Ved.abrir()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('admin', 'Funcionários', 'building', () => renderAdmin(), ST.aguardando || 0); I('priv', 'Meus dados', 'user', () => openPriv()); }
+  else if (ST.ativo) { I('home', 'Início', 'home', () => renderHome()); I('term', 'Terminais', 'box', () => openTerm()); I('mangueiras', 'Mangueiras', 'mangueira', () => Mang.abrir()); I('vedacoes', 'Gaxetas e raspadores', 'vedacao', () => Ved.abrir()); I('engates', 'Engates / Pinos', 'engate', () => openEngates()); I('priv', 'Meus dados', 'user', () => openPriv()); }
   else { I('link', 'Aguardando', 'link', () => renderLink()); I('priv', 'Meus dados', 'user', () => openPriv()); }
   I('politica', 'Privacidade', 'shield', () => view('politica'));
   if (ST) I('sair', 'Sair', 'logout', () => sair());
@@ -67,7 +67,7 @@ function limparSessao(note) {
   const expirou = note === 'Sessão encerrada por inatividade.';
   if(ST?.uid)try{
     if(!expirou){
-      for(const k of ['terminais','engates'])localStorage.removeItem(chave(k));
+      for(const k of ['terminais','engates','mangueiras','vedacoes'])localStorage.removeItem(chave(k));
     }
     if(note==='Conta excluída.'){
       for(const k of ['favoritos','barras'])localStorage.removeItem(chave(k));
@@ -75,7 +75,7 @@ function limparSessao(note) {
     }
   }catch{Operacao.erro('armazenamento')}
   ST = null; cart = []; ORDERS=[];PD_USERS=null;ED=null;anterior=null;pagina=0;consulta++;fila=null;
-  miniaturas.clear();operacao.reset();Mov.fecharTudo();lote.reset();Eng.reset();$('painel').close();show($('rede'),false);
+  miniaturas.clear();operacao.reset();Mov.fecharTudo();lote.reset();Eng.reset();Mang.reset();Ved.reset();$('painel').close();show($('rede'),false);
   for(const id of ['tObs','edObs','pdDe','pdAte','pdBusca','homeBusca','buscaTerm'])if($(id))$(id).value='';
   for(const id of ['pdEtapa','pdCat','homeEtapa'])if($(id))$(id).value='';
   for(const id of ['adUsers','adLog','adStats','privData','secAd','secHome','secLink','edInfo','cart','doneTxt','edItens','homeOrders','pdLista','pdFunc','pdResumo','pdPag','homePag','pdMsg','adMsg','fila','noticia','metricas','achados','conteudo','cartMsg','syncMsg'])$(id).replaceChildren();
@@ -102,13 +102,13 @@ const ICON = {
   rep: '<svg viewBox="0 0 120 64" aria-hidden="true"><circle class="ic-ring" cx="30" cy="32" r="19"/><path class="ic-hil" d="M15 22A19 19 0 0 1 30 13"/><circle class="ic-ring2" cx="30" cy="32" r="9"/><polygon class="ic-steel" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-hatch" d="M66.6 17.4L64.0 20.0M69.3 18.7L64.0 24.0M71.9 20.1L64.0 28.0M74.5 21.5L64.0 32.0M77.1 22.9L64.0 36.0M79.8 24.2L66.6 37.4M82.4 25.6L69.3 38.7M85.0 27.0L71.9 40.1M87.0 29.0L74.5 41.5M87.0 33.0L77.1 42.9M87.0 37.0L79.8 44.2M87.0 41.0L82.4 45.6M87.0 45.0L85.0 47.0M89.1 26.9L87.0 29.0M97.5 22.5L87.0 33.0M105.8 18.2L87.0 37.0M110.0 18.0L87.0 41.0M110.0 22.0L87.0 45.0M110.0 26.0L89.1 46.9M110.0 30.0L97.5 42.5M110.0 34.0L105.8 38.2"/><polygon class="ic-edge" points="64,16 87,28 110,16 110,36 87,48 64,36"/><path class="ic-axis" d="M58 57h58"/></svg>',
   eng: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-axis" d="M0 32h60"/><rect class="ic-metal2" x="3" y="24" width="22" height="16" rx="2"/><path class="ic-line" d="M3 29h22M3 35h22"/><rect class="ic-metal" x="23" y="17" width="23" height="30" rx="4"/><path class="ic-line" d="M27 18v28M30.5 18v28M34 18v28M37.5 18v28M41 18v28"/><rect class="ic-hi" x="25" y="19.5" width="19" height="3" rx="1.5"/><rect class="ic-metal2" x="46" y="25" width="12" height="14" rx="2"/><rect class="ic-steel" x="66" y="17" width="8" height="30" rx="2"/><rect class="ic-metal" x="72" y="27" width="42" height="10" rx="5"/><rect class="ic-hi" x="75" y="28.5" width="34" height="2" rx="1"/><circle class="ic-dark" cx="105" cy="32" r="2.2"/><path class="ic-sk" stroke-width="2.2" d="M105 32V50C105 57 117 57 117 50C117 44 111 42 109 38"/></svg>',
   lub: '<svg viewBox="0 0 120 64" aria-hidden="true"><path class="ic-sk" stroke-width="4" d="M22 34C8 34 8 52 22 52"/><path class="ic-steel" d="M22 56V34Q22 28 28 28H58Q64 28 64 34V56Z"/><rect class="ic-hi" x="22" y="40" width="42" height="7"/><path class="ic-metal2" d="M30 28Q43 15 56 28Z"/><rect class="ic-metal2" x="39" y="12" width="8" height="6" rx="1.5"/><polygon class="ic-metal" points="50,23 106,8.5 107.5,12 53,27"/><circle class="ic-metal2" cx="107" cy="10.5" r="2.2"/><path class="ic-steel" d="M110 19c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z"/><rect class="ic-metal2" x="20" y="55" width="46" height="3" rx="1.5"/></svg>' };
-const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 0], ['rep', 'Reparos / gaxetas', 0], ['eng', 'Engates / Pinos', 1], ['lub', 'Lubefer', 0]];
+const CATS = [['term', 'Terminais', 1], ['mang', 'Mangueiras', 1], ['rep', 'Gaxetas e raspadores', 1], ['eng', 'Engates / Pinos', 1]];
 function renderCats(el, cb) {
   // Foto realista da categoria (app-src/imagens/). Se a imagem não carregar, volta o desenho (SVG).
   el.innerHTML = CATS.filter(c=>c[2]).map(([k,n]) =>
     `<button class="cat on" data-k="${esc(k)}"><span class="cat-img"><img src="imagens/${esc(k)}.webp" alt="" width="768" height="429"></span>
-      <span class="cat-copy"><b>${esc(n)}</b><small>${k==='term'?'Multi Conexões':'Hidrauservice'}</small></span><span class="abrir-cat" aria-hidden="true">→</span></button>`
-  ).join('') + '<div class="futuras"><b>Em breve</b> '+CATS.filter(c=>!c[2]).map(c=>esc(c[1])).join('  ·  ')+'</div>';
+      <span class="cat-copy"><b>${esc(n)}</b><small>${esc({term:'Multi Conexões',mang:'Metro cortado ou montada',rep:'Gaxeta ou raspador',eng:'Hidrauservice'}[k])}</small></span><span class="abrir-cat" aria-hidden="true">→</span></button>`
+  ).join('') ;
   el.querySelectorAll('.cat-img img').forEach(img => {
     const volta = () => { const k = img.closest('.cat').dataset.k; img.parentNode.innerHTML = ICON[k] || ''; };
     if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
@@ -353,6 +353,7 @@ async function carregarPagina(admin){
 }
 function itensPedido(o){
   const linha=i=>{
+    if(i.esp)return `<li><span>${Itens.conferir(i)?'<b class="a-conferir">A conferir</b> ':''}<b>${esc(Itens.nome(o.categoria,i))}</b> <small>${esc(Itens.detalhe(o.categoria,i))}</small></span><b class="un">${esc(Itens.quantidade(o.categoria,i))}</b></li>`;
     const cod=o.categoria==='engates'?(i.ref?'Ref. '+i.ref:'Cód. '+(i.cod||i.forn)):i.forn;
     return `<li><span><b>${esc(cod)}</b>${i.desc?` <small>${esc(i.desc)}</small>`:''}</span><b class="un">${esc(i.qtd)} un.</b></li>`;
   };
@@ -365,7 +366,7 @@ function ordersTable(list) {
   const emp = ST && ST.admin;
   if (!list.length) return `<div class="vazio-pedidos"><b>Nenhum pedido encontrado</b><p>${emp?'Mude a etapa ou limpe os filtros para ver outros pedidos.':'Escolha uma categoria acima para fazer um pedido.'}</p></div>`;
   return `<table class="stack pedidos"><thead><tr><th>Pedido</th><th>Itens</th><th>Etapa</th><th>Ações</th></tr></thead><tbody>${list.map(o =>
-    `<tr><td>${emp?operacao.caixa(o):''}<div class="quem"><strong class="numero-pedido">#${esc(o.id.slice(0,8).toUpperCase())}</strong>${emp?`<span>${esc(o.autor_nome)}</span>`:''}<small>${esc(fmtDate(o.criado_em))}</small>${o.editado_em ? `<small>Atualizado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</small>` : ''}</div></td><td><span class="cat-nome">${o.categoria === 'engates' ? 'Engates / Pinos' : 'Terminais'}</span>${itensPedido(o)}</td><td>${operacao.etapa(o,emp)}</td><td><div class="row acoes"><button class="mini" data-o="${esc(o.id)}">Ver texto</button><button class="mini" data-repetir="${esc(o.id)}">Repetir</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
+    `<tr><td>${emp?operacao.caixa(o):''}<div class="quem"><strong class="numero-pedido">#${esc(o.id.slice(0,8).toUpperCase())}</strong>${emp?`<span>${esc(o.autor_nome)}</span>`:''}<small>${esc(fmtDate(o.criado_em))}</small>${o.editado_em ? `<small>Atualizado em ${esc(fmtDate(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</small>` : ''}</div></td><td><span class="cat-nome">${esc(Itens.nomeCategoria(o.categoria))}</span>${itensPedido(o)}</td><td>${operacao.etapa(o,emp)}</td><td><div class="row acoes"><button class="mini" data-o="${esc(o.id)}">Ver texto</button><button class="mini" data-repetir="${esc(o.id)}">Repetir</button>${emp ? `<button class="mini" data-ed="${esc(o.id)}">Editar</button><button class="mini perigo" data-del="${esc(o.id)}">Excluir</button>` : ''}</div></td></tr>`).join('')}</tbody></table>`;
 }
 function bindOrders(el) {
   el.onclick = async e => {
@@ -373,6 +374,7 @@ function bindOrders(el) {
     const o = ORDERS.find(x => x.id === (b.dataset.repetir || b.dataset.o || b.dataset.ed || b.dataset.del)); if (!o) return;
     if(b.dataset.repetir){
       if(o.categoria==='engates')return Eng.restaurar(o.itens,o.obs||'',true);
+      if(o.categoria==='mangueiras'||o.categoria==='vedacoes')return (o.categoria==='mangueiras'?Mang:Ved).restaurar(o.itens,o.obs||'',{modo:'repetir'});
       if(cart.length&&!await Mov.confirmar('Substituir o carrinho atual?\nOs itens que estão no carrinho de terminais serão trocados pelos deste pedido.',{ok:'Substituir'}))return;
       miniaturas.clear();anterior=null;cart=structuredClone(o.itens);$('tObs').value=o.obs||'';openTerm();return;
     }
@@ -393,6 +395,7 @@ function bindOrders(el) {
 let ED = null; // { id, linhas: [{codigo, nosso, forn, desc, qtd}] }
 function abrirEdicao(o) {
   if (o.categoria === 'engates') return abrirEdicaoEngates(o);
+  if (o.categoria === 'mangueiras' || o.categoria === 'vedacoes') return (o.categoria === 'mangueiras' ? Mang : Ved).restaurar(o.itens, o.obs || '', { modo: 'editar', pedido: o });
   show($('edAdd'), true);
   ED = { id: o.id, linhas: o.itens.map(i => ({ codigo: i.forn, nosso: i.nosso || '', forn: i.forn, desc: i.desc || '', qtd: i.qtd })) };
   view('editar');
@@ -473,7 +476,7 @@ $('edSalvar').onclick = async () => {
 async function renderHome() {
   view('home');
   $('homeTitle').textContent = 'Olá, ' + ST.nome.split(' ')[0]; $('homeSub').textContent = EMPRESA + ' · escolha a categoria.';
-  renderCats($('catsHome'), k => (k === 'eng' ? openEngates() : openTerm()));
+  renderCats($('catsHome'), abrirCategoria);
   pagina=0;carregarPagina(false);
   renderSec($('secHome'));
 }
@@ -634,8 +637,8 @@ const unidades = q => `(${q} ${+q === 1 ? 'unidade' : 'unidades'})`;
 const linhaEngate = (i, n) => `${String(n + 1).padStart(2, '0')}. Ref.: ${i.ref || '—'} | Cód.: ${i.cod || '—'} — ${i.desc || ''} ${unidades(i.qtd)}`;
 function orderText(o) {
   const eng = o.categoria === 'engates';
-  return `PEDIDO DE ${eng ? 'ENGATES / PINOS' : 'TERMINAIS'}\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
-    o.itens.map((i, n) => eng ? linhaEngate(i, n) : `${String(n + 1).padStart(2, '0')}. ${i.forn} - ${i.qtd} un.`).join('\n') + (o.obs ? `\n\nObs.: ${o.obs}` : '');
+  return `PEDIDO DE ${Itens.CATEGORIAS[o.categoria]?.titulo || esc(o.categoria).toUpperCase()}\nEmpresa: ${EMPRESA}\nSolicitante: ${o.autor_nome}\nData: ${fmtDate(o.criado_em)}\nNº: ${o.id.slice(0, 8).toUpperCase()}\n\n` +
+    o.itens.map((i, n) => i.esp ? `${String(n + 1).padStart(2, '0')}. ${Itens.linha(o.categoria, i)}` : eng ? linhaEngate(i, n) : `${String(n + 1).padStart(2, '0')}. ${i.forn} - ${i.qtd} un.`).join('\n') + (o.obs ? `\n\nObs.: ${o.obs}` : '');
 }
 function showDone(o, fresh) {
   view('done'); const t = orderText(o); $('doneTxt').textContent = t;
@@ -791,6 +794,16 @@ $('v-admin').addEventListener('click', async e => {
 setInterval(() => { if (ST && document.visibilityState !== 'hidden' && !$('v-admin').classList.contains('hide')) renderAdmin(true); }, 30000);
 
 /* ---------- início ---------- */
+/* ---------- mangueiras e vedações (bancada.js) ---------- */
+const abrirCategoria = k => ({ eng: openEngates, mang: () => Mang.abrir(), rep: () => Ved.abrir() }[k] || openTerm)();
+const ctxBancada = {
+  $, esc, view, route, enviar, ativo: () => ST?.ativo, salvar: (k, v) => guardar(k, v), ler: (k, p) => ler(k, p),
+  async salvarEdicao(pedido, itens, obs) {
+    const { error } = await sb.rpc('editar_pedido', { p_id: pedido.id, p_itens: itens, p_obs: obs });
+    return error ? tr(error) : '';
+  },
+};
+const Mang = window.Mangueiras(ctxBancada), Ved = window.Vedacoes(ctxBancada);
 /* ---------- engates / pinos (engates.js) ---------- */
 const Eng = window.Engates({ $, esc, msg, show, view, sb,tr,route,enviar,fav,ativo:()=>ST?.ativo,salvar:linhas=>guardar('engates',{linhas,obs:$('egObs').value}) });
 delete window.Engates;
@@ -872,6 +885,7 @@ function iniciarPedidos(estado){
   cart=r.itens;$('tObs').value=r.obs;
   const eg=ler('engates',null);
   if(eg)Eng.restaurar(eg.linhas,eg.obs);
+  for(const [k,m] of [['mangueiras',Mang],['vedacoes',Ved]]){const v=ler(k,null);if(v)m.restaurar(v.itens,v.obs,{modo:'rascunho'})}
   fila=Pedidos.fila(sb,estado.uid,()=>ST===estado,rede,o=>{
     Mov.aviso(o.excluido?'Pedido já excluído pelo administrador.':'Pedido enviado: nº '+o.id.slice(0,8).toUpperCase(),o.excluido?'warn':'ok');
     if(!o.excluido&&['term','engates'].includes(lastView)&&!$('painel').open&&!cart.length&&!document.querySelector('.lote-item')&&$('egBarra').classList.contains('hide'))showDone(o,true);
