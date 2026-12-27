@@ -79,6 +79,28 @@ test('fila offline sobrevive à reabertura e fica separada por conta', async () 
   assert.deepEqual(envios, ['ana']);
   assert.equal(abrir('ana').ler().length, 0);
 });
+test('fila recupera de JSON corrompido e permite remover item preso', async () => {
+  w.localStorage.setItem('dorneles:fila:corrompida', '{invalido');
+  const avisos = [];
+  const f = P.fila(
+    { rpc: async () => ({ error: { message: 'erro definitivo' } }) },
+    'corrompida',
+    () => true,
+    (t) => avisos.push(t),
+    () => {}
+  );
+  assert.equal(f.ler().length, 0);
+  const k1 = f.incluir('terminais', [{ forn: 'A', qtd: 1 }], '');
+  const k2 = f.incluir('terminais', [{ forn: 'B', qtd: 2 }], '');
+  await f.sincronizar();
+  assert.equal(f.erro(k1), 'erro definitivo');
+  f.remover(k1);
+  assert.equal(f.ler().length, 1);
+  assert.equal(f.ler()[0].p_chave, k2);
+  assert.equal(f.erro(k1), '');
+  f.remover(k2);
+  assert.equal(f.ler().length, 0);
+});
 test('migração, autorização, estoque, reenvio, auditoria e painel', async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
@@ -95,6 +117,7 @@ test('migração, autorização, estoque, reenvio, auditoria e painel', async (t
     'supabase/migrations/001_pedidos_por_usuario.sql',
     'supabase/migrations/002_admin_total.sql',
     'supabase/migrations/003_operacao.sql',
+    'supabase/migrations/004_melhorias_operacao.sql',
   ])
     await db.exec(src(arquivo));
   await db.exec(
@@ -114,6 +137,10 @@ test('migração, autorização, estoque, reenvio, auditoria e painel', async (t
   await assert.rejects(db.exec(stock));
   await db.exec(`reset role;insert into admins(user_id) values ('${uid}');set role authenticated;` + stock);
   assert.equal((await consulta('select resumo_compras() as r')).r.pecas, 3);
+  await db.exec(`reset role;delete from admins where user_id='${uid}';set role authenticated;delete from estoque where codigo='FJ';reset role;`);
+  assert.equal((await consulta("select count(*) as n from estoque where codigo='FJ'")).n, 1);
+  await db.exec(`insert into admins(user_id) values ('${uid}');set role authenticated;delete from estoque where codigo='FJ';`);
+  assert.equal((await consulta('select count(*) as n from estoque')).n, 0);
   await db.exec('update pedidos set etapa=4;delete from pedidos;');
   assert.equal((await consulta('select count(*) as n from historico_pedido')).n, 3);
   assert.equal((await consulta(rpc)).o.excluido, true);
@@ -132,6 +159,10 @@ test('interface com Supabase simulado', async (t) => {
     itens: [{ forn: '100FJ-06-06', qtd: 5 }],
   };
   let falhar = false;
+  const est = [
+    { categoria: 'terminais', codigo: '100FJ-06-06', fornecedor: 'Multi', saldo: 1, minimo: 5 },
+    { categoria: 'engates', codigo: 'ER-01', fornecedor: 'Hidrauservice', saldo: 10, minimo: 5 },
+  ];
   const query = new Proxy(
     {},
     {
@@ -139,6 +170,15 @@ test('interface com Supabase simulado', async (t) => {
         k === 'then'
           ? (resolve) => resolve({ data: [o], count: 1, error: falhar ? {} : null })
           : () => query,
+    }
+  );
+  const estQuery = new Proxy(
+    {},
+    {
+      get: (_, k) =>
+        k === 'then'
+          ? (resolve) => resolve({ data: est, error: null })
+          : () => estQuery,
     }
   );
   const sb = {
@@ -157,7 +197,7 @@ test('interface com Supabase simulado', async (t) => {
         registrar_pedido: o,
       }[k],
     }),
-    from: () => query,
+    from: (tabela) => (tabela === 'estoque' ? estQuery : query),
   };
   Object.assign(win, {
     structuredClone,
@@ -206,12 +246,50 @@ test('interface com Supabase simulado', async (t) => {
   click('#pdLimpar');
   await tick();
   assert.equal($('filtroTitulo').textContent, 'Filtrar pedidos');
+  $('pdEtapa').value = 'abertos';
+  $('pdEtapa').dispatchEvent(new win.Event('change'));
+  await tick();
+  assert.equal($('filtroTitulo').textContent, 'Filtros ativos');
+  $('pdCat').value = 'terminais';
+  $('pdCat').dispatchEvent(new win.Event('change'));
+  await tick();
+  input('#pdBusca', '100FJ');
+  await new Promise((r) => setTimeout(r, 260));
+  assert.match($('pdLista').textContent, /100FJ-06-06/);
+  click('#pdLimpar');
+  await tick();
+  assert.equal($('pdEtapa').value, '');
+  assert.equal($('pdCat').value, '');
+  assert.equal($('pdBusca').value, '');
+  assert.equal($('filtroTitulo').textContent, 'Filtrar pedidos');
+  click('#estoque');
+  await tick();
+  assert.match($('estLista').textContent, /Multi/);
+  assert.match($('estLista').textContent, /Hidrauservice/);
+  $('estRepor').checked = true;
+  $('estRepor').dispatchEvent(new win.Event('change'));
+  assert.match($('estLista').textContent, /Multi/);
+  assert.doesNotMatch($('estLista').textContent, /Hidrauservice/);
+  input('#estBusca', 'inexistente');
+  assert.match($('estLista').textContent, /Nenhum item/);
+  input('#estBusca', '');
+  click('[data-del-est]');
+  await tick();
+  click('#fecharPainel');
   click('[data-ed]');
   click('#edAdd');
   click('#edSalvar');
   assert.match($('edMsg').textContent, /Item 2/);
   click('#edCancelar');
   await tick();
+  click('[data-sel]');
+  assert.equal($('loteEtapa').disabled, false);
+  assert.equal($('aplicarEtapa').disabled, false);
+  $('loteEtapa').value = '2';
+  click('#aplicarEtapa');
+  await tick();
+  assert.match($('pdMsg').textContent, /Enviado ao fornecedor/);
+  assert.equal($('aplicarEtapa').disabled, true);
   click('[data-sel]');
   click('#agrupar');
   assert.match($('conteudo').textContent, /5 ×/);

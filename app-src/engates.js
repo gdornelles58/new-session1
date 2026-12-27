@@ -103,7 +103,7 @@ window.Engates = function (A) {
   }
   function barra() {
     const t = totais();
-    A.salvar([...sel]);
+    A.salvar([...sel].filter(([, q]) => Pedidos.qtd(q)));
     $('egVer').disabled=[...sel.values()].some(v=>!Pedidos.qtd(v));
     show($('egBarra'), t.itens > 0);
     $('egTot').textContent = `${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`;
@@ -208,6 +208,7 @@ window.Engates = function (A) {
         <div class="eg-acao" data-acao="${esc(id)}">${stepper(p)}</div></li>`;
     }).join('')}</ol>`;
     const t = totais(); $('egRevTot').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'} · ${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`;
+    fotosComVolta($('egRevLista'));
   }
   $('egVer').onclick = () => { view('egpedido'); msg($('egRevMsg'), ''); desenharRevisao(); };
   $('egRevVoltar').onclick = () => { view('engates'); desenharGrade(); barra(); };
@@ -223,7 +224,10 @@ window.Engates = function (A) {
     if (!sel.size) return;
     const itens = [...sel.entries()].map(([id, q]) => itemPedido(CAT.find(x => x.id === id), q));
     if(A.enviar('engates',itens,$('egObs').value.trim(),$('egRevMsg'))){
-      undo(null);sel.clear(); $('egObs').value='';barra();show($('egIa'),false);openEngates();
+      const offline = !navigator.onLine;
+      undo(null);sel.clear(); $('egObs').value='';barra();show($('egIa'),false);
+      await openEngates();
+      if(offline) msg($('egMsg'), 'Sem internet: pedido salvo na fila deste aparelho. Será enviado quando a conexão voltar.', 'warn');
     }
   };
   $('egObs').oninput=barra;
@@ -237,10 +241,15 @@ window.Engates = function (A) {
     const token=leitura;
     if(!await carregar()||token!==leitura||!A.ativo())return;
     const pares=repetir?linhas.map(i=>[CAT.find(p=>String(p.ref||p.codigo)===i.forn && (!i.cod||p.codigo===i.cod))?.id,i.qtd]):linhas;
-    if(pares.some(([id])=>!CAT.some(p=>p.id===id)))return alert('Confira os códigos. Produto ausente no catálogo.');
-    if(repetir&&sel.size&&!confirm('Substituir o carrinho de engates?'))return;
-    undo(null);sel.clear();for(const [id,q] of pares)sel.set(id,Pedidos.qtd(q));
-    $('egObs').value=obs;barra();desenharGrade();if(repetir)$('egVer').click();
+    if(repetir){
+      if(pares.some(([id])=>!CAT.some(p=>p.id===id)))return alert('Confira os códigos. Produto ausente no catálogo.');
+      if(sel.size&&!confirm('Substituir o carrinho de engates?'))return;
+      undo(null);sel.clear();for(const [id,q] of pares)sel.set(id,Pedidos.qtd(q));
+    } else {
+      const validas=pares.filter(([id,q])=>CAT.some(p=>p.id===id)&&Pedidos.qtd(q));
+      undo(null);sel.clear();for(const [id,q] of validas)sel.set(id,Pedidos.qtd(q));
+    }
+    $('egObs').value=obs||'';barra();desenharGrade();if(repetir)$('egVer').click();
   }};
 
 };

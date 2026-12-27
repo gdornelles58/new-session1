@@ -52,7 +52,7 @@
   }
 
   window.prepararFoto = preparar; // usado também pela aba Engates / Pinos
-  window.Lote = function ({ root, read, onAdd, convert }) {
+  window.Lote = function ({ root, read, onAdd, convert, corrigir = () => {}, associar = () => null }) {
     let seq = 0, barras=false;
     const vistas=new Set();
     const items = []; // {id, foto, thumb, estado, codigo, info, qtd}
@@ -182,8 +182,8 @@
         }
       }
       if(!onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: Pedidos.qtd(it.qtd) }; }),v.map(it=>it.thumb)))return;
-      for(const it of v)if(it.barra && it.editado && it.codigo!==it.barra && confirm('Associar '+it.barra+' a '+it.codigo+' nas próximas leituras desta conta neste aparelho?'))associar(it.barra,it.codigo);
-      for(const it of v)if(!it.barras && it.info?.codigo && it.info.codigo!==it.codigo) corrigir(it.info,it.codigo);
+      for(const it of v)if(it.barra && it.editado && it.codigo!==it.barra && confirm('Associar '+it.barra+' a '+it.codigo+' nas próximas leituras desta conta neste aparelho?')){try{associar(it.barra,it.codigo)}catch{}}
+      for(const it of v)if(!it.barras && it.info?.codigo && it.info.codigo!==it.codigo){try{corrigir(it.info,it.codigo)}catch{}}
       for (const it of v) { items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
       if(!items.length)vistas.clear();foot();
     };

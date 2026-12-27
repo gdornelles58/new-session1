@@ -1,0 +1,275 @@
+name: Publicar atualização oficial
+on:
+  workflow_dispatch:
+    inputs:
+      notas:
+        description: Notas desta versão exibidas no aviso de atualização
+        required: false
+        default: 'Correções no leitor de código de barras, correção da IA e fila offline; filtros por etapa, categoria e busca; etapa em lote; melhorias no estoque e modo escuro.'
+permissions:
+  contents: write
+concurrency:
+  group: publicar-versao
+  cancel-in-progress: false
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.meta.outputs.versao }}
+      codigo: ${{ steps.meta.outputs.codigo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run recursos
+      - run: npm test
+      - id: meta
+        name: Validar número da versão e versionCode
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const versao = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+          const publicada = JSON.parse(fs.readFileSync('dist/atualizacao/android.json', 'utf8')).versao;
+          const gradle = fs.readFileSync('apps/android/app/build.gradle', 'utf8');
+          const m = gradle.match(/versionCode\s+(\d+)/);
+          if (!m) throw new Error('versionCode não encontrado em apps/android/app/build.gradle');
+          const codigo = m[1];
+          const partes = (v) => v.split('.').map((n) => parseInt(n, 10) || 0);
+          const cmp = (a, b) => {
+            const pa = partes(a), pb = partes(b);
+            for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+              const d = (pa[i] || 0) - (pb[i] || 0);
+              if (d) return d;
+            }
+            return 0;
+          };
+          if (cmp(versao, publicada) <= 0) {
+            throw new Error(`A versão ${versao} precisa ser maior que a publicada (${publicada}).`);
+          }
+          console.log(`Publicando versão ${versao} (Android versionCode ${codigo}), anterior: ${publicada}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `versao=${versao}\ncodigo=${codigo}\n`);
+          EOF
+
+  windows:
+    needs: testes
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Conferir secrets de assinatura do Windows
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            throw 'Secret TAURI_SIGNING_PRIVATE_KEY ausente. Cadastre em Settings > Secrets and variables > Actions.'
+          }
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) {
+            throw 'Secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD ausente. Cadastre em Settings > Secrets and variables > Actions.'
+          }
+      - run: npm ci
+      - run: npm run recursos
+      - run: npm ci
+        working-directory: apps/desktop
+      - name: Compilar e assinar instalador Windows
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          $env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY.Trim()
+          $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD.Trim()
+          npm run tauri -- build --bundles nsis
+      - name: Validar instalador e assinatura
+        shell: pwsh
+        env:
+          VERSAO: ${{ needs.testes.outputs.versao }}
+        run: |
+          $nsis = 'apps/desktop/src-tauri/target/release/bundle/nsis'
+          $exe = Get-Item "$nsis/*.exe" -ErrorAction Stop | Select-Object -First 1
+          $sig = Get-Item "$($exe.FullName).sig" -ErrorAction Stop
+          if (!$exe -or $exe.Length -lt 100000) { throw 'Instalador ausente ou incompleto.' }
+          if (!$sig -or $sig.Length -lt 50) { throw 'Assinatura .exe.sig ausente ou incompleta.' }
+          if ($exe.VersionInfo.ProductVersion -ne $env:VERSAO) {
+            throw "Versão do executável ($($exe.VersionInfo.ProductVersion)) difere de $($env:VERSAO)."
+          }
+          New-Item -ItemType Directory -Force -Path release-win | Out-Null
+          Copy-Item $exe.FullName "release-win/Pedidos-Dorneles-$($env:VERSAO)-instalador.exe" -Force
+          Copy-Item $sig.FullName "release-win/Pedidos-Dorneles-$($env:VERSAO)-instalador.exe.sig" -Force
+          (Get-FileHash "release-win/Pedidos-Dorneles-$($env:VERSAO)-instalador.exe" -Algorithm SHA256).Hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-assinado
+          path: release-win/*
+          if-no-files-found: error
+
+  android:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Conferir secret de assinatura do Android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 ausente. Cadastre em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+      - name: Restaurar keystore em diretório temporário
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/android-assinatura.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KS"
+          STORE_PW="${ANDROID_KEYSTORE_PASSWORD:-android}"
+          KEY_ALIAS="${ANDROID_KEY_ALIAS:-androiddebugkey}"
+          KEY_PW="${ANDROID_KEY_PASSWORD:-android}"
+          cat > apps/android/keystore.properties <<EOF
+          storeFile=$KS
+          storePassword=$STORE_PW
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PW
+          EOF
+      - run: npm ci
+      - run: npm run recursos
+      - run: npx cap sync android
+      - name: Compilar APK release assinado
+        working-directory: apps/android
+        run: bash gradlew assembleRelease
+      - name: Limpar arquivos de assinatura temporários
+        if: always()
+        run: rm -f apps/android/keystore.properties "$RUNNER_TEMP/android-assinatura.keystore"
+      - name: Verificar assinatura e compatibilidade com a versão instalada
+        env:
+          VERSAO: ${{ needs.testes.outputs.versao }}
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          NOVO="apps/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$NOVO"
+          CERT_NOVO=$("$APKSIGNER" verify --print-certs "$NOVO" | grep -i 'SHA-256 digest:' | head -n1 | awk '{print tolower($NF)}')
+          echo "Certificado novo: $CERT_NOVO"
+          ANTERIOR=$(ls -1 dist/android/*.apk 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$ANTERIOR" ]; then
+            CERT_ANT=$("$APKSIGNER" verify --print-certs "$ANTERIOR" | grep -i 'SHA-256 digest:' | head -n1 | awk '{print tolower($NF)}')
+            echo "Certificado anterior ($ANTERIOR): $CERT_ANT"
+            if [ "$CERT_NOVO" != "$CERT_ANT" ]; then
+              echo "::error::A assinatura do APK novo não bate com a do APK já instalado ($ANTERIOR)."
+              exit 1
+            fi
+          fi
+          mkdir -p release-android
+          cp "$NOVO" "release-android/Pedidos-Dorneles-${VERSAO}.apk"
+          sha256sum "release-android/Pedidos-Dorneles-${VERSAO}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-assinado
+          path: release-android/*
+          if-no-files-found: error
+
+  publicar:
+    needs: [testes, windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-assinado
+          path: release-win
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-assinado
+          path: release-android
+      - name: Atualizar dist/ e manifestos de atualização automática
+        env:
+          VERSAO: ${{ needs.testes.outputs.versao }}
+          CODIGO: ${{ needs.testes.outputs.codigo }}
+          NOTAS: ${{ inputs.notas }}
+        run: |
+          python3 - <<'EOF'
+          import datetime, glob, hashlib, json, os, shutil, zipfile
+
+          v = os.environ["VERSAO"]
+          codigo = int(os.environ["CODIGO"])
+          notas = (os.environ.get("NOTAS") or f"Versão {v}").strip()
+          url_base = "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/"
+
+          for f in glob.glob("dist/windows/*.exe") + glob.glob("dist/android/*.apk"):
+              os.remove(f)
+
+          nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
+          nome_apk = f"Pedidos-Dorneles-{v}.apk"
+          exe_src = os.path.join("release-win", nome_exe)
+          sig_src = exe_src + ".sig"
+          apk_src = os.path.join("release-android", nome_apk)
+
+          exe_dst = os.path.join("dist/windows", nome_exe)
+          apk_dst = os.path.join("dist/android", nome_apk)
+          shutil.copy2(exe_src, exe_dst)
+          shutil.copy2(apk_src, apk_dst)
+
+          agora = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          with open(sig_src, encoding="utf-8") as f:
+              assinatura = f.read().strip()
+          with open("dist/atualizacao/windows.json", "w", encoding="utf-8") as f:
+              json.dump({
+                  "version": v,
+                  "notes": notas,
+                  "pub_date": agora,
+                  "platforms": {
+                      "windows-x86_64": {
+                          "signature": assinatura,
+                          "url": url_base + "windows/" + nome_exe,
+                      }
+                  },
+              }, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+
+          with open(apk_dst, "rb") as f:
+              sha256_apk = hashlib.sha256(f.read()).hexdigest()
+          with open("dist/atualizacao/android.json", "w", encoding="utf-8") as f:
+              json.dump({
+                  "versao": v,
+                  "codigo": codigo,
+                  "notas": notas,
+                  "data": agora,
+                  "url": url_base + "android/" + nome_apk,
+                  "sha256": sha256_apk,
+              }, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+
+          zp = "dist/Pedidos-Dorneles-Windows.zip"
+          with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write(exe_dst, "Pedidos Dorneles/" + nome_exe)
+              z.write("dist/LEIA-ME.txt", "Pedidos Dorneles/LEIA-ME.txt")
+          EOF
+      - name: Publicar atualização no repositório
+        env:
+          VERSAO: ${{ needs.testes.outputs.versao }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A dist
+          git add -f dist/Pedidos-Dorneles-Windows.zip
+          git commit -m "Ativar atualização oficial ${VERSAO} no Windows e Android [skip ci]"
+          git push origin main

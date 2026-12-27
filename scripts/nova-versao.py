@@ -64,6 +64,9 @@ def main():
         sys.exit("Falta apps/android/keystore.properties (assinatura do Android). Veja README.md.")
 
     # 1. versões
+    raiz_pj = os.path.join(RAIZ, "package.json")
+    rj = json.load(open(raiz_pj, encoding="utf-8")); rj["version"] = v
+    json.dump(rj, open(raiz_pj, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     conf = os.path.join(DESK, "src-tauri/tauri.conf.json")
     c = json.load(open(conf, encoding="utf-8")); c["version"] = v
     json.dump(c, open(conf, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
@@ -82,15 +85,27 @@ def main():
     trocar(gradle, r"versionCode \d+", f"versionCode {codigo}")
     trocar(gradle, r'versionName "[^"]+"', f'versionName "{v}"')
 
+    win = os.name == "nt"
+    npm = "npm.cmd" if win else "npm"
+    npx = "npx.cmd" if win else "npx"
+
+    # 1b. gerar recursos e validar testes antes do build
+    sh(f"{npm} run recursos", RAIZ)
+    sh(f"{npm} test", RAIZ)
+
     # 2. Windows
-    sh("npm install --no-audit --no-fund", DESK)
-    sh("./node_modules/.bin/tauri build --target x86_64-pc-windows-gnu", DESK)
-    nsis = os.path.join(DESK, "src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis")
+    sh(f"{npm} install --no-audit --no-fund", DESK)
+    if win:
+        sh(f"{npm} run tauri -- build --bundles nsis", DESK)
+        nsis = os.path.join(DESK, "src-tauri/target/release/bundle/nsis")
+    else:
+        sh("./node_modules/.bin/tauri build --target x86_64-pc-windows-gnu", DESK)
+        nsis = os.path.join(DESK, "src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis")
     exe = os.path.join(nsis, f"Pedidos Dorneles_{v}_x64-setup.exe")
 
     # 3. Android
-    sh("npx cap sync android", RAIZ)
-    sh("./gradlew assembleRelease", ANDR)
+    sh(f"{npx} cap sync android", RAIZ)
+    sh("gradlew.bat assembleRelease" if win else "./gradlew assembleRelease", ANDR)
     apk = os.path.join(ANDR, "app/build/outputs/apk/release/app-release.apk")
 
     if teste:

@@ -49,7 +49,7 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     if (!j || !j.versao || !j.url || !j.sha256) return null;
-    if (!/^https:\/\/(raw\.githubusercontent\.com|github\.com)\//.test(j.url)) return null;
+    if (!/^https:\/\/(raw\.githubusercontent\.com|github\.com)\/gdornelles58\/new-session1\//.test(j.url)) return null;
     return maior(j.versao, versaoAtual) ? { versao: j.versao, notas: j.notas || '', url: j.url, sha256: j.sha256 } : null;
   }
 

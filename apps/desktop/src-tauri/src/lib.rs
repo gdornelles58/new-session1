@@ -5,16 +5,18 @@
 use tauri::Manager;
 
 #[tauri::command]
-fn exportar(app: tauri::AppHandle, ext: String, bytes: Vec<u8>) -> Result<(), String> {
+fn exportar(app: tauri::AppHandle, ext: String, bytes: Vec<u8>) -> Result<String, String> {
     use std::io::Write;
     if !matches!(ext.as_str(), "xlsx" | "pdf") {
         return Err("Formato inválido".into());
     }
     let pasta = app.path().download_dir().map_err(|e| e.to_string())?;
     let instante = std::time::UNIX_EPOCH.elapsed().map_err(|e| e.to_string())?.as_millis();
-    let caminho = pasta.join(format!("compras-{instante}.{ext}"));
+    let nome = format!("compras-{instante}.{ext}");
+    let caminho = pasta.join(&nome);
     let mut arquivo = std::fs::File::create_new(caminho).map_err(|e| e.to_string())?;
-    arquivo.write_all(&bytes).map_err(|e| e.to_string())
+    arquivo.write_all(&bytes).map_err(|e| e.to_string())?;
+    Ok(nome)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

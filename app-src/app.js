@@ -51,14 +51,23 @@ function renderNav(v) {
   Nav.render(it, { done: ST && ST.admin ? 'pedidos' : 'term', editar: 'pedidos', egpedido: 'engates' }[v] || v);
 }
 let ST = null; // estado do usuário (meu_estado)
-let idleT, beatT;
-function touch() { if (!ST) return; clearTimeout(idleT); idleT = setTimeout(() => sair('Sessão encerrada por inatividade.'), 15 * 60000); }
+let idleT, warnT, beatT;
+let ultimaVisivel = 0;
+function touch() {
+  if (!ST) return;
+  clearTimeout(idleT); clearTimeout(warnT);
+  warnT = setTimeout(() => { if (ST) $('noticia').textContent = 'Sessão será encerrada por inatividade em 2 minutos. Interaja para continuar.'; }, 28 * 60000);
+  idleT = setTimeout(() => sair('Sessão encerrada por inatividade.'), 30 * 60000);
+}
 ['pointerdown', 'keydown'].forEach(e => addEventListener(e, touch, true));
 function limparSessao(note) {
   PRIV_TXT='';
   for(const form of document.forms)form.reset();
+  const expirou = note === 'Sessão encerrada por inatividade.';
   if(ST?.uid)try{
-    for(const k of ['terminais','engates'])localStorage.removeItem(chave(k));
+    if(!expirou){
+      for(const k of ['terminais','engates'])localStorage.removeItem(chave(k));
+    }
     if(note==='Conta excluída.'){
       for(const k of ['favoritos','barras'])localStorage.removeItem(chave(k));
       localStorage.removeItem('dorneles:fila:'+ST.uid);
@@ -66,11 +75,12 @@ function limparSessao(note) {
   }catch{Operacao.erro('armazenamento')}
   ST = null; cart = []; ORDERS=[];PD_USERS=null;ED=null;anterior=null;pagina=0;consulta++;fila=null;
   miniaturas.clear();operacao.reset();lote.reset();Eng.reset();$('painel').close();show($('rede'),false);
-  for(const id of ['tObs','edObs','pdDe','pdAte','buscaTerm'])$(id).value='';
+  for(const id of ['tObs','edObs','pdDe','pdAte','pdBusca','homeBusca','buscaTerm'])if($(id))$(id).value='';
+  for(const id of ['pdEtapa','pdCat','homeEtapa'])if($(id))$(id).value='';
   for(const id of ['adUsers','adLog','adStats','privData','secAd','secHome','secLink','edInfo','cart','doneTxt','edItens','homeOrders','pdLista','pdFunc','pdResumo','pdPag','homePag','pdMsg','adMsg','fila','noticia','metricas','achados','conteudo','cartMsg','syncMsg'])$(id).replaceChildren();
   $('doneWa').removeAttribute('href');
   $('totalCart').textContent='Carrinho';$('pendentes').open=false;$('desfazer').hidden=true;
-  clearInterval(beatT); clearTimeout(idleT);
+  clearInterval(beatT); clearTimeout(idleT); clearTimeout(warnT);
   view('welcome');show($('btnSair'),false);$('whoami').textContent='';
 }
 async function sair(note){
@@ -167,7 +177,7 @@ async function posLogin(fromLoginForm) {
   ST.uid=user.id;ST.email=user.email;ST.phone=user.phone;
   if(ST.ativo) iniciarPedidos(estado);
   show($('btnSair'), true); $('whoami').textContent = ST.nome;$('whoami').dataset.inicial=ST.nome?.[0]?.toUpperCase()||'';
-  clearInterval(beatT); sb.rpc('heartbeat').then(()=>{}); beatT = setInterval(() => { fila?.sincronizar();operacao.notificar(); sb.rpc('heartbeat').then(()=>{}); if (ST && ST.admin) checarAguardando(); }, 60000);
+  clearInterval(beatT); sb.rpc('heartbeat').then(()=>{}); beatT = setInterval(() => { if (document.visibilityState === 'hidden') return; fila?.sincronizar();operacao.notificar(); sb.rpc('heartbeat').then(()=>{}); if (ST && ST.admin) checarAguardando(); }, 60000);
   route(true);
 }
 $('f2fa').onsubmit = async e => {
@@ -286,7 +296,7 @@ async function checarAguardando() {
   const antes = ST.aguardando || 0; ST.aguardando = data.aguardando || 0;
   if (ST.aguardando !== antes) {
     renderNav(lastView); avisoAguardando();
-    if (ST.aguardando > antes && !$('v-admin').classList.contains('hide')) renderAdmin();
+    if (ST.aguardando > antes && !$('v-admin').classList.contains('hide')) renderAdmin(true);
   }
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-ir-admin]')) renderAdmin(); });
@@ -304,7 +314,9 @@ let ORDERS=[], pagina=0,consulta=0;
 async function carregarPagina(admin){
   const token=++consulta;
   const el=$(admin?'pdLista':'homeOrders'), nav=$(admin?'pdPag':'homePag');
-  const f=admin?{user:$('pdFunc').value,de:$('pdDe').value,ate:$('pdAte').value}:{};
+  const f=admin
+    ? {user:$('pdFunc').value,de:$('pdDe').value,ate:$('pdAte').value,etapa:$('pdEtapa')?.value||'',cat:$('pdCat')?.value||'',busca:$('pdBusca')?.value.trim()||''}
+    : {etapa:$('homeEtapa')?.value||'',busca:$('homeBusca')?.value.trim()||''};
   ORDERS=[];nav.replaceChildren();el.textContent='Carregando pedidos…';
   if(admin){$('pdResumo').textContent='';$('pdCopiar').disabled=$('pdWa').disabled=true}
   const {data,error,count}=await operacao.pagina(f,pagina);
@@ -321,7 +333,7 @@ async function carregarPagina(admin){
   nav.firstElementChild.onclick=()=>{pagina--;carregarPagina(admin)};
   nav.lastElementChild.onclick=()=>{pagina++;carregarPagina(admin)};
   if(admin){
-    $('filtroTitulo').textContent=(f.de||f.ate||f.user)?'Filtros ativos':'Filtrar pedidos';
+    $('filtroTitulo').textContent=(f.de||f.ate||f.user||f.etapa||f.cat||f.busca)?'Filtros ativos':'Filtrar pedidos';
     $('pdResumo').textContent=count+' pedidos no filtro · '+data.flatMap(o=>o.itens).reduce((s,i)=>s+Number(i.qtd),0)+' peças nesta página';
     $('pdCopiar').disabled=$('pdWa').disabled=!data.length;
   }
@@ -588,7 +600,9 @@ $('btnFechar').onclick=()=>{
   Operacao.abrir('Revisar pedido',cart.map(i=>'<p><b>'+esc(i.forn)+' · '+i.qtd+' un.</b><br>'+esc(i.desc)+'</p>').join('')+'<p>'+esc(obs)+'</p><button class="pri" id="confirmar">Confirmar envio</button>');
   $('confirmar').onclick=()=>{
     if(!enviar('terminais',cart,obs,$('cartMsg')))return;
+    const offline = !navigator.onLine;
     $('painel').close();$('btnLimpar').click();
+    if(offline) msg($('cartMsg'), 'Sem internet: pedido salvo na fila deste aparelho. Será enviado quando a conexão voltar.', 'warn');
   };
 };
 // Ex.: 01. Ref.: 0503030041 | Cód.: 6021800017 — Ponta de eixo entalhada 7/8" X 7/8" - 13 estrias (10 unidades)
@@ -616,7 +630,7 @@ let PD_USERS=null;
 const telaEstreita=window.matchMedia?.('(max-width: 760px)')||{matches:false};
 $('filtroDetalhes').open=!telaEstreita.matches;
 telaEstreita.addEventListener?.('change',e=>{$('filtroDetalhes').open=!e.matches});
-async function renderPedidos(){
+async function renderPedidos(atualizarMetricas = true){
   const atual=ST;
   if(!atual?.admin)return;
   view('pedidos');msg($('pdMsg'),'');avisoAguardando();
@@ -634,10 +648,17 @@ async function renderPedidos(){
       if($('pdFunc').selectedIndex<0){$('pdFunc').selectedIndex=0;carregarPagina(true)}
     }
   }
-  operacao.dashboard(PD_USERS);
+  if(atualizarMetricas) operacao.dashboard(PD_USERS);
 }
-['pdFunc','pdDe','pdAte'].forEach(id=>$(id).onchange=()=>renderPedidos());
-$('pdLimpar').onclick=()=>{$('pdFunc').value=$('pdDe').value=$('pdAte').value='';renderPedidos()};
+['pdFunc','pdDe','pdAte','pdEtapa','pdCat'].forEach(id=>{if($(id))$(id).onchange=()=>renderPedidos(false)});
+let pdBuscaT, homeBuscaT;
+if($('pdBusca')) $('pdBusca').oninput=()=>{clearTimeout(pdBuscaT);pdBuscaT=setTimeout(()=>renderPedidos(false),220)};
+if($('homeEtapa')) $('homeEtapa').onchange=()=>{pagina=0;carregarPagina(false)};
+if($('homeBusca')) $('homeBusca').oninput=()=>{clearTimeout(homeBuscaT);homeBuscaT=setTimeout(()=>{pagina=0;carregarPagina(false)},220)};
+$('pdLimpar').onclick=()=>{
+  for(const id of ['pdFunc','pdDe','pdAte','pdEtapa','pdCat','pdBusca']) if($(id))$(id).value='';
+  renderPedidos(false);
+};
 const textoLista = () => ORDERS.map(orderText).join('\n\n----------\n\n');
 $('pdCopiar').onclick = async () => { try { await navigator.clipboard.writeText(textoLista()); msg($('pdMsg'), `${ORDERS.length} ${ORDERS.length === 1 ? 'pedido copiado' : 'pedidos copiados'}.`, 'ok'); } catch { msg($('pdMsg'), 'Não foi possível copiar.'); } };
 $('pdWa').onclick = () => {
@@ -669,9 +690,9 @@ function adConta(c) {
     <button class="mini perigo" data-ad="remover" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">Remover</button></div>`;
   return { tags: tags + ult, acoes };
 }
-async function renderAdmin() {
+async function renderAdmin(silencioso = false) {
   if (adOcupado) return;
-  view('admin');
+  if (!silencioso) view('admin');
   const adm=ST;
   const { data: A, error } = await sb.rpc('admin_painel');
   if(!adm||adm!==ST)return;
@@ -681,7 +702,7 @@ async function renderAdmin() {
   $('adStats').innerHTML = [[A.pessoas.filter(p => !p.tipo || p.tipo === 'pessoa').length, 'contas'], [A.aguardando || 0, 'aguardando liberação'], [A.pessoas.filter(p => p.online).length, 'online agora'], [A.total_pedidos, 'pedidos']].map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('');
   $('adUsers').innerHTML = A.pessoas.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Pedidos</th><th>Situação</th><th>Ações</th></tr></thead><tbody>${A.pessoas.map(p => { const x = adConta(p); return `<tr><td><b>${esc(p.nome)}</b>${p.voce ? ' <span class="mute">(você)</span>' : ''}<div class="ademail">${esc(p.email || '')}</div><div class="mute" style="font-size:13px">cadastro em ${esc(fmtDate(p.criado_em))}</div></td><td class="num">${p.pedidos ?? 0}</td><td>${x.tags}</td><td>${x.acoes}</td></tr>`; }).join('')}</tbody></table>` : '<p class="mute">Nenhuma conta ainda.</p>';
   $('adLog').innerHTML = A.historico.length ? `<ul class="adlog">${A.historico.map(h => `<li><span class="mute">${esc(fmtDate(h.quando))}</span> · Você ${esc(ACAO_TXT[h.acao] || h.acao)} <b>${esc(h.alvo)}</b></li>`).join('')}</ul>` : '<p class="mute">Nenhuma ação ainda.</p>';
-  renderSec($('secAd'));
+  if (!silencioso || !$('secAd').querySelector('[data-box]')?.children.length) renderSec($('secAd'));
 }
 /* administrador cadastra um funcionário (a conta já nasce liberada) */
 function gerarSenha() {
@@ -731,7 +752,7 @@ $('v-admin').addEventListener('click', async e => {
   msg($('adMsg'), `Pronto: você ${ACAO_TXT[ad]} ${nome}.`, 'ok');
   renderAdmin();
 });
-setInterval(() => { if (ST && !$('v-admin').classList.contains('hide')) renderAdmin(); }, 30000);
+setInterval(() => { if (ST && document.visibilityState !== 'hidden' && !$('v-admin').classList.contains('hide')) renderAdmin(true); }, 30000);
 
 /* ---------- início ---------- */
 /* ---------- engates / pinos (engates.js) ---------- */
@@ -739,7 +760,7 @@ const Eng = window.Engates({ $, esc, msg, show, view, sb,tr,route,enviar,fav,ati
 delete window.Engates;
 function openEngates() { return Eng.open(); }
 
-const operacao=Operacao.iniciar({sb,esc,$,estado:()=>ST,orders:()=>ORDERS,renderPedidos,fmtDate});
+const operacao=Operacao.iniciar({sb,esc,$,estado:()=>ST,orders:()=>ORDERS,renderPedidos,renderAdmin,fmtDate});
 const chave=k=>'dorneles:'+ST.uid+':'+k;
 function guardar(k,v){
   if(!ST?.uid)return;
@@ -786,8 +807,27 @@ function rede(t=''){
   $('conexao').textContent=(navigator.onLine?'Online':'Offline')+(lista.length?' · '+lista.length+(lista.length===1?' envio pendente':' envios pendentes'):' · Fila vazia');
   $('syncMsg').textContent=t;
   $('pendentes').hidden=!lista.length;
-  $('fila').textContent=lista.map(p=>p.p_itens.map(i=>i.qtd+' × '+i.forn).join(', ')).join(' | ');
+  $('fila').innerHTML=lista.map(p=>{
+    const err=fila.erro(p.p_chave);
+    const itens=(p.p_itens||[]).map(i=>i.qtd+' × '+i.forn).join(', ');
+    return `<div class="fila-item"><span>${esc(itens)}${err?` <small class="fila-erro">(${esc(err)})</small>`:''}</span><button type="button" class="mini perigo" data-rm-fila="${esc(p.p_chave)}">Descartar</button></div>`;
+  }).join('');
 }
+$('fila').onclick=e=>{
+  const b=e.target.closest('[data-rm-fila]');
+  if(!b||!fila)return;
+  if(!confirm('Descartar este envio pendente? O pedido não será enviado ao servidor.'))return;
+  fila.remover(b.dataset.rmFila);
+  rede('Envio pendente descartado.');
+};
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!ST?.ativo)return;
+  const agora=Date.now();
+  if(agora-ultimaVisivel<15000)return;
+  ultimaVisivel=agora;
+  fila?.sincronizar();operacao.notificar();
+  if(ST.admin)checarAguardando();
+});
 function iniciarPedidos(estado){
   show($('rede'),true);
   const r=ler('terminais',{itens:[],obs:''});

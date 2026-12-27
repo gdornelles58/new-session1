@@ -45,7 +45,8 @@ public class AtualizadorPlugin extends Plugin {
     public void instalar(PluginCall call) {
         final String url = call.getString("url", "");
         final String sha = call.getString("sha256", "").toLowerCase();
-        if (!url.startsWith("https://raw.githubusercontent.com/") && !url.startsWith("https://github.com/")) {
+        if (!url.startsWith("https://raw.githubusercontent.com/gdornelles58/new-session1/")
+                && !url.startsWith("https://github.com/gdornelles58/new-session1/")) {
             call.reject("Endereço de atualização não permitido");
             return;
         }
@@ -58,7 +59,10 @@ public class AtualizadorPlugin extends Plugin {
             File apk = new File(dir, "pedidos-dorneles.apk");
             try {
                 dir.mkdirs();
-                for (File f : dir.listFiles()) f.delete();
+                File[] existentes = dir.listFiles();
+                if (existentes != null) {
+                    for (File f : existentes) f.delete();
+                }
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
                 con.setInstanceFollowRedirects(true);
@@ -84,6 +88,15 @@ public class AtualizadorPlugin extends Plugin {
                 if (!hex.toString().equals(sha)) {
                     apk.delete();
                     throw new Exception("Arquivo baixado não confere");
+                }
+                if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+                    Intent perm = new Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getContext().getPackageName()));
+                    perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(perm);
+                    call.reject("Permita instalar atualizações do Pedidos Dorneles e toque em Atualizar novamente.");
+                    return;
                 }
                 Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
                 Intent it = new Intent(Intent.ACTION_VIEW);

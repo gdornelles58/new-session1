@@ -1,6 +1,8 @@
 # Pedidos Dorneles
 
-**Versão 1.2.0** · Novo balcão de pedidos, catálogo com fotos, indicadores e etapas com cores, filtros adaptados ao celular e menu Mais. O arquivo `app-src/design.css` é compartilhado entre Windows e Android. O banco mantém os [requisitos da versão 1.1](VERSAO-1.1.md).
+**Versão 1.3.0** · Pacote 2: correções no leitor de código de barras, correção da IA e fila offline; filtros por etapa, categoria e busca; etapa em lote; melhorias no estoque e modo escuro. O arquivo `app-src/design.css` é compartilhado entre Windows e Android. O banco mantém os [requisitos da versão 1.1](VERSAO-1.1.md) e adiciona [004_melhorias_operacao.sql](supabase/migrations/004_melhorias_operacao.sql) (exclusão de itens no estoque e índices para filtros).
+
+Para publicar uma versão oficial com atualização automática pelo GitHub Actions, execute o workflow manual `.github/workflows/publicar-versao.yml` com os Secrets `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e `ANDROID_KEYSTORE_BASE64` configurados em *Settings → Secrets and variables → Actions*.
 
 O GitHub Actions gera instaladores de teste, um instalador manual do Windows e um APK oficial ainda sem assinatura, destinado apenas à preparação da distribuição. O fluxo não altera os manifestos de atualização automática. Para atualizar pelo canal oficial, use as chaves originais e confira as assinaturas antes de publicar.
 

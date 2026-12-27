@@ -24,7 +24,15 @@ window.Pedidos = (() => {
   }
   function fila(sb, uid, atual, aviso, feito) {
     const chave = 'dorneles:fila:' + uid;
-    const ler = () => JSON.parse(localStorage.getItem(chave) || '[]');
+    const erros = new Map();
+    const ler = () => {
+      try {
+        const v = JSON.parse(localStorage.getItem(chave) || '[]');
+        return Array.isArray(v) ? v : [];
+      } catch {
+        return [];
+      }
+    };
     let rodando = false;
     async function sincronizar() {
       if (rodando || !atual()) return;
@@ -36,6 +44,7 @@ window.Pedidos = (() => {
           const { data, error } = await sb.rpc('registrar_pedido', item);
           if (!atual()) return;
           if (error || !data) {
+            erros.set(item.p_chave, error?.message || 'Falha no envio');
             aviso(
               error?.code === 'PGRST202'
                 ? 'Servidor precisa da migração 003. Envio pendente.'
@@ -43,6 +52,7 @@ window.Pedidos = (() => {
             );
             return;
           }
+          erros.delete(item.p_chave);
           localStorage.setItem(chave, JSON.stringify(ler().filter((x) => x.p_chave !== item.p_chave)));
           feito(data);
         }
@@ -52,6 +62,11 @@ window.Pedidos = (() => {
       } finally {
         rodando = false;
       }
+    }
+    function remover(p_chave) {
+      erros.delete(p_chave);
+      localStorage.setItem(chave, JSON.stringify(ler().filter((x) => x.p_chave !== p_chave)));
+      if (atual()) aviso('');
     }
     function incluir(cat, itens, obs) {
       const erro = validar(itens);
@@ -64,7 +79,7 @@ window.Pedidos = (() => {
       localStorage.setItem(chave, JSON.stringify([...fila, p]));
       return p.p_chave;
     }
-    return { incluir, sincronizar, ler };
+    return { incluir, sincronizar, ler, remover, erro: (k) => erros.get(k) || '' };
   }
   return { qtd, validar, consolidar, estados, data, fila };
 })();

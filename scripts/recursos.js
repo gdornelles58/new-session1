@@ -125,8 +125,8 @@ export async function salvar(tipo, lista) {
   const bytes = gerar(tipo, lista),
     ext = tipo === 'excel' ? 'xlsx' : 'pdf';
   if (window.__TAURI__) {
-    await window.__TAURI__.core.invoke('exportar', { ext, bytes: Array.from(bytes) });
-    alert('Arquivo salvo em Downloads.');
+    const nome = await window.__TAURI__.core.invoke('exportar', { ext, bytes: Array.from(bytes) });
+    alert('Arquivo salvo em Downloads: ' + (nome || 'compras.' + ext));
     return;
   }
   if (window.Capacitor?.isNativePlatform()) {

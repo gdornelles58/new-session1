@@ -6,7 +6,7 @@
 (function () {
   const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v === null ? padrao : v; } catch { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* modo privado: só nesta sessão */ } };
-  const COR = { light: '#f5f5f7', dark: '#000000' };
+  const COR = { light: '#f3f6f4', dark: '#101b18' };
 
   function aplicar(t) {
     const html = document.documentElement;

@@ -43,10 +43,15 @@ window.Operacao = (() => {
   }
   addEventListener('error', () => erro('interface'));
   addEventListener('unhandledrejection', () => erro('operação assíncrona'));
-  function iniciar({ sb, esc, $, estado, orders, renderPedidos, fmtDate }) {
+  function iniciar({ sb, esc, $, estado, orders, renderPedidos, renderAdmin, fmtDate }) {
     let ultima,
       token = 0;
     const selecao = new Map();
+    const norm = (s) =>
+      String(s ?? '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
     $('fecharPainel').onclick = () => $('painel').close();
     const texto = (itens) =>
       itens
@@ -61,11 +66,38 @@ window.Operacao = (() => {
         .order('criado_em', { ascending: false })
         .order('id', { ascending: false });
       if (f.user) q = q.eq('user_id', f.user);
+      if (f.cat) q = q.eq('categoria', f.cat);
+      if (f.etapa === 'abertos') q = q.lt('etapa', 4);
+      else if (f.etapa !== '' && f.etapa != null) q = q.eq('etapa', Number(f.etapa));
       if (f.de) q = q.gte('criado_em', f.de + 'T00:00:00-03:00');
       if (f.ate) {
         const fim = new Date(f.ate + 'T00:00:00-03:00');
         fim.setUTCDate(fim.getUTCDate() + 1);
         q = q.lt('criado_em', fim.toISOString());
+      }
+      if (f.busca && f.busca.trim()) {
+        const termos = norm(f.busca).trim().split(/\s+/).filter(Boolean);
+        const res = await q.range(0, 499);
+        if (res.error) {
+          erro('histórico de pedidos');
+          return res;
+        }
+        const filtrados = (res.data || []).filter((o) => {
+          const alvo = norm(
+            [
+              o.id,
+              o.id?.slice(0, 8),
+              o.autor_nome,
+              o.obs,
+              o.categoria,
+              ...(o.itens || []).flatMap((i) => [i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca]),
+            ]
+              .filter(Boolean)
+              .join(' ')
+          );
+          return termos.every((t) => alvo.includes(t));
+        });
+        return { data: filtrados.slice(n * 30, n * 30 + 30), error: null, count: filtrados.length };
       }
       const res = await q.range(n * 30, n * 30 + 29);
       if (res.error) erro('histórico de pedidos');
@@ -98,6 +130,44 @@ window.Operacao = (() => {
         ? selecao.size + (selecao.size === 1 ? ' selecionado' : ' selecionados')
         : '';
       $('agrupar').disabled = !selecao.size;
+      if ($('loteEtapa')) $('loteEtapa').disabled = !selecao.size;
+      if ($('aplicarEtapa')) $('aplicarEtapa').disabled = !selecao.size;
+    }
+    if ($('aplicarEtapa')) {
+      $('aplicarEtapa').onclick = async () => {
+        const ids = [...selecao.keys()];
+        if (!ids.length) return;
+        const nova = Number($('loteEtapa').value);
+        const nomeEtapa = Pedidos.estados[nova];
+        if (!confirm(`Mudar ${ids.length} ${ids.length === 1 ? 'pedido' : 'pedidos'} para "${nomeEtapa}"?`)) return;
+        const atual = estado();
+        $('aplicarEtapa').disabled = true;
+        const { error, data } = await sb.from('pedidos').update({ etapa: nova }).in('id', ids).select('id');
+        if (estado() !== atual) return;
+        if (error || !data?.length) {
+          atualizar();
+          $('pdMsg').className = 'msg err';
+          $('pdMsg').textContent = 'Não foi possível atualizar a etapa dos pedidos selecionados.';
+          return;
+        }
+        const atualizados = new Set(data.map((x) => x.id));
+        for (const o of orders()) {
+          if (!atualizados.has(o.id)) continue;
+          o.etapa = nova;
+          const sel = $('pdLista').querySelector(`select[data-etapa="${CSS.escape(o.id)}"]`);
+          if (sel) {
+            sel.value = String(nova);
+            sel.className = 'fase-' + nova;
+          }
+        }
+        $('pdLista').querySelectorAll('input[data-sel]').forEach((chk) => {
+          chk.checked = false;
+        });
+        limparSelecao();
+        $('pdMsg').className = 'msg ok';
+        $('pdMsg').textContent = `${data.length} ${data.length === 1 ? 'pedido atualizado' : 'pedidos atualizados'} para "${nomeEtapa}".`;
+        dashboard();
+      };
     }
     function limparSelecao() {
       selecao.clear();
@@ -149,7 +219,7 @@ window.Operacao = (() => {
       const dia = (delta) => new Date(Date.now() - 10800000 + delta * 86400000).toISOString().slice(0, 10);
       $('pdDe').value = dia(n < 0 ? -1 : Math.min(0, 1 - n));
       $('pdAte').value = dia(n < 0 ? -1 : 0);
-      renderPedidos();
+      renderPedidos(false);
     };
     let pessoas;
     async function dashboard(users = pessoas) {
@@ -162,14 +232,15 @@ window.Operacao = (() => {
         return;
       }
       const cards = [
-        [d.hoje, 'Pedidos hoje'],
-        [d.pecas, 'Peças em 30 dias'],
-        [d.pendentes, 'Em aberto'],
+        [d.hoje, 'Pedidos hoje', 'hoje'],
+        [d.pecas, 'Peças em 30 dias', ''],
+        [d.pendentes, 'Em aberto', 'abertos'],
         [
           users?.filter((p) => p.ativo && !p.voce && p.tipo === 'pessoa').length ?? '—',
           'Funcionários ativos',
+          '',
         ],
-        [estado().aguardando, 'Cadastros aguardando'],
+        [estado().aguardando, 'Cadastros aguardando', 'aguardando'],
       ];
       const grafico = (titulo, lista = []) =>
         '<section><h3>' +
@@ -192,12 +263,30 @@ window.Operacao = (() => {
         '</section>';
       $('metricas').innerHTML =
         '<div class="numeros">' +
-        cards.map(([v, k]) => '<div><b>' + v + '</b>' + k + '</div>').join('') +
+        cards
+          .map(([v, k, a]) =>
+            a
+              ? '<button type="button" class="kpi-btn" data-kpi="' + a + '"><b>' + v + '</b>' + k + '</button>'
+              : '<div><b>' + v + '</b>' + k + '</div>'
+          )
+          .join('') +
         '</div><details class="card"><summary>Consumo e pedidos</summary><div class="graficos">' +
         grafico('Mais solicitados · 30 dias', d.produtos) +
         grafico('Peças solicitadas por mês', d.meses) +
         grafico('Pedidos por funcionário · 30 dias', d.pessoas) +
         '</div></details>';
+      $('metricas').onclick = (e) => {
+        const k = e.target.closest('[data-kpi]')?.dataset.kpi;
+        if (!k) return;
+        if (k === 'hoje') $('rapidos').querySelector('[data-dias="0"]')?.click();
+        else if (k === 'abertos') {
+          if ($('pdEtapa')) $('pdEtapa').value = 'abertos';
+          renderPedidos(false);
+        } else if (k === 'aguardando' && estado().aguardando > 0) {
+          if (renderAdmin) renderAdmin();
+          else document.querySelector('[data-ir-admin]')?.click();
+        }
+      };
     }
     async function notificar() {
       const atual = estado();
@@ -276,39 +365,117 @@ window.Operacao = (() => {
       <label>Código do fornecedor<input name="codigo" required maxlength="40"></label>
       <label>Fornecedor<input name="fornecedor" required maxlength="100"></label>
       <div class="row"><label>Saldo<input name="saldo" type="number" min="0" required></label><label>Mínimo<input name="minimo" type="number" min="0" required></label></div>
-      <button class="pri">Salvar saldo</button></form><h3>Itens por fornecedor</h3>` +
-          data
-            .map(
-              (p, i) =>
-                '<p><button data-saldo="' +
-                i +
-                '">' +
-                esc(p.fornecedor) +
-                ' · ' +
-                esc(p.codigo) +
-                ' (' +
-                p.categoria +
-                ')</button> ' +
-                p.saldo +
-                ' / ' +
-                p.minimo +
-                ' · <b>Repor ' +
-                Math.max(0, p.minimo - p.saldo) +
-                '</b></p>'
-            )
-            .join('')
+      <button class="pri">Salvar saldo</button></form>
+      <h3>Itens por fornecedor</h3>
+      <div class="est-filtros">
+        <input id="estBusca" type="search" placeholder="Filtrar por código ou fornecedor" aria-label="Filtrar estoque">
+        <label class="chk"><input type="checkbox" id="estRepor"> Somente itens para repor</label>
+        <button type="button" id="estCopiar">Copiar reposição</button>
+      </div>
+      <div id="estMsg" class="msg" aria-live="polite"></div>
+      <div id="estLista"></div>`
       );
       const form = $('saldoForm');
-      $('conteudo')
-        .querySelectorAll('[data-saldo]')
-        .forEach(
-          (b) =>
-            (b.onclick = () => {
-              for (const [k, v] of Object.entries(data[b.dataset.saldo]))
-                form.elements.namedItem(k).value = v;
-              form.scrollIntoView();
-            })
-        );
+      const estLista = $('estLista');
+      const estMsg = $('estMsg');
+      const desenharEstoque = () => {
+        const termos = norm($('estBusca').value).trim().split(/\s+/).filter(Boolean);
+        const soRepor = $('estRepor').checked;
+        const filtrados = data
+          .map((p, i) => ({ p, i, repor: Math.max(0, p.minimo - p.saldo) }))
+          .filter(({ p, repor }) => {
+            if (soRepor && repor <= 0) return false;
+            if (!termos.length) return true;
+            const alvo = norm([p.fornecedor, p.codigo, p.categoria].join(' '));
+            return termos.every((t) => alvo.includes(t));
+          });
+        estLista.innerHTML = filtrados.length
+          ? filtrados
+              .map(
+                ({ p, i, repor }) =>
+                  '<p class="est-item"><button type="button" data-saldo="' +
+                  i +
+                  '">' +
+                  esc(p.fornecedor) +
+                  ' · ' +
+                  esc(p.codigo) +
+                  ' (' +
+                  esc(p.categoria) +
+                  ')</button> <span>' +
+                  p.saldo +
+                  ' / ' +
+                  p.minimo +
+                  ' · <b>' +
+                  (repor > 0 ? 'Repor ' + repor : 'OK') +
+                  '</b></span> <button type="button" class="mini perigo" data-del-est="' +
+                  i +
+                  '">Remover</button></p>'
+              )
+              .join('')
+          : '<p class="mute">Nenhum item encontrado.</p>';
+      };
+      desenharEstoque();
+      $('estBusca').oninput = desenharEstoque;
+      $('estRepor').onchange = desenharEstoque;
+      $('estCopiar').onclick = async () => {
+        const repor = data.filter((p) => p.minimo > p.saldo);
+        if (!repor.length) {
+          estMsg.className = 'msg ok';
+          estMsg.textContent = 'Nenhum item precisa de reposição.';
+          return;
+        }
+        const txt =
+          'LISTA DE REPOSIÇÃO DE ESTOQUE\n\n' +
+          repor
+            .map(
+              (p) =>
+                `${p.fornecedor} · ${p.codigo} (${p.categoria}): repor ${p.minimo - p.saldo} un. (saldo ${p.saldo}/${p.minimo})`
+            )
+            .join('\n');
+        try {
+          await navigator.clipboard.writeText(txt);
+          estMsg.className = 'msg ok';
+          estMsg.textContent = `Lista de reposição copiada (${repor.length} ${repor.length === 1 ? 'item' : 'itens'}).`;
+        } catch {
+          estMsg.className = 'msg err';
+          estMsg.textContent = 'Não foi possível copiar a lista.';
+        }
+      };
+      estLista.onclick = async (e) => {
+        const editBtn = e.target.closest('[data-saldo]');
+        if (editBtn) {
+          const item = data[editBtn.dataset.saldo];
+          if (item) {
+            for (const [k, v] of Object.entries(item)) {
+              const c = form.elements.namedItem(k);
+              if (c) c.value = v;
+            }
+            form.scrollIntoView();
+          }
+          return;
+        }
+        const delBtn = e.target.closest('[data-del-est]');
+        if (!delBtn) return;
+        const p = data[delBtn.dataset.delEst];
+        if (!p || !confirm(`Remover ${p.fornecedor} · ${p.codigo} (${p.categoria}) do estoque?`)) return;
+        delBtn.disabled = true;
+        const { error: delErr } = await sb
+          .from('estoque')
+          .delete()
+          .eq('categoria', p.categoria)
+          .eq('codigo', p.codigo);
+        if (estado() !== atual) return;
+        if (delErr) {
+          delBtn.disabled = false;
+          estMsg.className = 'msg err';
+          estMsg.textContent =
+            delErr.code === '42501' || /permission|policy/i.test(delErr.message || '')
+              ? 'Servidor precisa da migração 004 (supabase/migrations/004_melhorias_operacao.sql) para excluir itens do estoque.'
+              : 'Não foi possível remover o item.';
+          return;
+        }
+        $('estoque').click();
+      };
       form.onsubmit = async (e) => {
         e.preventDefault();
         const p = Object.fromEntries(new FormData(form));
