@@ -1,8 +1,8 @@
 {
-  "versao": "1.2.0",
-  "codigo": 8,
-  "notas": "Novo balcão de pedidos, catálogo com fotos, filtros por período, acompanhamento de etapas e compras consolidadas.",
-  "data": "2026-12-27T02:35:38Z",
-  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.2.0.apk",
-  "sha256": "c5fde7dd81a5c8abd5bbf333c92b9d72c8730270c145bc4108f517b95cfee1c4"
+  "versao": "1.3.0",
+  "codigo": 9,
+  "notas": "Correções no leitor de código de barras, correção da IA e fila offline; filtros por etapa, categoria e busca; etapa em lote; melhorias no estoque e modo escuro.",
+  "data": "2026-12-27T21:54:36Z",
+  "url": "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/android/Pedidos-Dorneles-1.3.0.apk",
+  "sha256": "f305dfe6f0316c49ee162c4fdce208e9293d8289444db8dac08f839542f49403"
 }
