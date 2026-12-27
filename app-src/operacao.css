@@ -81,33 +81,6 @@
   font-size: 24px;
   color: var(--goldText);
 }
-.numeros,
-.graficos {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 16px 0;
-}
-.numeros > div {
-  border-radius: 16px;
-  padding: 16px;
-  background: var(--card);
-  color: var(--mute);
-  font-size: 14px;
-}
-.numeros b {
-  display: block;
-  font-size: 28px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-.numeros > div:first-child {
-  background: var(--accBtn);
-  color: white;
-}
-.numeros > div:first-child b {
-  color: white;
-}
 .graficos progress {
   display: block;
   width: 100%;
@@ -176,12 +149,6 @@
   .atalhos button {
     font-size: 14px;
     padding: 5px 8px;
-  }
-  .numeros {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .numeros > div:last-child {
-    grid-column: 1/-1;
   }
 }
 @media (min-width: 1250px) {

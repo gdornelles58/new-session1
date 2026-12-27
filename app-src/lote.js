@@ -61,8 +61,9 @@
         <label><span>${CAM}Tirar foto</span><input type="file" accept="image/*" capture="environment" hidden data-cam></label>
         <label><span>${GAL}Escolher fotos da galeria</span><input type="file" accept="image/*" multiple hidden data-gal></label>
         <button type="button" data-man style="min-height:52px">${TXT.replace('<svg', '<svg style="width:22px;height:22px;vertical-align:-5px;margin-right:6px"')}Digitar código</button>
+        <button type="button" data-barras style="min-height:52px"><svg style="width:22px;height:22px;vertical-align:-5px;margin-right:6px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5v14M8 5v14M11 5v14M15 5v14M17.5 5v14M20 5v14"/></svg>Código de barras</button>
       </div>
-      <div class="lote-drop" data-drop>No computador, você também pode arrastar várias fotos para cá.</div>
+      <div class="lote-drop" data-drop>Ou arraste as fotos para cá.</div>
       <div class="lote-list" data-list></div>
       <div class="lote-foot"><button type="button" class="pri" data-addall disabled>Adicionar ao pedido</button><button type="button" data-clear hidden>Limpar lista</button><span class="mute" data-resumo></span></div>`;
     const $ = s => root.querySelector(s);
@@ -173,20 +174,27 @@
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
     drop.ondragleave = () => drop.classList.remove('over');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
-    $('[data-addall]').onclick = () => {
+    $('[data-barras]').onclick = () => { barras = true; $('[data-cam]').click(); };
+    let perguntando = false;
+    $('[data-addall]').onclick = async () => {
+      if (perguntando) return; perguntando = true;
+      try { await adicionar(); } finally { perguntando = false; }
+    };
+    async function adicionar() {
       const v = validos(); if (!v.length) return;
       for(const it of v){
         const r=convert(it.codigo);
         if((it.info?.codigo && !(it.info.confianca>=.7)) || !r.noCatalogo){
-          if(!confirm(r.forn+' · '+it.qtd+' un.\n'+(!r.noCatalogo?'Medida fora do catálogo. ':'')+(it.info?.codigo && !(it.info.confianca>=.7)?'Leitura com baixa confiança. ':'')+'Conferiu a peça e deseja adicionar?'))return;
+          if(!await Mov.confirmar('Adicionar '+r.forn+' ('+it.qtd+' un.)?\n'+(!r.noCatalogo?'Medida fora do catálogo. ':'')+(it.info?.codigo && !(it.info.confianca>=.7)?'Leitura com baixa confiança. ':'')+'Confira a peça antes de adicionar.',{ok:'Conferi, adicionar'}))return;
         }
       }
+      if(v.some(it=>!items.includes(it)))return;
       if(!onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: Pedidos.qtd(it.qtd) }; }),v.map(it=>it.thumb)))return;
-      for(const it of v)if(it.barra && it.editado && it.codigo!==it.barra && confirm('Associar '+it.barra+' a '+it.codigo+' nas próximas leituras desta conta neste aparelho?')){try{associar(it.barra,it.codigo)}catch{}}
+      for(const it of v)if(it.barra && it.editado && it.codigo!==it.barra && await Mov.confirmar('Lembrar este código de barras?\nNas próximas leituras neste aparelho, '+it.barra+' vai virar '+it.codigo+'.',{ok:'Lembrar'})){try{associar(it.barra,it.codigo)}catch{}}
       for(const it of v)if(!it.barras && it.info?.codigo && it.info.codigo!==it.codigo){try{corrigir(it.info,it.codigo)}catch{}}
-      for (const it of v) { items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
+      for (const it of v) { if (!items.includes(it)) continue; items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
       if(!items.length)vistas.clear();foot();
-    };
+    }
     $('[data-clear]').onclick = () => { vistas.clear();barras=false;items.length = 0; list.innerHTML = ''; foot(); };
     list.addEventListener('click',e=>{
       if(!e.target.matches('[data-img] img'))return;

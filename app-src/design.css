@@ -147,24 +147,6 @@ main {
   color: var(--acc);
   background: var(--accSoft);
 }
-.kicker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--acc);
-  text-transform: uppercase;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  font-weight: 700;
-  margin-bottom: 9px;
-}
-.kicker:before {
-  content: '';
-  width: 22px;
-  height: 3px;
-  background: #e3b441;
-  border-radius: 3px;
-}
 .hero {
   position: relative;
   isolation: isolate;
@@ -192,10 +174,6 @@ main {
   margin: 0 0 16px;
   line-height: 1.04;
   letter-spacing: -0.045em;
-}
-.hero .kicker {
-  color: #f3d17c;
-  margin-bottom: 18px;
 }
 .hero p {
   color: #d5e7de;
@@ -370,34 +348,6 @@ main {
 #pdLimpar {
   padding: 8px 13px;
   min-height: 40px;
-}
-.numeros {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  margin: 22px 0 14px;
-}
-.numeros > div {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: end;
-  gap: 8px;
-  padding: 16px 14px 12px;
-  line-height: 1.25;
-  font-weight: 550;
-  font-size: 13px;
-}
-.numeros b {
-  font-size: 30px;
-  letter-spacing: -0.035em;
-}
-.numeros > div:first-child {
-  background: #0b513e;
-  border-color: #0b513e;
-}
-.numeros > div:nth-child(3) b {
-  color: var(--warn);
 }
 #metricas details {
   padding: 13px 18px;
@@ -595,9 +545,6 @@ button.mini {
   .hero h1 {
     font-size: 34px;
   }
-  .numeros > div {
-    padding: 12px 10px;
-  }
   .filtros {
     grid-template-columns: 1fr 1fr;
   }
@@ -661,23 +608,6 @@ button.mini {
   }
   .hero:before {
     mask-image: linear-gradient(transparent 25%, #000);
-  }
-  .hero .kicker {
-    font-size: 10px;
-    margin-bottom: 12px;
-  }
-  .numeros {
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
-  }
-  .numeros > div:last-child {
-    grid-column: 1/-1;
-    flex-direction: row-reverse;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .numeros > div {
-    padding: 13px;
   }
   .cab-pedidos button,
   #rapidos button,
@@ -856,15 +786,6 @@ button.mini {
   #v-pedidos .card:has(#filtroDetalhes) .row {
     gap: 6px;
   }
-  .numeros {
-    margin: 15px 0 10px;
-  }
-  .numeros > div {
-    gap: 4px;
-  }
-  .numeros b {
-    font-size: 25px;
-  }
   #pdLista .stack td {
     padding-inline-start: 4.8em;
   }
@@ -972,49 +893,7 @@ button.mini {
   }
 }
 
-.numeros > .kpi-btn {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--card);
-  color: var(--mute);
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: end;
-  align-items: flex-start;
-  text-align: left;
-  gap: 8px;
-  padding: 16px 14px 12px;
-  line-height: 1.25;
-  font-weight: 550;
-  font-size: 13px;
-  min-height: 0;
-  cursor: pointer;
-}
-.numeros > .kpi-btn:hover {
-  border-color: var(--acc);
-}
-.numeros > .kpi-btn:first-child {
-  background: #0b513e;
-  border-color: #0b513e;
-  color: white;
-}
-.numeros > .kpi-btn:first-child b {
-  color: white;
-}
-.numeros > .kpi-btn:nth-child(3) b {
-  color: var(--warn);
-}
 @media (max-width: 760px) {
-  .numeros > .kpi-btn:last-child {
-    grid-column: 1/-1;
-    flex-direction: row-reverse;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .numeros > .kpi-btn {
-    padding: 13px;
-    gap: 4px;
-  }
 }
 
 .home-filtros {

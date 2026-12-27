@@ -43,7 +43,7 @@ window.Operacao = (() => {
   }
   addEventListener('error', () => erro('interface'));
   addEventListener('unhandledrejection', () => erro('operação assíncrona'));
-  function iniciar({ sb, esc, $, estado, orders, renderPedidos, renderAdmin, fmtDate }) {
+  function iniciar({ sb, esc, $, estado, orders, filtro, renderPedidos, renderAdmin, fmtDate }) {
     let ultima,
       token = 0;
     const selecao = new Map();
@@ -55,9 +55,18 @@ window.Operacao = (() => {
     $('fecharPainel').onclick = () => $('painel').close();
     const texto = (itens) =>
       itens
-        .map((i) => i.qtd + ' × ' + i.forn + (i.cod ? ' / ' + i.cod : '') + ' · ' + (i.desc || ''))
+        .map(
+          (i, n) =>
+            String(n + 1).padStart(2, '0') +
+            '. ' +
+            (i.categoria === 'engates' || i.cod ? 'Ref.: ' + (i.ref || i.forn || '—') + ' | Cód.: ' + (i.cod || '—') : i.forn) +
+            (i.desc ? ' — ' + i.desc : '') +
+            ' (' +
+            i.qtd +
+            (Number(i.qtd) === 1 ? ' unidade)' : ' unidades)')
+        )
         .join('\n');
-    async function pagina(f, n) {
+    function consulta(f) {
       let q = sb
         .from('pedidos')
         .select('id,user_id,autor_nome,categoria,itens,obs,criado_em,editado_em,editado_por,etapa', {
@@ -75,43 +84,74 @@ window.Operacao = (() => {
         fim.setUTCDate(fim.getUTCDate() + 1);
         q = q.lt('criado_em', fim.toISOString());
       }
-      if (f.busca && f.busca.trim()) {
-        const termos = norm(f.busca).trim().split(/\s+/).filter(Boolean);
-        const res = await q.range(0, 499);
+      return q;
+    }
+    // Todos os pedidos do filtro, lidos em blocos (a busca por texto acontece aqui no aparelho).
+    const BLOCO = 500,
+      MAX_BLOCOS = 40;
+    async function todos(f) {
+      const mapa = new Map();
+      for (let b = 0; b < MAX_BLOCOS; b++) {
+        const res = await consulta(f).range(b * BLOCO, b * BLOCO + BLOCO - 1);
         if (res.error) {
           erro('histórico de pedidos');
           return res;
         }
-        const filtrados = (res.data || []).filter((o) => {
-          const alvo = norm(
-            [
-              o.id,
-              o.id?.slice(0, 8),
-              o.autor_nome,
-              o.obs,
-              o.categoria,
-              ...(o.itens || []).flatMap((i) => [i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca]),
-            ]
-              .filter(Boolean)
-              .join(' ')
-          );
-          return termos.every((t) => alvo.includes(t));
-        });
-        return { data: filtrados.slice(n * 30, n * 30 + 30), error: null, count: filtrados.length };
+        for (const o of res.data || []) mapa.set(o.id, o);
+        if ((res.data || []).length < BLOCO) break;
       }
-      const res = await q.range(n * 30, n * 30 + 29);
+      const termos = norm(f.busca).trim().split(/\s+/).filter(Boolean);
+      const data = [...mapa.values()].filter((o) => {
+        if (!termos.length) return true;
+        const alvo = norm(
+          [
+            o.id,
+            o.autor_nome,
+            o.obs,
+            o.categoria,
+            ...(o.itens || []).flatMap((i) => [i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca]),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        );
+        return termos.every((t) => alvo.includes(t.replace(/^#/, '')));
+      });
+      return { data, error: null };
+    }
+    async function pagina(f, n) {
+      if (f.busca && f.busca.trim()) {
+        const res = await todos(f);
+        if (res.error) return res;
+        return { data: res.data.slice(n * 30, n * 30 + 30), error: null, count: res.data.length };
+      }
+      const res = await consulta(f).range(n * 30, n * 30 + 29);
       if (res.error) erro('histórico de pedidos');
       return res;
     }
+    // Seleção marcada ou, sem seleção, tudo o que está no filtro.
+    async function escolhidos() {
+      if (selecao.size) return [...selecao.values()];
+      const atual = estado();
+      const { data, error } = await todos(filtro());
+      if (estado() !== atual) return null; // saiu da conta no meio da leitura
+      if (error) {
+        Mov.aviso('Não foi possível consultar os pedidos. Verifique a conexão.', 'err');
+        return null;
+      }
+      return data;
+    }
+    const caixa = (o) =>
+      '<input type="checkbox" class="sel" data-sel="' +
+      esc(o.id) +
+      '" aria-label="Selecionar pedido ' +
+      esc(o.id.slice(0, 8).toUpperCase()) +
+      '"' +
+      (selecao.has(o.id) ? ' checked' : '') +
+      '>';
     function etapa(o, admin) {
-      if (!admin)
-        return '<strong class="etapa fase-' + o.etapa + '">' + Pedidos.estados[o.etapa] + '</strong>';
+      if (!admin) return Mov.trilha(o.etapa, Pedidos.estados);
       return (
-        '<label class="chk"><input type="checkbox" data-sel="' +
-        esc(o.id) +
-        '" ' +
-        (selecao.has(o.id) ? 'checked' : '') +
-        '> Selecionar</label><select class="fase-' +
+        '<select class="fase-' +
         o.etapa +
         '" aria-label="Etapa do pedido" data-etapa="' +
         esc(o.id) +
@@ -125,7 +165,42 @@ window.Operacao = (() => {
         '</select>'
       );
     }
+    function abas(valor = '') {
+      for (const b of $('pdEtapas').querySelectorAll('[data-et]'))
+        b.setAttribute('aria-pressed', String(b.dataset.et === valor));
+      Mov.marcador($('pdEtapas'), '[aria-pressed="true"]');
+    }
+    $('pdEtapas').onclick = (e) => {
+      const b = e.target.closest('[data-et]');
+      if (!b) return;
+      $('pdEtapa').value = b.dataset.et;
+      b.scrollIntoView({ inline: 'center', block: 'nearest' });
+      renderPedidos(false);
+    };
+    function marcarPagina() {
+      const cx = [...$('pdLista').querySelectorAll('[data-sel]')];
+      const n = cx.filter((c) => c.checked).length;
+      $('selPagina').disabled = !cx.length;
+      $('selPagina').checked = !!n && n === cx.length;
+      $('selPagina').indeterminate = !!n && n < cx.length;
+      for (const c of cx) c.closest('tr').classList.toggle('marcado', c.checked);
+    }
+    $('selPagina').onchange = () => {
+      for (const c of $('pdLista').querySelectorAll('[data-sel]')) {
+        const o = orders().find((x) => x.id === c.dataset.sel);
+        c.checked = $('selPagina').checked;
+        if (c.checked && o) selecao.set(o.id, o);
+        else selecao.delete(c.dataset.sel);
+      }
+      atualizar();
+    };
+    $('selLimpar').onclick = () => {
+      for (const c of $('pdLista').querySelectorAll('[data-sel]')) c.checked = false;
+      limparSelecao();
+    };
     function atualizar() {
+      $('barraSel').hidden = !selecao.size;
+      marcarPagina();
       $('selecionados').textContent = selecao.size
         ? selecao.size + (selecao.size === 1 ? ' selecionado' : ' selecionados')
         : '';
@@ -139,10 +214,18 @@ window.Operacao = (() => {
         if (!ids.length) return;
         const nova = Number($('loteEtapa').value);
         const nomeEtapa = Pedidos.estados[nova];
-        if (!confirm(`Mudar ${ids.length} ${ids.length === 1 ? 'pedido' : 'pedidos'} para "${nomeEtapa}"?`)) return;
         const atual = estado();
+        if (
+          !(await Mov.confirmar(`Mudar ${ids.length} ${ids.length === 1 ? 'pedido' : 'pedidos'} para "${nomeEtapa}"?`, {
+            ok: 'Mudar etapa',
+          })) ||
+          estado() !== atual
+        )
+          return;
+        Mov.ocupado($('aplicarEtapa'), true);
         $('aplicarEtapa').disabled = true;
         const { error, data } = await sb.from('pedidos').update({ etapa: nova }).in('id', ids).select('id');
+        Mov.ocupado($('aplicarEtapa'), false);
         if (estado() !== atual) return;
         if (error || !data?.length) {
           atualizar();
@@ -164,8 +247,8 @@ window.Operacao = (() => {
           chk.checked = false;
         });
         limparSelecao();
-        $('pdMsg').className = 'msg ok';
-        $('pdMsg').textContent = `${data.length} ${data.length === 1 ? 'pedido atualizado' : 'pedidos atualizados'} para "${nomeEtapa}".`;
+        $('pdMsg').textContent = '';
+        Mov.aviso(`${data.length} ${data.length === 1 ? 'pedido atualizado' : 'pedidos atualizados'} para "${nomeEtapa}".`);
         dashboard();
       };
     }
@@ -196,13 +279,13 @@ window.Operacao = (() => {
       if (error || !data?.length) {
         b.disabled = false;
         b.value = o.etapa;
-        $('pdMsg').textContent = 'Não foi possível mudar a etapa. Atualize os pedidos.';
+        Mov.aviso('Não foi possível mudar a etapa. Atualize os pedidos.', 'err');
         return;
       }
       o.etapa = Number(b.value);
       b.className = 'fase-' + o.etapa;
       b.disabled = false;
-      $('pdMsg').textContent = 'Etapa atualizada.';
+      Mov.aviso('Pedido #' + o.id.slice(0, 8).toUpperCase() + ' agora está em "' + Pedidos.estados[o.etapa] + '".');
       dashboard();
     };
     function marcarPeriodo(dias) {
@@ -238,7 +321,7 @@ window.Operacao = (() => {
         [
           users?.filter((p) => p.ativo && !p.voce && p.tipo === 'pessoa').length ?? '—',
           'Funcionários ativos',
-          '',
+          'pessoas',
         ],
         [estado().aguardando, 'Cadastros aguardando', 'aguardando'],
       ];
@@ -261,20 +344,23 @@ window.Operacao = (() => {
           )
           .join('') || 'Sem pedidos') +
         '</section>';
+      const consumoAberto = $('metricas').querySelector('details')?.open;
       $('metricas').innerHTML =
         '<div class="numeros">' +
         cards
           .map(([v, k, a]) =>
             a
-              ? '<button type="button" class="kpi-btn" data-kpi="' + a + '"><b>' + v + '</b>' + k + '</button>'
-              : '<div><b>' + v + '</b>' + k + '</div>'
+              ? '<button type="button" data-kpi="' + a + '"><b data-n="' + v + '"></b>' + k + '</button>'
+              : '<div><b data-n="' + v + '"></b>' + k + '</div>'
           )
           .join('') +
-        '</div><details class="card"><summary>Consumo e pedidos</summary><div class="graficos">' +
+        '</div><details class="consumo"' + (consumoAberto ? ' open' : '') + '><summary>Consumo e pedidos por mês</summary><div class="graficos">' +
         grafico('Mais solicitados · 30 dias', d.produtos) +
         grafico('Peças solicitadas por mês', d.meses) +
         grafico('Pedidos por funcionário · 30 dias', d.pessoas) +
         '</div></details>';
+      $('metricas').querySelectorAll('[data-n]').forEach((b, i) => Mov.numero(b, b.dataset.n, 'kpi' + i));
+      contarEtapas(t);
       $('metricas').onclick = (e) => {
         const k = e.target.closest('[data-kpi]')?.dataset.kpi;
         if (!k) return;
@@ -282,11 +368,25 @@ window.Operacao = (() => {
         else if (k === 'abertos') {
           if ($('pdEtapa')) $('pdEtapa').value = 'abertos';
           renderPedidos(false);
-        } else if (k === 'aguardando' && estado().aguardando > 0) {
+        } else if (k === 'aguardando' || k === 'pessoas') {
           if (renderAdmin) renderAdmin();
           else document.querySelector('[data-ir-admin]')?.click();
         }
       };
+    }
+    // Quantos pedidos há em cada etapa aberta (mostrado nas abas).
+    async function contarEtapas(t) {
+      const { data, error } = await sb.from('pedidos').select('etapa').lt('etapa', 4).limit(1000);
+      if (t !== token) return;
+      const ok = !error && data && data.length < 1000;
+      for (const b of $('pdEtapas').querySelectorAll('[data-et]')) {
+        const v = b.dataset.et,
+          s = b.querySelector('small');
+        if (v === '' || v === '4') continue;
+        if (ok) Mov.numero(s, v === 'abertos' ? data.length : data.filter((o) => o.etapa === Number(v)).length, 'aba' + v);
+        else s.textContent = '';
+      }
+      Mov.marcador($('pdEtapas'), '[aria-pressed="true"]');
     }
     async function notificar() {
       const atual = estado();
@@ -308,10 +408,11 @@ window.Operacao = (() => {
         const avisos = [];
         for (const [id, v] of mapa) {
           if (ultima.has(id) && ultima.get(id) !== v)
-            avisos.push(id.slice(0, 8) + ' · ' + Pedidos.estados[v]);
-          else if (!ultima.has(id) && atual.admin) avisos.push('Novo pedido ' + id.slice(0, 8));
+            avisos.push('Pedido #' + id.slice(0, 8).toUpperCase() + ': ' + Pedidos.estados[v]);
+          else if (!ultima.has(id) && atual.admin) avisos.push('Novo pedido #' + id.slice(0, 8).toUpperCase());
         }
-        if (avisos.length) $('noticia').textContent = avisos.join(' | ');
+        if (avisos.length)
+          Mov.aviso(avisos.slice(0, 3).join(' | ') + (avisos.length > 3 ? ' e mais ' + (avisos.length - 3) : ''));
       }
       ultima = mapa;
     }
@@ -323,29 +424,35 @@ window.Operacao = (() => {
         if (atual !== estado()) return;
         await Recursos.salvar(tipo, lista);
       } catch (e) {
-        alert('Falha na exportação. ' + e.message);
+        Mov.aviso('Falha na exportação. ' + e.message, 'err');
       }
     }
     for (const tipo of ['excel', 'pdf'])
-      $(tipo).onclick = () => exportar(tipo, selecao.size ? [...selecao.values()] : orders());
+      $(tipo).onclick = async () => {
+        Mov.ocupado($(tipo), true);
+        const lista = await escolhidos();
+        if (lista) await exportar(tipo, lista);
+        Mov.ocupado($(tipo), false);
+      };
     $('agrupar').onclick = () => {
       const itens = Pedidos.consolidar([...selecao.values()]);
       abrir(
         'Compra consolidada',
         '<p>' +
           selecao.size +
-          ' pedidos · ' +
+          (selecao.size === 1 ? ' pedido · ' : ' pedidos · ') +
           itens.length +
-          ' itens</p><pre>' +
+          (itens.length === 1 ? ' item' : ' itens') +
+          '. Quantidades iguais já somadas.</p><pre>' +
           esc(texto(itens)) +
-          '</pre><div class="row"><button id="copiarGrupo">Copiar</button><button id="xlsxGrupo">Excel</button><button id="pdfGrupo">PDF</button></div>'
+          '</pre><div class="row"><button class="pri" id="copiarGrupo">Copiar lista</button><button id="xlsxGrupo">Excel</button><button id="pdfGrupo">PDF</button></div>'
       );
       $('copiarGrupo').onclick = async () => {
         try {
           await navigator.clipboard.writeText(texto(itens));
           $('copiarGrupo').textContent = 'Copiado';
         } catch {
-          alert('Selecione e copie o texto.');
+          Mov.aviso('Selecione o texto e copie.', 'warn');
         }
       };
       $('xlsxGrupo').onclick = () => exportar('excel', [{ itens }]);
@@ -356,17 +463,17 @@ window.Operacao = (() => {
       const atual = estado();
       const { data, error } = await sb.from('estoque').select('*').order('fornecedor').order('codigo');
       if (estado() !== atual) return;
-      if (error) return alert('Falha ao carregar estoque.');
+      if (error) return Mov.aviso('Falha ao carregar o estoque.', 'err');
       abrir(
         'Estoque e reposição',
-        `<p>Informe o saldo físico após cada entrada ou saída. A sugestão cobre a diferença até o mínimo.</p>
+        `<details id="saldoCaixa"${data.length ? '' : ' open'}><summary>Adicionar item ou mudar saldo</summary>
+      <p class="mute">Informe o saldo físico depois de cada entrada ou saída. O aplicativo sugere repor até o mínimo.</p>
       <form id="saldoForm">
-      <label>Categoria<select name="categoria"><option>terminais</option><option>engates</option></select></label>
+      <label>Categoria<select name="categoria"><option value="terminais">Terminais</option><option value="engates">Engates / Pinos</option></select></label>
       <label>Código do fornecedor<input name="codigo" required maxlength="40"></label>
       <label>Fornecedor<input name="fornecedor" required maxlength="100"></label>
       <div class="row"><label>Saldo<input name="saldo" type="number" min="0" required></label><label>Mínimo<input name="minimo" type="number" min="0" required></label></div>
-      <button class="pri">Salvar saldo</button></form>
-      <h3>Itens por fornecedor</h3>
+      <button class="pri">Salvar saldo</button></form></details>
       <div class="est-filtros">
         <input id="estBusca" type="search" placeholder="Filtrar por código ou fornecedor" aria-label="Filtrar estoque">
         <label class="chk"><input type="checkbox" id="estRepor"> Somente itens para repor</label>
@@ -393,23 +500,31 @@ window.Operacao = (() => {
           ? filtrados
               .map(
                 ({ p, i, repor }) =>
-                  '<p class="est-item"><button type="button" data-saldo="' +
+                  '<div class="est-item' +
+                  (repor > 0 ? ' falta' : '') +
+                  '"><button type="button" class="link" data-saldo="' +
                   i +
-                  '">' +
-                  esc(p.fornecedor) +
-                  ' · ' +
+                  '" title="Mudar saldo"><b>' +
                   esc(p.codigo) +
-                  ' (' +
-                  esc(p.categoria) +
-                  ')</button> <span>' +
-                  p.saldo +
-                  ' / ' +
+                  '</b><small>' +
+                  esc(p.fornecedor) +
+                  '</small></button><span class="est-saldo"><meter min="0" max="' +
+                  Math.max(p.minimo, p.saldo, 1) +
+                  '" low="' +
                   p.minimo +
-                  ' · <b>' +
+                  '" optimum="' +
+                  Math.max(p.minimo, p.saldo, 1) +
+                  '" value="' +
+                  p.saldo +
+                  '"></meter><small>' +
+                  p.saldo +
+                  ' em estoque, mínimo ' +
+                  p.minimo +
+                  '</small></span><b class="est-repor">' +
                   (repor > 0 ? 'Repor ' + repor : 'OK') +
-                  '</b></span> <button type="button" class="mini perigo" data-del-est="' +
+                  '</b><button type="button" class="mini perigo" data-del-est="' +
                   i +
-                  '">Remover</button></p>'
+                  '">Remover</button></div>'
               )
               .join('')
           : '<p class="mute">Nenhum item encontrado.</p>';
@@ -450,14 +565,21 @@ window.Operacao = (() => {
               const c = form.elements.namedItem(k);
               if (c) c.value = v;
             }
-            form.scrollIntoView();
+            $('saldoCaixa').open = true;
+            form.scrollIntoView({ block: 'nearest' });
+            form.elements.namedItem('saldo').select();
           }
           return;
         }
         const delBtn = e.target.closest('[data-del-est]');
         if (!delBtn) return;
         const p = data[delBtn.dataset.delEst];
-        if (!p || !confirm(`Remover ${p.fornecedor} · ${p.codigo} (${p.categoria}) do estoque?`)) return;
+        if (
+          !p ||
+          !(await Mov.confirmar(`Remover ${p.codigo} do estoque?\n${p.fornecedor}, saldo ${p.saldo}.`, { ok: 'Remover', perigo: true })) ||
+          estado() !== atual
+        )
+          return;
         delBtn.disabled = true;
         const { error: delErr } = await sb
           .from('estoque')
@@ -483,7 +605,7 @@ window.Operacao = (() => {
         p.fornecedor = p.fornecedor.trim();
         const { error } = await sb.from('estoque').upsert(p, { onConflict: 'categoria,codigo' });
         if (estado() !== atual) return;
-        if (error) alert('Não foi possível atualizar o saldo.');
+        if (error) Mov.aviso('Não foi possível atualizar o saldo.', 'err');
         else $('estoque').click();
       };
     };
@@ -495,7 +617,7 @@ window.Operacao = (() => {
         .order('seq', { ascending: false })
         .limit(100);
       if (estado() !== atual) return;
-      if (error) return alert('Histórico indisponível.');
+      if (error) return Mov.aviso('Histórico indisponível.', 'err');
       const resumo = (o) =>
         o ? Pedidos.estados[o.etapa] + '\n' + texto(o.itens) + '\n' + (o.obs || '') : '—';
       abrir(
@@ -555,6 +677,10 @@ window.Operacao = (() => {
     return {
       pagina,
       etapa,
+      caixa,
+      abas,
+      marcarPagina,
+      escolhidos,
       limparSelecao,
       dashboard,
       notificar,

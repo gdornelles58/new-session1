@@ -202,7 +202,6 @@ test('interface com Supabase simulado', async (t) => {
   Object.assign(win, {
     structuredClone,
     scrollTo() {},
-    confirm: () => true,
     fetch: async () => ({ ok: true, json: async () => JSON.parse(app('engates-catalogo.json')) }),
     supabase: { createClient: () => sb },
   });
@@ -218,6 +217,7 @@ test('interface com Supabase simulado', async (t) => {
     'config',
     'catalogo',
     'pedidos',
+    'movimento',
     'operacao',
     'lote',
     'olho',
@@ -227,6 +227,7 @@ test('interface com Supabase simulado', async (t) => {
     'app',
   ])
     win.eval(app(p + '.js'));
+  win.Mov.confirmar = async () => true;
   await tick();
   const click = (s) => win.document.querySelector(s).click();
   const input = (s, v) => {
@@ -288,13 +289,15 @@ test('interface com Supabase simulado', async (t) => {
   $('loteEtapa').value = '2';
   click('#aplicarEtapa');
   await tick();
-  assert.match($('pdMsg').textContent, /Enviado ao fornecedor/);
+  assert.match(win.document.querySelector('.avisos').textContent, /Enviado ao fornecedor/);
+  assert.equal($('barraSel').hidden, true);
   assert.equal($('aplicarEtapa').disabled, true);
   click('[data-sel]');
   click('#agrupar');
-  assert.match($('conteudo').textContent, /5 ×/);
+  assert.match($('conteudo').textContent, /01\. 100FJ-06-06 \(5 unidades\)/);
   click('#fecharPainel');
   click('[data-repetir]');
+  await tick();
   for (const v of ['', '0', '2.5']) {
     input('#cart [data-q]', v);
     assert.ok($('btnFechar').disabled);
@@ -325,11 +328,13 @@ test('interface com Supabase simulado', async (t) => {
   click('[data-man]');
   input('[data-cod]', 'FJ 99-99');
   input('[data-qtd]', '3');
-  win.confirm = () => false;
+  win.Mov.confirmar = async () => false;
   click('[data-addall]');
+  await tick();
   assert.equal($('btnFechar').disabled, true);
-  win.confirm = () => true;
+  win.Mov.confirmar = async () => true;
   click('[data-addall]');
+  await tick();
   assert.equal($('btnFechar').disabled, false);
   click('[data-r]');
   click('#desfazer');

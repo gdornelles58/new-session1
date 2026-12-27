@@ -48,15 +48,19 @@ test('lote com duas etiquetas, duplicata e confiança baixa requer confirmação
     input.value = '3';
     input.dispatchEvent(new win.Event('input', { bubbles: true }));
   }
-  win.confirm = () => {
-    confirmacoes++;
-    return false;
+  win.Mov = {
+    confirmar: async () => {
+      confirmacoes++;
+      return false;
+    },
   };
   root.querySelector('[data-addall]').click();
+  await new Promise((r) => setTimeout(r));
   assert.equal(confirmacoes, 1);
   assert.equal(adicionados.length, 0);
-  win.confirm = () => true;
+  win.Mov.confirmar = async () => true;
   root.querySelector('[data-addall]').click();
+  await new Promise((r) => setTimeout(r));
   assert.equal(adicionados.length, 2);
   lote.addFiles([foto]);
   lote.reset();
@@ -128,7 +132,7 @@ test('código de barras consulta e salva associação sem ReferenceError', async
   win.Operacao = {
     barras: async () => ({ codigo: '7891234567890', origem: 'etiqueta', confianca: 1 }),
   };
-  win.confirm = () => true;
+  win.Mov = { confirmar: async () => true };
   for (const p of ['catalogo', 'pedidos', 'lote'])
     win.eval(fs.readFileSync('app-src/' + p + '.js', 'utf8'));
   const associacoes = new Map();
@@ -157,6 +161,7 @@ test('código de barras consulta e salva associação sem ReferenceError', async
   qtdInput.value = '4';
   qtdInput.dispatchEvent(new win.Event('input', { bubbles: true }));
   root.querySelector('[data-addall]').click();
+  await new Promise((r) => setTimeout(r));
   assert.equal(associacoes.get('7891234567890'), 'FJ 06-06');
   assert.equal(root.querySelectorAll('.lote-item').length, 0);
 });

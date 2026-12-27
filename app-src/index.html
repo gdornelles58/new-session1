@@ -8,12 +8,14 @@
      Se trocar de projeto Supabase, troque o endereço abaixo também (e em config.js). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://ffacfcfinlkwkjeccvxo.supabase.co wss://ffacfcfinlkwkjeccvxo.supabase.co ipc: http://ipc.localhost; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>Pedidos Dorneles</title>
-<link rel="stylesheet" href="estilo.css?v=1.3.0">
+<link rel="stylesheet" href="estilo.css?v=1.4.0">
 <meta name="theme-color" content="#f3f6f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101b18" media="(prefers-color-scheme: dark)">
-<script src="tema.js?v=1.3.0"></script>
-<link rel="stylesheet" href="operacao.css?v=1.3.0">
-<link rel="stylesheet" href="design.css?v=1.3.0">
+<script src="tema.js?v=1.4.0"></script>
+<link rel="stylesheet" href="operacao.css?v=1.4.0">
+<link rel="stylesheet" href="design.css?v=1.4.0">
+<link rel="stylesheet" href="movimento.css?v=1.4.0">
+<link rel="stylesheet" href="telas.css?v=1.4.0">
 <link rel="icon" href="icones/favicon-32.png" sizes="32x32">
 <link rel="icon" href="icones/icon.svg" type="image/svg+xml">
 </head>
@@ -30,17 +32,16 @@
 <div id="pill"><div class="brand"><img class="marca" src="icones/marca.png" alt="" width="58" height="34"></div><nav id="pillNav" aria-label="Menu"></nav></div>
 <main>
 <div id="rede" class="hide"><span id="conexao"></span> <button class="mini" id="sync">Sincronizar</button> <span id="syncMsg" role="status"></span><details id="pendentes"><summary>Envios pendentes</summary><div id="fila"></div></details><div id="noticia" role="status"></div></div>
-<dialog id="painel"><button id="fecharPainel">Fechar</button><h2 id="titulo"></h2><div id="conteudo"></div></dialog>
+<dialog id="painel"><div class="painel-topo"><h2 id="titulo"></h2><button id="fecharPainel">Fechar</button></div><div id="conteudo"></div></dialog>
 <div class="msg err" id="cfgMsg"></div>
 
 <!-- BOAS-VINDAS -->
 <section id="v-welcome">
   <div class="hero">
     <div>
-      <span class="kicker">Dorneles Mango Hidráulica</span>
       <h1>Balcão de pedidos</h1>
       <p>Fotografe a etiqueta ou procure a peça no catálogo. Confira o código e a quantidade antes de enviar.</p>
-      <button class="pri" id="goLogin">Entrar <span aria-hidden="true">→</span></button>
+      <button class="pri" id="goLogin">Entrar</button>
       <button id="criarConta">Criar conta</button>
     </div>
     <svg viewBox="0 0 398 248" role="img" aria-label="Exemplo de conversão de terminal FJ 06-06 para 100FJ-06-06">
@@ -77,7 +78,7 @@
 <!-- LOGIN / CADASTRO / RECUPERAÇÃO -->
 <section id="v-auth" class="hide">
   <div class="card" style="max-width:600px;margin:0 auto">
-    <span class="kicker">Balcão de pedidos</span><h2>Acesse sua conta</h2>
+    <h2>Acesse sua conta</h2>
     <div id="authTabs">
       <div class="tabs" role="tablist" style="margin-bottom:14px">
         <button role="tab" id="modeLogin" aria-selected="true">Entrar</button>
@@ -256,7 +257,7 @@
 <!-- PEDIDO GERADO -->
 <section id="v-done" class="hide">
   <div class="card" style="max-width:720px;margin:0 auto">
-    <h2>Pedido</h2>
+    <div id="doneCheck"></div><h2 id="doneTit">Pedido</h2>
     <p class="mute">Copie o texto ou envie por WhatsApp ao fornecedor.</p>
     <pre id="doneTxt"></pre>
     <div class="row"><button class="pri" id="doneCopy">Copiar pedido</button><a id="doneWa" class="btnlink" target="_blank" rel="noopener">Enviar por WhatsApp</a><button id="doneBack">Voltar ao início</button></div>
@@ -280,29 +281,39 @@
 
 <!-- TODOS OS PEDIDOS (só administrador) -->
 <section id="v-pedidos" class="hide">
-  <div class="cab-pedidos"><div><span class="kicker">Administração</span><h1>Pedidos</h1></div>
-    <div class="row"><button id="estoque">Estoque e fornecedores</button><button id="eventos">Histórico</button><button id="qualidade">Diagnóstico</button></div>
+  <div class="cab-pedidos"><h1>Pedidos</h1>
+    <div class="row"><button id="estoque">Estoque</button><button id="eventos">Histórico</button><button id="qualidade">Diagnóstico</button></div>
   </div>
-  <div id="metricas"></div>
   <div class="msg warn aguarda hide" id="pdAguarda" role="status"></div>
-  <div class="card">
-    <details id="filtroDetalhes" open><summary id="filtroTitulo">Filtrar pedidos</summary>
-    <div class="row" id="rapidos"><button data-dias="0">Hoje</button><button data-dias="-1">Ontem</button><button data-dias="7">7 dias</button><button data-dias="30">30 dias</button></div>
+  <div id="metricas"></div>
+  <div class="card fila-pedidos">
+    <div class="etapas-abas" id="pdEtapas" role="group" aria-label="Filtrar por etapa"><button type="button" data-et="" aria-pressed="true">Todos <small></small></button><button type="button" data-et="abertos" aria-pressed="false">Em aberto <small></small></button><button type="button" data-et="0" aria-pressed="false">Solicitados <small></small></button><button type="button" data-et="1" aria-pressed="false">Em análise <small></small></button><button type="button" data-et="2" aria-pressed="false">No fornecedor <small></small></button><button type="button" data-et="3" aria-pressed="false">A entregar <small></small></button><button type="button" data-et="4" aria-pressed="false">Recebidos <small></small></button></div>
+    <select id="pdEtapa" hidden aria-hidden="true"><option value="">Todas</option><option value="abertos">Em aberto</option><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select>
+    <div class="busca-linha">
+      <input id="pdBusca" type="search" placeholder="Buscar por nº, código, nome ou observação" aria-label="Buscar pedidos">
+      <div class="row" id="rapidos" role="group" aria-label="Período"><button data-dias="0">Hoje</button><button data-dias="-1">Ontem</button><button data-dias="7">7 dias</button><button data-dias="30">30 dias</button></div>
+    </div>
+    <details id="filtroDetalhes"><summary id="filtroTitulo">Filtrar pedidos</summary>
     <div class="filtros">
       <div><label for="pdFunc">Funcionário</label><select id="pdFunc"><option value="">Todos</option></select></div>
-      <div><label for="pdEtapa">Etapa</label><select id="pdEtapa"><option value="">Todas</option><option value="abertos">Em aberto</option><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select></div>
       <div><label for="pdCat">Categoria</label><select id="pdCat"><option value="">Todas</option><option value="terminais">Terminais</option><option value="engates">Engates / Pinos</option></select></div>
       <div><label for="pdDe">De</label><input id="pdDe" type="date"></div>
       <div><label for="pdAte">Até</label><input id="pdAte" type="date"></div>
-      <div><label for="pdBusca">Buscar</label><input id="pdBusca" type="search" placeholder="Nº, código, ref. ou obs."></div>
-      <div class="filtros-btn"><button id="pdLimpar" type="button">Limpar filtros</button></div>
     </div></details>
-    <div class="row" style="justify-content:space-between;margin-top:14px">
-      <span class="mute" id="pdResumo"></span>
-      <span class="row"><button id="pdCopiar" type="button">Copiar página</button><button id="pdWa" type="button">WhatsApp</button></span>
+    <div class="lista-topo">
+      <label class="chk"><input type="checkbox" id="selPagina"> Selecionar página</label>
+      <span id="pdResumo" role="status"></span><button class="link" id="pdLimpar" type="button">Limpar filtros</button>
+      <span class="row exporta"><button id="pdCopiar" type="button">Copiar</button><button id="pdWa" type="button">WhatsApp</button><button id="excel" type="button">Excel</button><button id="pdf" type="button">PDF</button></span>
     </div>
+    <div class="msg" id="pdMsg"></div>
+    <div id="pdLista"></div><div class="row" id="pdPag"></div>
   </div>
-  <div class="card"><div class="msg" id="pdMsg"></div><div class="row ferramentas"><button class="pri" id="agrupar">Consolidar compra</button><select id="loteEtapa" aria-label="Nova etapa para pedidos selecionados" disabled><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select><button id="aplicarEtapa" type="button" disabled>Aplicar etapa</button><button id="excel">Excel</button><button id="pdf">PDF</button><span id="selecionados"></span><small>Exporte a seleção ou a página atual.</small></div><div id="pdLista"></div><div class="row" id="pdPag"></div></div>
+  <div class="barra-sel" id="barraSel" hidden role="region" aria-label="Pedidos selecionados">
+    <b id="selecionados"></b>
+    <span class="grupo"><select id="loteEtapa" aria-label="Nova etapa para os pedidos selecionados" disabled><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select><button id="aplicarEtapa" type="button" disabled>Mudar etapa</button></span>
+    <button id="agrupar" type="button" disabled>Juntar em uma compra</button>
+    <button id="selLimpar" type="button" aria-label="Limpar seleção">✕</button>
+  </div>
 </section>
 
 <!-- ADMIN -->
@@ -332,7 +343,7 @@
 <!-- MEUS DADOS -->
 <section id="v-priv" class="hide">
   <div class="priv-wrap">
-    <header><span class="eyebrow">Conta e privacidade</span><h1>Meus dados</h1><p>O que está guardado sobre você, conforme a LGPD, e as preferências deste aparelho.</p></header>
+    <header><h1>Meus dados</h1><p>O que está guardado sobre você, conforme a LGPD, e as preferências deste aparelho.</p></header>
 
     <div class="card">
       <div class="card-tit"><h3>Dados cadastrados</h3><button class="link" type="button" data-priv>Política de privacidade</button></div>
@@ -394,16 +405,17 @@
 </main>
 
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=1.3.0"></script>
-<script src="catalogo.js?v=1.3.0"></script>
-<script src="pedidos.js?v=1.3.0"></script>
-<script src="operacao.js?v=1.3.0"></script>
-<script src="lote.js?v=1.3.0"></script>
-<script src="olho.js?v=1.3.0"></script>
-<script src="nav.js?v=1.3.0"></script>
-<script src="nativo.js?v=1.3.0"></script>
-<script src="atualizacao.js?v=1.3.0"></script>
-<script src="engates.js?v=1.3.0"></script>
-<script src="app.js?v=1.3.0"></script>
+<script src="config.js?v=1.4.0"></script>
+<script src="catalogo.js?v=1.4.0"></script>
+<script src="pedidos.js?v=1.4.0"></script>
+<script src="movimento.js?v=1.4.0"></script>
+<script src="operacao.js?v=1.4.0"></script>
+<script src="lote.js?v=1.4.0"></script>
+<script src="olho.js?v=1.4.0"></script>
+<script src="nav.js?v=1.4.0"></script>
+<script src="nativo.js?v=1.4.0"></script>
+<script src="atualizacao.js?v=1.4.0"></script>
+<script src="engates.js?v=1.4.0"></script>
+<script src="app.js?v=1.4.0"></script>
 </body>
 </html>

@@ -51,6 +51,7 @@ window.Engates = function (A) {
   }
 
   const PH = '<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="4" y="14" width="22" height="12" rx="2" fill="#cfd6dc"/><rect x="24" y="9" width="16" height="22" rx="3" fill="#9aa6b1"/><rect x="40" y="16" width="20" height="8" rx="4" fill="#cfd6dc"/></svg>';
+  const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
   function foto(p) {
     return p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy" decoding="async">` : PH;
   }
@@ -66,11 +67,12 @@ window.Engates = function (A) {
       : `<button type="button" class="eg-add" data-p="${esc(p.id)}">+ Adicionar</button>`;
   }
   function card(p, extra = '') {
-    return `<article class="eg-card" data-id="${esc(p.id)}">
+    return `<article class="eg-card${sel.has(p.id) ? ' no-pedido' : ''}" data-id="${esc(p.id)}">
       <div class="eg-foto">${foto(p)}</div>
+      <button type="button" class="eg-fav" data-fav="${esc(p.id)}" aria-pressed="${A.fav('eg:'+p.id)}" aria-label="Favorito: ${esc(p.nome)}">${ESTRELA}</button>
       <div class="eg-info">
         ${extra}
-        <button class="mini" data-fav="${esc(p.id)}">${A.fav('eg:'+p.id)?'★ Favorito':'☆ Favoritar'}</button><h3>${esc(p.nome)}</h3>
+        <h3>${esc(p.nome)}</h3>
         <span class="eg-cat">${esc(p.categoria)}${p.marca ? ' · ' + esc(p.marca) : ''}</span>
         <div class="eg-cods"><span>Ref.: <b>${esc(p.ref || '—')}</b></span><span>Cód.: <b>${esc(p.codigo || '—')}</b></span></div>
         <div class="eg-acao" data-acao="${esc(p.id)}">${stepper(p)}</div>
@@ -84,6 +86,7 @@ window.Engates = function (A) {
     cont.Favoritos=CAT.filter(p=>A.fav('eg:'+p.id)).length;
     const cats = ['Todos','Favoritos', ...CATS_EG.filter(c => cont[c]), ...Object.keys(cont).filter(c => c !== 'Todos' && c!=='Favoritos' && !CATS_EG.includes(c))];
     $('egCats').innerHTML = cats.map(c => `<button type="button" role="tab" aria-selected="${c === filtro}" class="${c === filtro ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} <small>${cont[c] || 0}</small></button>`).join('');
+    Mov.marcador($('egCats'), '.on');
   }
   function desenharGrade() {
     const lista = buscar();
@@ -94,7 +97,12 @@ window.Engates = function (A) {
   }
   function atualizarAcoes(id) {
     const p = CAT.find(x => x.id === id); if (!p) return;
-    document.querySelectorAll(`#v-engates [data-acao="${CSS.escape(id)}"]`).forEach(el => { el.innerHTML = stepper(p); });
+    document.querySelectorAll(`#v-engates [data-acao="${CSS.escape(id)}"]`).forEach(el => {
+      const foco = el.contains(document.activeElement);
+      el.innerHTML = stepper(p);
+      el.closest('.eg-card')?.classList.toggle('no-pedido', sel.has(id));
+      if (foco) el.querySelector('[data-p]')?.focus();
+    });
     barra();
   }
   function totais() {
@@ -106,7 +114,8 @@ window.Engates = function (A) {
     A.salvar([...sel].filter(([, q]) => Pedidos.qtd(q)));
     $('egVer').disabled=[...sel.values()].some(v=>!Pedidos.qtd(v));
     show($('egBarra'), t.itens > 0);
-    $('egTot').textContent = `${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`;
+    $('egTot').innerHTML = `<span></span> ${t.pecas === 1 ? 'peça' : 'peças'}`;
+    Mov.numero($('egTot').firstChild, t.pecas, 'egTot');
     $('egTot2').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'} no pedido`;
   }
   function mudar(id, q) {
@@ -145,7 +154,13 @@ window.Engates = function (A) {
     b.scrollIntoView?.({ inline: 'center', block: 'nearest' });
   });
   const cliqueQtd = e => {
-    if(e.target.dataset.fav){A.fav('eg:'+e.target.dataset.fav,true);desenharPilulas();desenharGrade();e.target.textContent=A.fav('eg:'+e.target.dataset.fav)?'★ Favorito':'☆ Favoritar';return;}
+    const fv=e.target.closest('[data-fav]');
+    if(fv){
+      const id=fv.dataset.fav;A.fav('eg:'+id,true);desenharPilulas();
+      if(filtro==='Favoritos')desenharGrade();
+      document.querySelectorAll(`#v-engates [data-fav="${CSS.escape(id)}"]`).forEach(b=>b.setAttribute('aria-pressed',String(A.fav('eg:'+id))));
+      return;
+    }
     if(e.target.closest('.eg-foto img'))return Operacao.ampliar(e.target.src);
     const p = e.target.closest('[data-p]'), m = e.target.closest('[data-m]');
     if (p) mudar(p.dataset.p, (sel.get(p.dataset.p) || 0) + 1);
@@ -216,9 +231,9 @@ window.Engates = function (A) {
   $('egRevLista').addEventListener('input', e => { digitarQtd(e); });
   $('egRevLista').addEventListener('focusout',sairQtd);
   $('egRevLista').addEventListener('input',e=>{
-    const t=totais();$('egRevTot').textContent=t.itens+' itens · '+t.pecas+' peças';
+    const t=totais();$('egRevTot').textContent=t.itens+(t.itens===1?' item · ':' itens · ')+t.pecas+(t.pecas===1?' peça':' peças');
     const q=sel.get(e.target.dataset.v);
-    e.target.closest('li').querySelector('.eg-un').textContent=q?'('+q+' un.)':'Quantidade inválida';
+    e.target.closest('li').querySelector('.eg-un').textContent=q?'('+q+(q===1?' unidade)':' unidades)'):'Quantidade inválida';
   });
   $('egEnviar').onclick = async () => {
     if (!sel.size) return;
@@ -242,8 +257,8 @@ window.Engates = function (A) {
     if(!await carregar()||token!==leitura||!A.ativo())return;
     const pares=repetir?linhas.map(i=>[CAT.find(p=>String(p.ref||p.codigo)===i.forn && (!i.cod||p.codigo===i.cod))?.id,i.qtd]):linhas;
     if(repetir){
-      if(pares.some(([id])=>!CAT.some(p=>p.id===id)))return alert('Confira os códigos. Produto ausente no catálogo.');
-      if(sel.size&&!confirm('Substituir o carrinho de engates?'))return;
+      if(pares.some(([id])=>!CAT.some(p=>p.id===id)))return Mov.aviso('Um produto deste pedido não está mais no catálogo. Faça o pedido escolhendo os itens.','err');
+      if(sel.size&&(!await Mov.confirmar('Substituir o carrinho atual?\nOs engates que estão no carrinho serão trocados pelos deste pedido.',{ok:'Substituir'})||token!==leitura||!A.ativo()))return;
       undo(null);sel.clear();for(const [id,q] of pares)sel.set(id,Pedidos.qtd(q));
     } else {
       const validas=pares.filter(([id,q])=>CAT.some(p=>p.id===id)&&Pedidos.qtd(q));

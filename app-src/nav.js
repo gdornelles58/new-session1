@@ -56,6 +56,7 @@
           );
           el.querySelector('[data-k="engates"] span')?.replaceChildren('Engates');
         }
+        Mov.marcador(el, '.on');
         el.onclick = (e) => {
           const b = e.target.closest('button');
           if (!b) return;
