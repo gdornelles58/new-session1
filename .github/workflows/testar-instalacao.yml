@@ -84,16 +84,33 @@ jobs:
           Condutor atualizar $env:VERSAO
           EsperarVersao $env:VERSAO
           Get-Content "$env:RUNNER_TEMP\servidor.txt"
-          # O app deve reabrir sozinho. Fecha e abre de novo só para ligar a porta de teste.
-          if (!(Get-Process | Where-Object Path -eq (Programa))) { Write-Host '::warning::O app não reabriu sozinho depois de atualizar.' }
-          Fechar
-          Abrir
+          EsperarReabrir
       - name: Conferir versão e dados
         run: |
           $ErrorActionPreference = 'Stop'
           . ./scripts/testar-instalacao/windows.ps1
           Condutor conferir $env:VERSAO
+          # Fechar e abrir de novo: a versão e os dados continuam lá.
           Fechar
+          Abrir
+          Condutor conferir $env:VERSAO
+          Fechar
+      - name: Mostrar o estado da máquina quando falha
+        if: failure()
+        run: |
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'webview|dorneles' } | Select-Object ProcessId, SessionId, CommandLine | Format-List
+          Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 9333 | Format-Table
+          try { (Invoke-WebRequest http://127.0.0.1:9333/json -TimeoutSec 5).Content } catch { "Porta 9333: $_" }
+          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv
+          "Administrador: $(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators'))"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height
+          [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); New-Item -ItemType Directory -Force saida | Out-Null; $b.Save("$PWD\saida\tela.png")
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-${{ matrix.modo }}
+          path: saida
 
   android:
     name: Android (${{ matrix.modo }})
@@ -113,25 +130,39 @@ jobs:
         with:
           node-version: 24
       - name: Ligar o emulador
+        timeout-minutes: 12
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           IMAGEM='system-images;android-34;google_apis;x86_64'
           yes | "$SDK/sdkmanager" --install "$IMAGEM" emulator platform-tools 'build-tools;37.0.0' > /dev/null || true
+          # A pasta dos aparelhos virtuais muda conforme a versão das ferramentas: fixa uma só para criar e abrir.
+          echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd" >> "$GITHUB_ENV"; export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd --force --name teste --package "$IMAGEM" --device pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulador.txt" 2>&1 &
-          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-          adb shell settings put global window_animation_scale 0
+          df -h / | tail -1; free -m | sed -n 2p; "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          setsid nohup "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -partition-size 4096 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulador.txt" 2>&1 < /dev/null &
+          for i in $(seq 100); do
+            pronto=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [ "$pronto" = 1 ] && break
+            [ $((i % 10)) = 0 ] && { echo "$i: $(timeout 10 adb devices | sed -n 2p)"; tail -n 2 "$RUNNER_TEMP/emulador.txt"; }
+            sleep 4
+          done
+          [ "$pronto" = 1 ] || { echo '::error::O emulador não terminou de ligar.'; tail -n 60 "$RUNNER_TEMP/emulador.txt"; exit 1; }
+          timeout 20 adb shell settings put global window_animation_scale 0
       - name: Atualizar e conferir
+        timeout-minutes: 10
         run: bash scripts/testar-instalacao/android.sh "$MODO"
       - name: Guardar o que se viu na tela
         if: always()
         run: |
           mkdir -p saida
-          adb exec-out screencap -p > saida/tela.png || true
-          adb logcat -d -t 3000 > saida/logcat.txt || true
+          timeout 30 adb exec-out screencap -p > saida/tela.png || true
+          timeout 30 adb logcat -d -t 3000 > saida/logcat.txt || true
+          grep -iE 'dorneles|AndroidRuntime' saida/logcat.txt | tail -n 40 || true
           cp "$RUNNER_TEMP/emulador.txt" saida/ || true
       - uses: actions/upload-artifact@v4
         if: always()

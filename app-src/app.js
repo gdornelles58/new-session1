@@ -336,7 +336,7 @@ function pulso() {
   if (document.visibilityState === 'hidden' || !ST) return;
   if (tela === 'admin') renderAdmin(true);
   // Quem espera liberação confere a cada 30 s; os outros, a cada minuto.
-  if (++batida % 2 && ST.ativo && !ST.semRede) return;
+  if (++batida % 2 && ST.ativo && !ST.semRede) { if (naFila().some(p => p.estado !== 'recusado')) fila.sincronizar(); return; } // pedido parado tenta a cada 30 s
   conferirConta();
   if (ST.semRede || !ST.ativo) return;
   fila?.sincronizar(); operacao.notificar(); sb.rpc('heartbeat').then(() => {});

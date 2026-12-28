@@ -26,15 +26,31 @@ const DADOS = {
   'dorneles:fila:conta-de-teste': JSON.stringify([{ p_usuario: 'conta-de-teste', p_categoria: 'terminais', p_itens: [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Exemplo', qtd: 2 }], p_obs: '', p_chave: '00000000-0000-4000-8000-000000000001' }]),
 };
 
-const alvo = await ate(async () => (await (await fetch(`http://127.0.0.1:${porta}/json`)).json()).find((x) => x.type === 'page' && /localhost/.test(x.url)), 'a janela do app abrir');
-const ws = new WebSocket(alvo.webSocketDebuggerUrl), esperando = new Map(), ouvintes = [];
-let n = 0;
-ws.onmessage = ({ data }) => {
-  const m = JSON.parse(data);
-  if (m.id) { const [ok, nao] = esperando.get(m.id); m.error ? nao(new Error(m.error.message)) : ok(m.result); } else for (const o of ouvintes) o(m);
-};
-await new Promise((ok, nao) => { ws.onopen = ok; ws.onerror = () => nao(new Error('Sem conexão com o WebView.')); });
-const cmd = (method, params = {}) => new Promise((ok, nao) => { esperando.set(++n, [ok, nao]); ws.send(JSON.stringify({ id: n, method, params })); });
+const esperando = new Map(), ouvintes = [];
+let ws = null, n = 0;
+// A página pode trocar enquanto o app abre: a conexão cai, e a próxima pergunta conecta de novo.
+async function conectar() {
+  if (ws?.readyState === WebSocket.OPEN) return;
+  const alvo = await ate(async () => (await (await fetch(`http://127.0.0.1:${porta}/json`)).json()).find((x) => x.type === 'page' && /localhost/.test(x.url)), 'a janela do app abrir');
+  const este = (ws = new WebSocket(alvo.webSocketDebuggerUrl));
+  este.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id) { const [ok, nao] = esperando.get(m.id) || []; esperando.delete(m.id); m.error ? nao?.(new Error(m.error.message)) : ok?.(m.result); } else for (const o of ouvintes) o(m);
+  };
+  await new Promise((ok, nao) => { este.onopen = ok; este.onerror = este.onclose = () => nao(new Error('Sem conexão com o WebView.')); });
+  este.onclose = () => { for (const [, nao] of esperando.values()) nao(new Error('A conexão com o WebView caiu.')); esperando.clear(); };
+}
+async function cmd(method, params = {}) {
+  await conectar();
+  const id = ++n;
+  let relogio;
+  const r = new Promise((ok, nao) => {
+    esperando.set(id, [ok, nao]);
+    relogio = setTimeout(() => { esperando.delete(id); nao(new Error('O WebView não respondeu a ' + method)); ws.close(); }, 20000);
+  });
+  ws.send(JSON.stringify({ id, method, params }));
+  return r.finally(() => clearTimeout(relogio));
+}
 async function js(expression) {
   const r = await cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

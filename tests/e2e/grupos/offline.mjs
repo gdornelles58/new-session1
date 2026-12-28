@@ -26,7 +26,7 @@ export default {
     await ate(() => quantos(m) === 1, 'envio depois que o servidor volta', 15000);
     await pausa(1500);
     assert.equal(quantos(m), 1);
-    await ate(async () => (await armazenado(q, 'dorneles:fila:')) === '[]', 'fila vazia');
+    await ate(async () => (await armazenado(q, 'dorneles:fila:')) === null, 'fila vazia');
   },
   'resposta perdida uma vez: tenta de novo sozinho e grava um pedido': async (usar) => {
     const m = marca(), p = usar(await entrar('func.a'));
@@ -91,7 +91,7 @@ export default {
     await esperarTela(p, 'v-term');
     assert.equal(await p.inputValue('#cart [data-q="100FJ-06-06"]'), '4');
     assert.equal(await p.inputValue('#tObs'), ruim);
-    assert.equal(await armazenado(p, 'dorneles:fila:'), '[]', 'saiu da fila só depois de voltar para o pedido');
+    assert.equal(await armazenado(p, 'dorneles:fila:'), null, 'saiu da fila só depois de voltar para o pedido');
   },
   'corrigir pedido recusado com item inválido: copia os bons e não apaga o original': async (usar) => {
     const m = marca(), p = usar(await entrar('func.a'));
@@ -109,7 +109,7 @@ export default {
     assert.equal(await p.locator('#cart [data-q]').count(), 1);
     assert.match(await p.innerText('.avisos'), /original continua guardado/);
     assert.match(await armazenado(p, 'dorneles:fila:'), new RegExp(m), 'o original não se perde');
-    await p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('dorneles:fila:')); localStorage[k] = '[]'; });
+    await p.evaluate(() => Object.keys(localStorage).filter((x) => x.startsWith('dorneles:fila:')).forEach((x) => localStorage.removeItem(x)));
   },
   'pedido igual com o primeiro pendente: pergunta e aceita': async (usar) => {
     const m = marca(), p = usar(await entrar('func.a'));

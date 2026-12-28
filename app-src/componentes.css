@@ -389,7 +389,7 @@ section:has(> .barra-sel:not([hidden])) { padding-bottom: 110px; }
 .razao tr[aria-selected='true'], .razao tr.marcado { background: var(--accSoft); }
 .razao-grupo.conferir .razao-cab { border-color: var(--warn); }
 .razao-grupo.conferir h3 { color: var(--warn); }
-@media (max-width: 599px) { .razao th:first-child { position: sticky; left: 0; background: var(--card); min-width: 45vw; } }
+@media (max-width: 599px) { .razao th:first-child { position: sticky; left: 0; background: var(--card); min-width: 42vw; } }
 
 /* ---------- janelas ---------- */
 dialog { color: var(--ink); background: var(--card); border: 0; padding: 0; overscroll-behavior: contain; }

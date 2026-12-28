@@ -6,6 +6,10 @@ Uso (na raiz do repositório):
         Só gera e põe em dist-teste/ (fora do GitHub). Ninguém recebe nada.
     python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão"
         Gera e publica em dist/ (depois do push, os apps instalados atualizam).
+    python3 scripts/nova-versao.py 1.0.2 "O que mudou nesta versão" --pronto
+        Publica os pacotes que estão em dist-teste/, os mesmos bytes que foram testados.
+        Não gera nada. Só aceita se o código não mudou desde o --teste e se versão,
+        versionCode e resumo dos arquivos conferem.
 Pode rodar --teste e depois publicar com o MESMO número só se ninguém instalou o teste.
 Se a versão de teste foi instalada e o código mudou depois, publique com um número
 maior: um aparelho com o teste já se acha nessa versão e não atualiza.
@@ -43,10 +47,68 @@ def trocar(caminho, padrao, novo):
     open(caminho, "w", encoding="utf-8").write(s2)
 
 
+def arvore():
+    """Identifica o código que entra nos pacotes: mudou um byte, muda o resumo."""
+    r = hashlib.sha256()
+    lista = subprocess.run(["git", "ls-files", "-z", "app-src", "apps", "package.json", "package-lock.json", "capacitor.config.json"],
+                           cwd=RAIZ, check=True, capture_output=True).stdout.decode().split("\0")
+    for f in sorted(x for x in lista if x):
+        r.update(f.encode() + b"\0" + hashlib.sha256(open(os.path.join(RAIZ, f), "rb").read()).digest())
+    return r.hexdigest()
+
+
+def resumo(arquivo):
+    return hashlib.sha256(open(arquivo, "rb").read()).hexdigest()
+
+
+def publicar(v, codigo, notas, publicada, exe, assinatura, apk):
+    """Copia os pacotes para dist/ e escreve os manifestos que os apps consultam."""
+    for f in glob.glob(os.path.join(RAIZ, "dist/windows/*.exe")) + glob.glob(os.path.join(RAIZ, "dist/android/*.apk")):
+        # Os da versão publicada ficam: por alguns minutos ainda há aparelhos com o manifesto antigo na mão.
+        if os.path.basename(f) not in (f"Pedidos-Dorneles-{publicada}-instalador.exe", f"Pedidos-Dorneles-{publicada}.apk"):
+            os.remove(f)
+    nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
+    nome_apk = f"Pedidos-Dorneles-{v}.apk"
+    shutil.copy(exe, os.path.join(RAIZ, "dist/windows", nome_exe))
+    shutil.copy(apk, os.path.join(RAIZ, "dist/android", nome_apk))
+    agora = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    json.dump({"version": v, "notes": notas, "pub_date": agora, "platforms": {"windows-x86_64": {
+        "signature": assinatura, "url": URL + "windows/" + nome_exe}}},
+        open(os.path.join(RAIZ, "dist/atualizacao/windows.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump({"versao": v, "codigo": codigo, "notas": notas, "data": agora, "url": URL + "android/" + nome_apk,
+               "sha256": resumo(apk)},
+              open(os.path.join(RAIZ, "dist/atualizacao/android.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    # pacote .zip para baixar no navegador (passa melhor pelos bloqueios de .exe)
+    import zipfile
+    zp = os.path.join(RAIZ, "dist/Pedidos-Dorneles-Windows.zip")
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(os.path.join(RAIZ, "dist/windows", nome_exe), "Pedidos Dorneles/" + nome_exe)
+        z.write(os.path.join(RAIZ, "dist/LEIA-ME.txt"), "Pedidos Dorneles/LEIA-ME.txt")
+    print(f"\nPronto: versão {v} (Android versionCode {codigo}) em dist/. Agora faça commit e push.")
+
+
+def publicar_prontos(v, notas, publicada):
+    pasta = os.path.join(RAIZ, "dist-teste")
+    exe, apk = os.path.join(pasta, f"Pedidos-Dorneles-{v}-instalador.exe"), os.path.join(pasta, f"Pedidos-Dorneles-{v}.apk")
+    try:
+        ficha = json.load(open(os.path.join(pasta, f"{v}.json"), encoding="utf-8"))
+        assinatura = open(exe + ".sig", encoding="utf-8").read().strip()
+    except FileNotFoundError as e:
+        sys.exit(f"Falta {e.filename}. Rode antes com --teste.")
+    if ficha["codigo_fonte"] != arvore():
+        sys.exit("O código mudou desde o --teste. Gere e teste de novo antes de publicar.")
+    if (ficha["exe"], ficha["apk"]) != (resumo(exe), resumo(apk)):
+        sys.exit("Os pacotes em dist-teste/ não são os que o --teste gerou.")
+    publicado = json.load(open(os.path.join(RAIZ, "dist/atualizacao/android.json"), encoding="utf-8"))
+    if ficha["versionCode"] <= publicado["codigo"]:
+        sys.exit("O versionCode precisa ser maior que o publicado, senão o Android recusa.")
+    publicar(v, ficha["versionCode"], notas, publicada, exe, assinatura, apk)
+
+
 def main():
     if len(sys.argv) < 2 or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
         sys.exit(__doc__)
-    args = [a for a in sys.argv[1:] if a != "--teste"]
+    args = [a for a in sys.argv[1:] if a not in ("--teste", "--pronto")]
     teste = "--teste" in sys.argv
     v = args[0]
     notas = args[1] if len(args) > 1 else f"Versão {v}"
@@ -57,6 +119,8 @@ def main():
         sys.exit(f"A versão {v} precisa ser maior que a publicada ({publicada}), senão os apps não atualizam.")
     if tupla(v) < tupla(atual):
         sys.exit(f"A versão {v} é menor que a do código ({atual}).")
+    if "--pronto" in sys.argv:
+        return publicar_prontos(v, notas, publicada)
     for var in ("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"):
         if not os.environ.get(var):
             sys.exit(f"Falta a variável {var} (chave de atualização do Windows). Veja README.md.")
@@ -115,33 +179,15 @@ def main():
         pasta = os.path.join(RAIZ, "dist-teste")
         os.makedirs(pasta, exist_ok=True)
         shutil.copy(exe, os.path.join(pasta, f"Pedidos-Dorneles-{v}-instalador.exe"))
+        shutil.copy(exe + ".sig", os.path.join(pasta, f"Pedidos-Dorneles-{v}-instalador.exe.sig"))
         shutil.copy(apk, os.path.join(pasta, f"Pedidos-Dorneles-{v}.apk"))
+        json.dump({"versao": v, "versionCode": codigo, "codigo_fonte": arvore(), "exe": resumo(exe), "apk": resumo(apk)},
+                  open(os.path.join(pasta, f"{v}.json"), "w", encoding="utf-8"), indent=2)
         print(f"\nTeste pronto em dist-teste/ (versão {v}, Android versionCode {codigo}). Nada foi publicado.")
         return
 
     # 4. dist/
-    for f in glob.glob(os.path.join(RAIZ, "dist/windows/*.exe")) + glob.glob(os.path.join(RAIZ, "dist/android/*.apk")):
-        # Os da versão publicada ficam: por alguns minutos ainda há aparelhos com o manifesto antigo na mão.
-        if os.path.basename(f) not in (f"Pedidos-Dorneles-{publicada}-instalador.exe", f"Pedidos-Dorneles-{publicada}.apk"):
-            os.remove(f)
-    nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
-    nome_apk = f"Pedidos-Dorneles-{v}.apk"
-    shutil.copy(exe, os.path.join(RAIZ, "dist/windows", nome_exe))
-    shutil.copy(apk, os.path.join(RAIZ, "dist/android", nome_apk))
-    agora = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    json.dump({"version": v, "notes": notas, "pub_date": agora, "platforms": {"windows-x86_64": {
-        "signature": open(exe + ".sig").read().strip(), "url": URL + "windows/" + nome_exe}}},
-        open(os.path.join(RAIZ, "dist/atualizacao/windows.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    json.dump({"versao": v, "codigo": codigo, "notas": notas, "data": agora, "url": URL + "android/" + nome_apk,
-               "sha256": hashlib.sha256(open(apk, "rb").read()).hexdigest()},
-              open(os.path.join(RAIZ, "dist/atualizacao/android.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    # pacote .zip para baixar no navegador (passa melhor pelos bloqueios de .exe)
-    import zipfile
-    zp = os.path.join(RAIZ, "dist/Pedidos-Dorneles-Windows.zip")
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(os.path.join(RAIZ, "dist/windows", nome_exe), "Pedidos Dorneles/" + nome_exe)
-        z.write(os.path.join(RAIZ, "dist/LEIA-ME.txt"), "Pedidos Dorneles/LEIA-ME.txt")
-    print(f"\nPronto: versão {v} (Android versionCode {codigo}) em dist/. Agora faça commit e push.")
+    publicar(v, codigo, notas, publicada, exe, open(exe + ".sig", encoding="utf-8").read().strip(), apk)
 
 
 if __name__ == "__main__":

@@ -41,10 +41,17 @@ JSON
   adb shell appops set "$PACOTE" REQUEST_INSTALL_PACKAGES allow
   condutor avisar "$RUNNER_TEMP/android.json"
   # A confirmação é do Android: toca no botão positivo do instalador.
+  tela=''
   for _ in $(seq 40); do
     [ "$(instalado)" = "$CODIGO" ] && break
+    adb shell rm -f /sdcard/tela.xml
     adb shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1 || true
-    ponto=$(adb shell cat /sdcard/tela.xml 2>/dev/null | tr '>' '\n' | grep 'resource-id="android:id/button1"' | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | paste -sd' ' || true)
+    xml=$(adb shell cat /sdcard/tela.xml 2>/dev/null | tr '>' '\n' || true)
+    # Mostra no registro o que mudou na tela: programa, textos e botões.
+    vista=$( { adb shell dumpsys activity activities | grep -m1 -o 'topResumedActivity=.*' | cut -c1-120; grep -oE '(text|resource-id)="[^"]+"' <<< "$xml" | head -n 30 | paste -sd' '; } || true)
+    if [ "$vista" != "$tela" ]; then tela=$vista; echo "Na tela: $vista"; fi
+    botao=$(grep -E 'resource-id="[a-z.]*:id/(button1|ok_button|install_confirm_button)"|text="(Update|Atualizar|Install|Instalar)"' <<< "$xml" | grep 'clickable="true"' | tail -n 1 || true)
+    ponto=$(grep -o 'bounds="[^"]*"' <<< "$botao" | grep -o '[0-9]*' | paste -sd' ' || true)
     if [ -n "$ponto" ]; then read -r x1 y1 x2 y2 <<< "$ponto"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); fi
     sleep 3
   done

@@ -44,10 +44,17 @@ Mudanças no Supabase (regras, funções, leitura de foto) valem na hora, sem ve
 export TAURI_SIGNING_PRIVATE_KEY="$(cat /caminho/windows-atualizacao.key)"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat /caminho/windows-atualizacao.senha.txt)"
 python3 scripts/nova-versao.py 1.0.2 "O que mudou" --teste   # só gera, em dist-teste/ (ninguém recebe)
-python3 scripts/nova-versao.py 1.0.2 "O que mudou"           # gera e publica em dist/
+python3 scripts/nova-versao.py 1.0.2 "O que mudou" --pronto  # publica os mesmos arquivos do --teste, sem gerar de novo
+python3 scripts/nova-versao.py 1.0.2 "O que mudou"           # ou: gera e publica em dist/ de uma vez
 git add -A dist apps app-src && git add -f dist/*.zip && git commit -m "Versão 1.0.2" && git push
 ```
 O script recusa número igual ou menor que o publicado, sobe a versão uma vez só (pode testar e depois publicar o mesmo número, desde que ninguém tenha instalado o teste; se instalou e o código mudou, publique um número maior, senão esse aparelho não atualiza), troca o `?v=` dos arquivos em `app-src/index.html` (para o WebView nunca usar CSS/JS antigo), gera o instalador e o `.apk` assinados, troca os arquivos de `dist/` e escreve os dois `.json`. Em poucos minutos depois do push, os apps instalados mostram "Nova versão disponível".
+
+O `--pronto` é o caminho recomendado: o que chega aos aparelhos são os bytes que foram testados. Ele recusa se o código ou os pacotes mudaram desde o `--teste`.
+
+**Se uma versão publicada der problema:** os apps só aceitam versão maior, então não dá para voltar o número. Volte o código ao da versão boa (`git revert`), suba o número (por exemplo 1.5.1) e publique. Enquanto isso, para parar a distribuição na hora, volte só os dois arquivos de `dist/atualizacao/` ao conteúdo anterior e faça push: quem ainda não atualizou deixa de receber. Quem já atualizou continua com os dados: rascunhos e fila ficam no aparelho e passam para a versão seguinte. As migrações do banco continuam valendo com as versões 1.3.0 e seguintes, então não precisam ser desfeitas.
+
+**Peso da interface:** a abertura lê 810 KB na 1.5.0 (550 KB na 1.4.0 e 511 KB na 1.3.0). O aumento vem das abas Mangueiras e Gaxetas e raspadores, da ficha de pedidos ao lado da lista e do CSS dos dois temas. Os arquivos ficam dentro do app instalado, sem download a cada abertura. No mesmo computador, a tela pronta leva cerca de 0,22 s na 1.5.0, igual à 1.3.0 (média de três aberturas, medida no Chromium). Por isso os arquivos seguem inteiros, sem etapa de compactação, que deixaria os erros mais difíceis de localizar.
 
 **As chaves (guarde com cuidado, NUNCA no GitHub):**
 
