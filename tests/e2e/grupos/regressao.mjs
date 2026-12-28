@@ -23,6 +23,18 @@ const abrirAdmin = async (usar, obs, n = 1) => {
 };
 
 export default {
+  'engates: todos os produtos continuam alcançáveis, por busca, categoria e "Mostrar mais"': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    await ir(p, 'engates');
+    const total = await p.waitForFunction(() => parseInt(document.querySelector('#egQtdRes').textContent) || 0).then((h) => h.jsonValue());
+    for (let i = 0; i < 20 && (await p.locator('#egGrade [data-mais-eg]').count()); i++) await p.click('#egGrade [data-mais-eg]');
+    const ids = await p.locator('#egGrade .eg-card').evaluateAll((l) => l.map((x) => x.dataset.id));
+    assert.equal(ids.length, total);
+    assert.equal(new Set(ids).size, total);
+    assert.ok(await p.evaluate(() => document.querySelector('#egGrade').contains(document.activeElement)), 'o foco segue para os produtos novos');
+    await p.fill('#egBusca', 'zzzz');
+    assert.match(await p.innerText('#egGrade'), /Nada encontrado/);
+  },
   'foto: leitura certa entra, leitura duvidosa só com confirmação e a correção é gravada': async (usar) => {
     const p = usar(await entrar('func.a'));
     await ir(p, 'term');

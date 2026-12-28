@@ -120,6 +120,25 @@ export default {
     await esperarTela(a, 'v-engates');
     assert.deepEqual(await a.locator('#egRevLista .item-pedido').evaluateAll((l) => l.map((x) => x.dataset.id)), ids);
   },
+  'repetir pedido com item que não serve mais: copia o resto e diz quantos ficaram de fora': async (usar) => {
+    const m = marca(), eng = marca(), mang = marca();
+    semear(m, [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'x', qtd: 3 }, { nosso: 'FB', forn: '100FB-08-08', desc: 'y', qtd: 0 }]);
+    semear(eng, [{ ref: '001041', cod: '6010100034', forn: '001041', desc: 'Engate rápido 1x1 NPT Completo', qtd: 2 }, { ref: 'NAO-EXISTE', cod: '0', forn: 'NAO-EXISTE', desc: 'Fora do catálogo', qtd: 1 }], { categoria: 'engates' });
+    const p = usar(await entrar('func.a'));
+    const repetir = async (obs, tela) => {
+      await ir(p, 'home');
+      await p.fill('#homeBusca', obs);
+      await p.waitForFunction((x) => document.querySelectorAll('#homeOrders .mesa-item').length === 1 && document.querySelector('#homeFicha').textContent.includes(x), obs);
+      await p.click('#homeFicha [data-acao="repetir"]');
+      await esperarTela(p, tela);
+    };
+    await repetir(m, 'v-term');
+    assert.equal(await p.locator('#cart [data-q]').count(), 1);
+    assert.match(await p.innerText('#cartMsg'), /1 de 2 itens não puderam ser copiados/);
+    await repetir(eng, 'v-engates');
+    assert.equal(await p.locator('#egRevLista [data-v]').count(), 1);
+    assert.match(await p.innerText('#egRevMsg'), /1 de 2 itens não puderam ser copiados/);
+  },
   'edição do administrador guarda todos os campos e some as quantidades certo': async (usar) => {
     const m = marca();
     semear(m, [{"nosso":"FJ 06-06","forn":"100FJ-06-06","desc":"Fêmea giratória","qtd":"5"},{"nosso":"FB 08-08","forn":"100FBJ-08-08","desc":"Outra","qtd":5}]);
@@ -134,6 +153,37 @@ export default {
     const [{ itens }] = json(`select itens from pedidos where id='${id}'`);
     assert.deepEqual(itens, [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea giratória', qtd: 9 }]);
     await p.waitForFunction(() => /9 un\./.test(document.querySelector('#pdFicha .ficha-itens')?.textContent), null, { timeout: 6000 });
+  },
+  'administrador edita mangueira e engate pela mesa, e o funcionário vê a mudança': async (usar) => {
+    const m = marca(), e = marca(), a = usar(await entrar('func.a'));
+    await ir(a, 'mangueiras');
+    await mangueira(a, { comp: '1,50', qtd: 2 });
+    await enviarBancada(a, 'mangueiras', m);
+    semear(e, [{ ref: '001041', cod: '6010100034', forn: '001041', desc: 'Engate rápido 1x1 NPT Completo', qtd: 2 }], { categoria: 'engates' });
+    const p = usar(await entrar('admin'));
+    const id = await abrirNaMesa(p, m);
+    await p.click('#pdFicha [data-acao="editar"]');
+    await esperarTela(p, 'v-mangueiras');
+    const qtd = p.locator('#v-mangueiras .item-pedido input').first();
+    await qtd.fill('5');
+    await qtd.press('Tab');
+    await p.click('#v-mangueiras [data-a="revisar"]');
+    await esperarTela(p, 'v-pedidos');
+    const [{ itens, obs, editado_por }] = json(`select itens, obs, editado_por from pedidos where id='${id}'`);
+    assert.deepEqual([itens.length, itens[0].qtd, itens[0].esp.comp_mm, obs, editado_por], [1, 5, 1500, m, 'Ana Admin Teste']);
+    await p.waitForFunction(() => /5 cortes de 1,50 m/.test(document.querySelector('#pdFicha').textContent));
+    await a.click('#doneBack');
+    await a.fill('#homeBusca', m);
+    await a.waitForFunction(() => /5 cortes de 1,50 m/.test(document.querySelector('#homeFicha').textContent));
+    const id2 = await abrirNaMesa(p, e);
+    await p.click('#pdFicha [data-acao="editar"]');
+    await esperarTela(p, 'v-editar');
+    await p.fill('#edQ0', '8');
+    await p.fill('#edObs', e + ' mudou');
+    await p.click('#edSalvar');
+    await esperarTela(p, 'v-pedidos');
+    const [o] = json(`select itens, obs from pedidos where id='${id2}'`);
+    assert.deepEqual(o, { itens: [{ ref: '001041', cod: '6010100034', forn: '001041', desc: 'Engate rápido 1x1 NPT Completo', qtd: 8 }], obs: e + ' mudou' });
   },
   'edição simultânea avisa, não apaga a mudança do outro sem perguntar': async (usar) => {
     const m = marca();

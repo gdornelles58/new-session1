@@ -68,6 +68,37 @@ export default {
     assert.equal(await tela(p), 'v-home');
     assert.match(await p.innerText('#homeRascunhos'), /Terminais/);
   },
+  'o pedido fica à vista enquanto a pessoa rola o catálogo de engates': async (usar) => {
+    for (const op of [{}, celular]) {
+      const p = usar(await entrar('func.a', op));
+      await ir(p, 'engates');
+      await p.click('#egGrade [data-p]');
+      await p.evaluate(() => scrollTo(0, 3000));
+      await pausa(200);
+      const caixa = await p.locator('#egVer').boundingBox(), altura = op.altura || 800;
+      assert.ok(caixa && caixa.y >= 0 && caixa.y + caixa.height <= altura, JSON.stringify(caixa));
+      assert.ok((await p.evaluate(() => document.documentElement.scrollHeight)) < 7000, 'página curta');
+    }
+  },
+  'as quatro partes usam as mesmas palavras para revisar e enviar': async (usar) => {
+    const p = usar(await entrar('func.a')), palavras = [];
+    const olhar = async (botao) => {
+      const revisar = await p.locator(botao).innerText();
+      await p.click(botao);
+      await p.waitForSelector('#painel[open]');
+      palavras.push([revisar, ...(await p.locator('#painel .painel-acoes button').allInnerTexts())].join(' | '));
+      await p.goBack();
+    };
+    await ir(p, 'term'); await p.fill('#buscaTerm', 'FJ 06-06'); await p.press('#buscaTerm', 'Enter'); await olhar('#btnFechar');
+    await ir(p, 'engates'); await p.click('#egGrade [data-p]'); await olhar('#egVer');
+    await ir(p, 'mangueiras'); for (const [k, v] of Object.entries({ ref: 'R2AT', bitola: '1/2"', comp: '1,50', qtd: '1' })) await p.fill('#mg-' + k, v);
+    await p.click('#v-mangueiras [data-adicionar]'); await olhar('#v-mangueiras [data-a="revisar"]');
+    await ir(p, 'vedacoes'); for (const [k, v] of Object.entries({ di: '50', de: '60', alt: '8', qtd: '1' })) await p.fill('#vd_' + k, v);
+    await p.locator('#v-vedacoes [name="perfil_gaxeta"][value="u"]').check({ force: true });
+    await p.locator('#v-vedacoes [name="aplicacao"][value="haste"]').check({ force: true });
+    await p.click('#v-vedacoes [data-adicionar]'); await olhar('#v-vedacoes [data-a="revisar"]');
+    assert.equal(new Set(palavras).size, 1, palavras.join('\n'));
+  },
   'diálogo prende o foco e devolve para quem o abriu': async (usar) => {
     const m = marca();
     semear(m, item);

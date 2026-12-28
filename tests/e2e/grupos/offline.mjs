@@ -93,6 +93,24 @@ export default {
     assert.equal(await p.inputValue('#tObs'), ruim);
     assert.equal(await armazenado(p, 'dorneles:fila:'), '[]', 'saiu da fila só depois de voltar para o pedido');
   },
+  'corrigir pedido recusado com item inválido: copia os bons e não apaga o original': async (usar) => {
+    const m = marca(), p = usar(await entrar('func.a'));
+    await controle({ modo: 'erro', alvo: 'registrar_pedido', status: 400, code: '22023', message: 'Item 2: confira a medida.' });
+    await p.evaluate((obs) => {
+      const uid = JSON.parse(localStorage[Object.keys(localStorage).find((k) => k.endsWith('auth-token'))]).user.id;
+      localStorage['dorneles:fila:' + uid] = JSON.stringify([{ p_usuario: uid, p_categoria: 'terminais', p_itens: [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'x', qtd: 4 }, { nosso: 'FB 08-08', forn: '100FB-08-08', desc: 'y', qtd: 'dois' }], p_obs: obs, p_chave: crypto.randomUUID() }]);
+    }, m);
+    await p.reload();
+    await p.waitForSelector('#homeOrders .mesa-espera [data-abrir], #homeOrders .mesa-espera .mesa-abrir');
+    await p.waitForFunction(() => /Não enviado|recusado/i.test(document.querySelector('#homeOrders .mesa-espera').innerText));
+    await p.locator('#homeOrders .mesa-espera .mesa-abrir').click();
+    await p.click('#homeFicha [data-acao="corrigir"]');
+    await esperarTela(p, 'v-term');
+    assert.equal(await p.locator('#cart [data-q]').count(), 1);
+    assert.match(await p.innerText('.avisos'), /original continua guardado/);
+    assert.match(await armazenado(p, 'dorneles:fila:'), new RegExp(m), 'o original não se perde');
+    await p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('dorneles:fila:')); localStorage[k] = '[]'; });
+  },
   'pedido igual com o primeiro pendente: pergunta e aceita': async (usar) => {
     const m = marca(), p = usar(await entrar('func.a'));
     await controle({ modo: 'fora' });

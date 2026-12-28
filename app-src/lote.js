@@ -14,7 +14,7 @@
   async function preparar(file) {
     const url = URL.createObjectURL(file);
     const img = new Image(); img.src = url;
-    try { await img.decode(); } catch { URL.revokeObjectURL(url); throw new Error('Imagem inválida'); }
+    try { await img.decode(); } catch { URL.revokeObjectURL(url); throw new Error('Não deu para abrir esta imagem.'); }
     const sc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -27,7 +27,7 @@
   }
 
   window.prepararFoto = preparar; // usado também pela aba Engates / Pinos
-  window.Lote = function ({ root, read, onAdd, convert, corrigir = () => {}, associar = () => null, aoMudar = () => {} }) {
+  window.Lote = function ({ root, read, onAdd, convert, corrigir = () => {}, associar = () => null, aoMudar = () => {}, motivo = e => e?.message }) {
     let seq = 0, barras=false;
     let sessao = 0;
     const vistas=new Set();
@@ -78,7 +78,7 @@
             it.info = r || {};delete it.foto.canvas;
             if (r?.codigo && !it.editado) it.codigo = r.codigo;
             it.estado = r?.codigo ? 'lido' : 'naolido';
-          } catch (e) { if(it.foto)delete it.foto.canvas;it.estado = 'erro'; it.erro = e?.message || 'Não foi possível ler.'; }
+          } catch (e) { if(it.foto)delete it.foto.canvas;it.estado = 'erro'; it.erro = motivo(e) || 'Não foi possível ler.'; }
           rodando--; if (items.includes(it)) draw(it); foot(); pump();
         })();
       }
@@ -106,7 +106,7 @@
         el = document.createElement('div'); el.className = 'lote-item'; el.dataset.id = it.id;
         el.innerHTML = `<div data-img></div><div>
           <div class="st" data-st></div><div data-cv></div></div>
-          <div class="linha"><div><label for="lc${it.id}">Código na caixinha</label><input id="lc${it.id}" data-cod autocomplete="off" placeholder="Ex.: FJ 06-06"></div>
+          <div class="linha"><div><label for="lc${it.id}">Código</label><input id="lc${it.id}" data-cod autocomplete="off" placeholder="Ex.: FJ 06-06"></div>
           <div><label for="lq${it.id}">Quantidade</label><div class="qtd-step"><button type="button" data-step="-1" aria-label="Diminuir quantidade desta peça">−</button><input id="lq${it.id}" data-qtd type="number" min="1" step="1" inputmode="numeric" placeholder="0"><button type="button" data-step="1" aria-label="Aumentar quantidade desta peça">+</button></div></div>
           <button type="button" class="rm" data-rm aria-label="Remover esta peça da lista">Remover</button></div>`;
         list.appendChild(el);

@@ -528,9 +528,11 @@ async function abrirItens(cat, itens, obs) {
   const atual = ST;
   if ((cart.length || $('tObs').value.trim()) && !await Mov.confirmar(`Trocar o pedido de terminais em montagem?\n${cart.length ? (cart.length === 1 ? '1 item do rascunho sai' : cart.length + ' itens do rascunho saem') : 'A observação do rascunho sai'} e os itens deste pedido entram no lugar.`, { ok: 'Trocar pedido' })) return false;
   if (atual !== ST) return false;
-  miniaturas.clear(); desfeito = null; cart = itensTerminais(itens); $('tObs').value = obs;
-  openTerm(); verPedidoTerm(); msg($('cartMsg'), 'Itens copiados. Confira antes de enviar.', 'warn');
-  return true;
+  const bons = itensTerminais(itens), fora = itens.length - bons.length;
+  if (!bons.length) { Mov.aviso('Os itens deste pedido não podem ser copiados. Faça o pedido escolhendo os itens.', 'err'); return false; }
+  miniaturas.clear(); desfeito = null; cart = []; juntarTerminais(bons); $('tObs').value = obs;
+  openTerm(); verPedidoTerm(); msg($('cartMsg'), fora ? `${fora} de ${itens.length} itens não puderam ser copiados. Confira antes de enviar.` : 'Itens copiados. Confira antes de enviar.', 'warn');
+  return !fora;
 }
 
 /* ---------- editar pedido (só administrador) ---------- */
@@ -807,7 +809,7 @@ function juntarTerminais(novos) {
   cart = juntos; desfeito = null; return '';
 }
 const lote = Lote({
-  root: $('lote'), read: lerFoto, convert,
+  root: $('lote'), read: lerFoto, convert, motivo: tr,
   associar: (barra, codigo) => {
     const v = ler('barras', []), dados = new Map(Array.isArray(v) ? v.filter(Array.isArray) : []);
     if (codigo) { dados.set(barra, codigo); guardar('barras', [...dados]); }
@@ -815,9 +817,9 @@ const lote = Lote({
   },
   corrigir: (info, codigo) => sb.from('correcoes_leitura').insert({ sugerido: info.codigo, corrigido: codigo.slice(0, 40), confianca: info.confianca }).then(({ error }) => { if (error) Operacao.erro('correção'); }),
   onAdd: (itens, fotos) => {
-    const erro = juntarTerminais(itens); if (erro) { Mov.aviso(erro, 'err'); return false; }
+    const havia = cart.map(i => i.forn), erro = juntarTerminais(itens); if (erro) { Mov.aviso(erro, 'err'); return false; }
     itens.forEach((i, n) => { if (fotos[n]) miniaturas.set(i.forn, fotos[n]); });
-    renderCart(); buscarTerminal(); msg($('cartMsg'), `${itens.length} ${itens.length > 1 ? 'itens adicionados' : 'item adicionado'} ao pedido.`, 'ok'); return true;
+    renderCart(); mostrarNoPedido(itens.map(i => i.forn), havia); buscarTerminal(); msg($('cartMsg'), `${itens.length} ${itens.length > 1 ? 'itens adicionados' : 'item adicionado'} ao pedido.`, 'ok'); return true;
   },
   aoMudar: () => { if (ST) atualizarCart(); },
 });
@@ -986,12 +988,16 @@ function marcarAchados() {
   }
 }
 // Entra com 1 e deixa a quantidade selecionada: basta digitar o número certo.
+// Mostra no pedido o que acabou de entrar (abre espaço) ou de aumentar (brilha uma vez).
+function mostrarNoPedido(fornecedor, jaEstavam) {
+  for (const f of new Set(fornecedor)) { const li = $('cart').querySelector(`[data-id="${CSS.escape(f)}"]`); jaEstavam.includes(f) ? Mov.somou?.(li) : Mov.entrou?.(li); }
+}
 function adicionarTerm(forn, qtd) {
   const ja = achar(forn);
   if (!ja || qtd) {
     const { nosso, desc } = catalogo.find(i => i.forn === forn), erro = juntarTerminais([{ nosso, forn, desc, qtd: qtd || 1 }]);
     if (erro) return Mov.aviso(erro, 'err');
-    renderCart(); marcarAchados(); msg($('cartMsg'), `${forn} ${ja ? 'somado' : 'adicionado'} ao pedido.`, 'ok');
+    renderCart(); mostrarNoPedido([forn], ja ? [forn] : []); marcarAchados(); msg($('cartMsg'), `${forn} ${ja ? 'somado' : 'adicionado'} ao pedido.`, 'ok');
   }
   if (qtd) { $('buscaTerm').focus(); $('buscaTerm').select(); return; }
   const c = $('achados').querySelector(`[data-q="${CSS.escape(forn)}"]`); c?.focus(); c?.select();
@@ -1251,7 +1257,14 @@ async function descartarEnvio(k) {
 // Só sai da fila depois que os itens estão de volta no pedido em montagem.
 async function corrigirEnvio(k) {
   const da = fila, p = da?.ler().find(x => x.p_chave === k), motivo = da?.erro(k);
-  if (!p || await abrirItens(p.p_categoria, p.p_itens, p.p_obs) !== true || da !== fila) return;
+  if (!p) return;
+  const inteiro = await abrirItens(p.p_categoria, p.p_itens, p.p_obs);
+  if (da !== fila) return;
+  if (inteiro !== true) {
+    // Só parte dos itens entrou: o original fica guardado, senão o resto se perderia.
+    if (tela === SECAO[p.p_categoria]) Mov.aviso('Só parte dos itens foi copiada. O pedido original continua guardado na lista até você descartar.', 'warn');
+    return;
+  }
   da.remover(k); rede(); Mov.aviso(motivo || 'Corrija o pedido e envie de novo.', 'warn');
 }
 $('fila').onclick = e => {

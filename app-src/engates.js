@@ -83,12 +83,17 @@ window.Engates = function (A) {
     $('egCats').innerHTML = cats.map(c => `<button type="button" aria-pressed="${c === filtro}" class="${c === filtro ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} <small>${cont[c] || 0}</small></button>`).join('');
     Mov.marcador($('egCats'), '.on');
   }
-  function desenharGrade() {
-    const lista = buscar();
-    $('egGrade').innerHTML = lista.length ? lista.map(p => card(p)).join('')
-      : `<p class="mute eg-vazio">Nada encontrado${$('egBusca').value ? ` para “${esc($('egBusca').value)}”` : ''}. Tente outro termo ou use “Identificar pela foto”.</p>`;
+  const LEVA = 24;
+  let mostrados = LEVA;
+  function desenharGrade(mais) {
+    const lista = buscar(), antes = mais ? mostrados : 0, grade = $('egGrade');
+    mostrados = antes + LEVA;
+    const novos = lista.slice(antes, mostrados).map(p => card(p)).join('')
+      + (lista.length > mostrados ? `<button type="button" class="eg-mais" data-mais-eg>Mostrar mais ${Math.min(LEVA, lista.length - mostrados)}</button>` : '');
+    if (mais) { grade.querySelector('[data-mais-eg]')?.remove(); grade.insertAdjacentHTML('beforeend', novos); grade.querySelectorAll('.eg-card')[antes]?.querySelector('button, input')?.focus(); }
+    else grade.innerHTML = novos || `<p class="mute eg-vazio">Nada encontrado${$('egBusca').value ? ` para “${esc($('egBusca').value)}”` : ''}. Tente outro termo ou fotografe o produto.</p>`;
     $('egQtdRes').textContent = `${lista.length} ${lista.length === 1 ? 'produto' : 'produtos'}`;
-    fotosComVolta($('egGrade'));
+    fotosComVolta(grade);
   }
   const produto = id => CAT.find(x => x.id === id);
   function atualizarAcoes(id) {
@@ -123,8 +128,10 @@ window.Engates = function (A) {
     else tirar(id);
     atualizarAcoes(id);
     if (novo || !q) desenharPedido(); else mudarLinha(id);
+    if (q && novo) Mov.entrou?.(linhaDo(id));
     barra();
   }
+  const linhaDo = id => $('egRevLista').querySelector(`[data-id="${CSS.escape(id)}"]`);
   function tirar(id) {
     if (!sel.has(id)) return;
     removido = { id, q: Pedidos.qtd(sel.get(id)) || 1, pos: [...sel.keys()].indexOf(id) };
@@ -169,7 +176,7 @@ window.Engates = function (A) {
     }
     if(e.target.closest('.eg-foto img'))return Operacao.ampliar(e.target.src);
     const p = e.target.closest('[data-p]'), m = e.target.closest('[data-m]');
-    if (p) mudar(p.dataset.p, (sel.get(p.dataset.p) || 0) + 1);
+    if (p) { const havia = sel.has(p.dataset.p); mudar(p.dataset.p, (sel.get(p.dataset.p) || 0) + 1); if (havia) Mov.somou?.(linhaDo(p.dataset.p)); }
     else if (m) mudar(m.dataset.m, (sel.get(m.dataset.m) || 0) - 1);
   };
   const digitarQtd = e => {
@@ -186,6 +193,7 @@ window.Engates = function (A) {
     e.target.removeAttribute('aria-invalid'); e.target.value = sel.get(v) ?? '';
     msg($('egRevMsg'), 'Quantidade inválida. Voltou para ' + sel.get(v) + '.', 'warn'); barra();
   };
+  $('egGrade').addEventListener('click', e => { if (e.target.closest('[data-mais-eg]')) desenharGrade(true); });
   for (const id of ['egGrade', 'egIaLista']) {
     $(id).addEventListener('click', cliqueQtd);
     $(id).addEventListener('input', digitarQtd);
@@ -199,7 +207,7 @@ window.Engates = function (A) {
   async function identificar(input) {
     const file = input.files && input.files[0]; input.value = '';
     if (!file || !CAT) return;const token=++leitura;
-    const box = $('egIa'); show(box, true); box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const box = $('egIa'); show(box, true); box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     $('egIaLista').innerHTML = ''; msg($('egIaMsg'), 'Analisando a foto…', 'warn');
     try {
       const f = await window.prepararFoto(file);if(token!==leitura)return;
@@ -215,7 +223,7 @@ window.Engates = function (A) {
       fotosComVolta($('egIaLista'));
     } catch (err) {
       if(token!==leitura)return;
-      msg($('egIaMsg'), err.message || 'Não foi possível analisar a foto.');
+      msg($('egIaMsg'), A.tr(err));
     }
   }
   $('egIaFechar').onclick = () => show($('egIa'), false);
@@ -297,14 +305,15 @@ window.Engates = function (A) {
       if (!await carregar() || token !== leitura || !A.ativo()) return false;
       const pares = repetir ? linhas.map(i => [CAT.find(p => String(p.ref || p.codigo) === i.forn && (!i.cod || p.codigo === i.cod) && (!i.desc || String(p.nome).slice(0, 200) === i.desc))?.id ?? CAT.find(p => String(p.ref || p.codigo) === i.forn && (!i.cod || p.codigo === i.cod))?.id, i.qtd]) : linhas.filter(Array.isArray);
       if (repetir) {
-        if (pares.some(([id]) => !id)) { Mov.aviso('Um produto deste pedido não está mais no catálogo. Faça o pedido escolhendo os itens.', 'err'); return false; }
+        if (!pares.some(([id, q]) => id && Pedidos.qtd(q))) { Mov.aviso('Os produtos deste pedido não estão mais no catálogo. Faça o pedido escolhendo os itens.', 'err'); return false; }
         if (sel.size && (!await Mov.confirmar(`Trocar o pedido de engates em montagem?\n${sel.size === 1 ? '1 item do rascunho sai' : sel.size + ' itens do rascunho saem'} e os itens deste pedido entram no lugar.`, { ok: 'Trocar pedido' }) || token !== leitura || !A.ativo())) return false;
       }
+      const fora = pares.filter(([id, q]) => !produto(id) || !Pedidos.qtd(q)).length;
       removido = null; sel.clear();
       for (const [id, q] of pares) if (produto(id) && Pedidos.qtd(q)) sel.set(id, Pedidos.qtd(q) + (repetir ? sel.get(id) || 0 : 0));
       $('egObs').value = obs || ''; desenharPedido(); barra();
-      if (repetir) { await openEngates(); verPedido(); msg($('egRevMsg'), 'Itens copiados. Confira antes de enviar.', 'warn'); }
-      return true;
+      if (repetir) { await openEngates(); verPedido(); msg($('egRevMsg'), fora ? `${fora} de ${pares.length} itens não puderam ser copiados. Confira antes de enviar.` : 'Itens copiados. Confira antes de enviar.', 'warn'); }
+      return !fora;
     },
   };
 };
