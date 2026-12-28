@@ -158,6 +158,7 @@ window.Mesa = (A, ids) => {
         lista.dataset.atualizando = '';
         if (!lista.contains(document.activeElement)) lista.inert = true;
       } else lista.innerHTML = Mov.esqueleto(6);
+      refazerEspera(); // o que está guardado neste aparelho não espera o servidor
       A.aoCarregar?.({ carregando: true, filtro: f });
     }
     const conta = A.conta();
@@ -270,6 +271,12 @@ window.Mesa = (A, ids) => {
       ${p.p_obs ? `<p class="ficha-obs"><b>Observação</b> ${esc(p.p_obs)}</p>` : ''}
       <div class="ficha-acoes"><button type="button" class="pri" data-acao="${p.estado === 'recusado' ? 'corrigir' : 'enviar'}">${p.estado === 'recusado' ? 'Corrigir pedido' : 'Enviar agora'}</button><button type="button" class="perigo" data-acao="descartar">Descartar</button></div>`;
   }
+  function focarFicha(d) {
+    const igual = d.acao ? `[data-acao="${CSS.escape(d.acao)}"]` : d.para ? `[data-para="${CSS.escape(d.para)}"]` : null,
+      alvo = (igual && [...ficha.querySelectorAll(igual)].find((x) => !x.disabled)) || ficha.querySelector('h2, h3');
+    if (alvo?.matches('h2, h3')) alvo.tabIndex = -1;
+    alvo?.focus({ preventScroll: true });
+  }
   function mostrarFicha(id) {
     const o = pedidos.find((x) => x.id === id),
       p = !o && emEspera(id),
@@ -278,6 +285,8 @@ window.Mesa = (A, ids) => {
     // Atualização de fundo sem mudança não refaz a ficha: foco e histórico aberto ficam.
     if (novo === fichaVista && ficha.firstChild) return;
     fichaVista = novo;
+    // Quem estava em um botão da ficha continua nele depois que ela é refeita.
+    const ativo = ficha.contains(document.activeElement) ? document.activeElement.dataset : null;
     ficha.classList.toggle('vazia', !aberto);
     ficha.innerHTML = o
       ? fichaPedido(o)
@@ -287,6 +296,7 @@ window.Mesa = (A, ids) => {
     if (aberto) ficha.setAttribute('aria-labelledby', ids.ficha + 'Tit');
     else ficha.removeAttribute('aria-labelledby');
     if (!naFicha()) ficha.scrollTop = 0;
+    if (ativo) focarFicha(ativo);
     for (const li of lista.querySelectorAll('.mesa-item')) {
       const sim = li.dataset.id === aberto;
       li.classList.toggle('aberto', sim);
@@ -516,6 +526,12 @@ window.Mesa = (A, ids) => {
     mudou,
     fechar,
     pedidos: () => pedidos,
+    // Depois de excluir: o teclado segue no pedido que ficou aberto, ou no título da tela.
+    focarAberto() {
+      const alvo = (aberto && botao(aberto)) || botoes()[0] || secao.querySelector('h1');
+      if (alvo?.matches('h1')) alvo.tabIndex = -1;
+      alvo?.focus({ preventScroll: true });
+    },
     // A fila deste aparelho mudou: refaz só o bloco de pedidos guardados.
     esperaMudou: refazerEspera,
     // Quem voltou para a tela vê a lista como deixou; se passou tempo, ela se atualiza sem piscar.

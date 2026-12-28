@@ -20,6 +20,8 @@
     login: P('<path d="M14 4h5v16h-5"/><path d="M4 12h11M11 8l4 4-4 4"/>'),
     logout: P('<path d="M10 4H5v16h5"/><path d="M9.5 12H20M16 8l4 4-4 4"/>'),
   };
+  // No celular, com a letra aumentada, o nome quebra em sílaba em vez de sair da tela.
+  const SILABAS = { Terminais: 'Termi\u00adnais', Mangueiras: 'Man\u00adguei\u00adras', Gaxetas: 'Gaxe\u00adtas', Engates: 'Enga\u00adtes', Pedidos: 'Pedi\u00addos' };
   const CURTO = { vedacoes: 'Gaxetas', engates: 'Engates', admin: 'Equipe' };
   const PARTES = ['term', 'mangueiras', 'vedacoes', 'engates'];
   const NA_BARRA = ['home', 'pedidos', 'link', ...PARTES];
@@ -33,7 +35,7 @@
   const selo = (n) => (n ? `<b class="nav-badge" aria-label="${esc(n)} aguardando">${esc(n)}</b>` : '');
   function botao(i, classe = '') {
     const c = CURTO[i.k];
-    return `<button type="button" data-k="${esc(i.k)}"${classe ? ` class="${classe}"` : ''}${c ? ` aria-label="${esc(i.label)}${i.badge ? ', ' + esc(i.badge) + ' aguardando' : ''}"` : ''}>${ICON[i.icon] || ''}<span class="nav-longo">${esc(i.label)}</span><span class="nav-curto">${esc(c || i.label)}</span>${selo(i.badge)}</button>`;
+    return `<button type="button" data-k="${esc(i.k)}"${classe ? ` class="${classe}"` : ''}${c ? ` aria-label="${esc(i.label)}${i.badge ? ', ' + esc(i.badge) + ' aguardando' : ''}"` : ''}>${ICON[i.icon] || ''}<span class="nav-longo">${esc(i.label)}</span><span class="nav-curto">${esc(SILABAS[c || i.label] || c || i.label)}</span>${selo(i.badge)}</button>`;
   }
   const naBarra = () => itens.filter((i) => NA_BARRA.includes(i.k));
   const naConta = () => itens.filter((i) => !NA_BARRA.includes(i.k));

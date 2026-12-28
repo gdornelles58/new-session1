@@ -301,11 +301,24 @@ window.Engates = function (A) {
   if ($('egEnviar')) $('egEnviar').onclick = revisar;
   if ($('egRevVoltar')) $('egRevVoltar').onclick = () => A.voltar();
   $('egObs').oninput = barra;
+  // Pelo teclado, o cartão em foco nunca fica atrás da busca fixa nem da barra de baixo.
+  $('egGrade').addEventListener('focusin', e => {
+    const el = e.target;
+    if (!el.matches(':focus-visible')) return;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== el) return;
+      const r = el.getBoundingClientRect(), topo = document.querySelector('#v-engates .eg-topo').getBoundingClientRect().bottom + 8, falta = topo - r.top;
+      if (falta > 0) scrollBy({ top: -falta, behavior: 'instant' });
+    });
+  });
   $('egLimpar').onclick = async () => {
     const t = totais();
     if (!await Mov.confirmar(`Limpar este pedido?\n${t.itens === 1 ? 'O item' : 'Os ' + t.itens + ' itens'} e a observação saem do rascunho.`, { ok: 'Limpar pedido', perigo: true })) return;
     const ids = [...sel.keys()]; removido = null; sel.clear(); $('egObs').value = '';
-    ids.forEach(atualizarAcoes); desenharPedido(); barra(); $('egBusca').focus({ preventScroll: true });
+    ids.forEach(atualizarAcoes); desenharPedido(); barra();
+    const alvo = [$('egBusca'), ...$('v-engates').querySelectorAll('h1, h2')].find(x => x.getClientRects().length);
+    if (alvo && alvo !== $('egBusca')) alvo.tabIndex = -1;
+    alvo?.focus({ preventScroll: true });
   };
   return {
     open: openEngates,

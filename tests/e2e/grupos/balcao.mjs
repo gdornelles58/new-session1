@@ -1,5 +1,5 @@
 // Defeitos achados pelos avaliadores independentes na 1.5.0, um teste para cada.
-import { alvo, armazenado, assert, ate, comoAdmin, controle, entrar, esperarTela, ir, json, limparControle, marca, mostrarPedido, pausa, pedirTerminal, recebido, semear, tela } from '../base.mjs';
+import { alvo, armazenado, assert, ate, comoAdmin, controle, entrar, esperarTela, ir, json, limparControle, marca, mostrarPedido, pausa, pedirTerminal, recebido, semear, sql, tela } from '../base.mjs';
 
 const CELULAR = { largura: 390, altura: 844 };
 const quantos = (m) => json(`select id from pedidos where obs='${m}'`).length;
@@ -248,5 +248,106 @@ export default {
     await f.fill('#homeBusca', m);
     await f.waitForFunction(() => document.querySelectorAll('#homeOrders .mesa-item').length >= 0);
     assert.equal(await f.evaluate(() => window.invadiu), undefined);
+  },
+  // ----- terceira rodada -----
+  'sem servidor: o pedido guardado aparece em Meus pedidos ao tocar em Início no menu': async (usar) => {
+    const m = marca(), p = usar(await entrar('func.a', CELULAR));
+    await p.waitForSelector('#homeOrders .mesa-item');
+    await controle({ modo: 'fora' });
+    await pedirTerminal(p, m, 'FJ 06-06', 4);
+    await esperarTela(p, 'v-done');
+    await p.locator('#pillNav [data-k="home"]').click();
+    await esperarTela(p, 'v-home');
+    await p.waitForFunction(() => /4 × 100FJ-06-06/.test(document.querySelector('#homeOrders .mesa-espera')?.innerText), null, { timeout: 2500 });
+    await limparControle();
+    await ate(() => quantos(m) === 1, 'enviado depois', 45000);
+  },
+  'pedido igual feito em outro aparelho da mesma conta também pergunta': async (usar) => {
+    const m = marca(), a = usar(await entrar('func.a'));
+    await pedirTerminal(a, m, 'FJ 06-06', 6);
+    await recebido(a);
+    await pausa(2100);
+    const b = usar(await entrar('func.a'));
+    await b.waitForFunction((x) => document.querySelectorAll('#homeOrders .mesa-item').length > 0, m);
+    await pedirTerminal(b, m, 'FJ 06-06', 6);
+    await b.waitForSelector('#pergunta[open]');
+    assert.match(await b.locator('#pergunta').innerText(), /outro pedido igual\?/);
+    assert.equal(quantos(m), 1);
+  },
+  'teclado não se perde depois de salvar saldo, salvar edição e excluir': async (usar) => {
+    const m = marca(), p = usar(await entrar('admin'));
+    semear(m, [{ forn: '100FJ-06-06', nosso: 'FJ 06-06', desc: '', qtd: 2 }]);
+    semear(m, [{ forn: '100FJ-06-06', nosso: 'FJ 06-06', desc: '', qtd: 3 }]);
+    const tecla = async (s) => { await p.locator(s).first().focus(); await p.keyboard.press('Enter'); };
+    const firme = async (onde) => { await pausa(1200); assert.notEqual(await p.evaluate(() => document.activeElement.tagName), 'BODY', onde); };
+    await tecla('#estoque');
+    await p.waitForSelector('#painel[open] #saldoForm', { state: 'attached' });
+    if (!(await p.locator('#saldoForm').isVisible())) await tecla('#saldoCaixa summary');
+    for (const [k, v] of Object.entries({ codigo: 'E2E-' + m, fornecedor: 'Multi', saldo: '3', minimo: '5' })) await p.fill(`#saldoForm [name="${k}"]`, v);
+    await tecla('#saldoForm .pri');
+    await p.waitForFunction(() => /salvo com saldo/.test(document.getElementById('painel').innerText));
+    await firme('saldo');
+    await p.keyboard.press('Escape');
+    await p.fill('#pdBusca', m);
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista .mesa-item').length === 2);
+    await tecla('#pdLista .mesa-abrir');
+    await tecla('#pdFicha [data-acao="editar"]');
+    await esperarTela(p, 'v-editar');
+    await p.fill('#edObs', m + ' mudou');
+    await tecla('#edSalvar');
+    await esperarTela(p, 'v-pedidos');
+    await firme('edição');
+    await tecla('#pdFicha [data-acao="excluir"]');
+    await p.waitForSelector('#pergunta[open]');
+    await tecla('#pergunta [type="submit"]');
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista .mesa-item').length === 1);
+    await firme('exclusão');
+  },
+  'engates pelo teclado: o cartão em foco não fica atrás da busca fixa': async (usar) => {
+    for (const [largura, altura] of [[390, 844], [1366, 768], [683, 384]]) {
+      const p = usar(await entrar('func.a', { largura, altura }));
+      await ir(p, 'engates');
+      await p.waitForSelector('.eg-card');
+      for (const t of ['Tab', 'Shift+Tab']) {
+        await p.locator(t === 'Tab' ? '.eg-card .eg-fav' : '.eg-card .eg-add').nth(t === 'Tab' ? 0 : 14).focus();
+        for (let i = 0; i < 36; i++) {
+          await p.keyboard.press(t);
+          await pausa(60);
+          const r = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(), x = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { ok: !e.closest('.eg-card') || e.contains(x), y: Math.round(r.y), que: e.className }; });
+          assert.ok(r.ok, `${largura} ${t} ${i} ${JSON.stringify(r)}`);
+        }
+      }
+    }
+  },
+  'engates: limpar o pedido no celular mantém o teclado na tela': async (usar) => {
+    const p = usar(await entrar('func.a', CELULAR));
+    await ir(p, 'engates');
+    await p.locator('#egGrade .eg-add').first().click();
+    await mostrarPedido(p, '#v-engates .bancada');
+    await p.locator('#egLimpar').focus();
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('#pergunta[open]');
+    await p.locator('#pergunta [type="submit"]').focus();
+    await p.keyboard.press('Enter');
+    await pausa(700);
+    assert.notEqual(await p.evaluate(() => document.activeElement.tagName), 'BODY');
+  },
+  'excluir um pedido em outro aparelho não anuncia pedido antigo como novo': async (usar) => {
+    const m = marca();
+    // Mais pedidos do que o app lê para procurar novidade: só assim um antigo entra na leitura quando outro sai.
+    semear(m + 'velho', [{ forn: '100FJ-06-06', nosso: '', desc: '', qtd: 1 }]);
+    sql(`begin; alter table pedidos disable trigger user; insert into pedidos (user_id, autor_nome, categoria, itens, obs, criado_em) select user_id, autor_nome, categoria, itens, obs, now() - n * interval '1 minute' from pedidos, generate_series(1, 90) n where obs='${m}velho'; alter table pedidos enable trigger user; commit;`);
+    const p = usar(await entrar('admin'));
+    await p.evaluate(() => { window.vistos = []; new MutationObserver(() => window.vistos.push(document.querySelector('.avisos')?.innerText || '')).observe(document.body, { childList: true, subtree: true }); });
+    const olhar = async () => { await p.evaluate(() => { const d = Date.now; Date.now = () => d() + 20000; document.dispatchEvent(new Event('visibilitychange')); }); await pausa(900); };
+    semear(m, [{ forn: '100FJ-06-06', nosso: '', desc: '', qtd: 1 }]);
+    await olhar();
+    assert.match((await p.evaluate(() => window.vistos)).join(), /Novo pedido/, 'o novo de verdade é anunciado');
+    await p.evaluate(() => { window.vistos = []; Mov.arrumar(true); });
+    await pausa(400);
+    await p.evaluate(() => (window.vistos = []));
+    comoAdmin(`select excluir_pedido(id) from pedidos where obs='${m}'`);
+    await olhar();
+    assert.equal(/Novo pedido/.test((await p.evaluate(() => window.vistos)).join()), false);
   },
 };

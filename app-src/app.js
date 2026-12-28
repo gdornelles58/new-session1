@@ -132,11 +132,9 @@ function limparSessao({ apagarRascunhos = false, contaExcluida = false } = {}) {
   PRIV_TXT = '';
   for (const form of document.forms) form.reset();
   if (ST?.uid) try {
-    if (apagarRascunhos || contaExcluida) for (const k of RASCUNHOS) localStorage.removeItem(chave(k));
-    if (contaExcluida) {
-      for (const k of ['favoritos', 'barras', 'recentes', 'usados']) localStorage.removeItem(chave(k));
-      for (const k of Object.keys(localStorage)) if (['fila:', 'fila-danificada:'].some(f => (k + ':').startsWith('dorneles:' + f + ST.uid + ':'))) localStorage.removeItem(k);
-    }
+    if (apagarRascunhos) for (const k of [...RASCUNHOS, 'recebidos']) localStorage.removeItem(chave(k));
+    // Conta excluída: sai tudo o que é dela, qualquer que seja o nome da chave.
+    if (contaExcluida) for (const k of Object.keys(localStorage)) if (k.includes(ST.uid)) localStorage.removeItem(k);
     localStorage.removeItem('dorneles:conta');
   } catch { Operacao.erro('armazenamento'); }
   ST = null; cart = []; desfeito = null; adVisto = ''; situacaoAntes = ''; PD_USERS = null; ED = null; fila = null; envioVisto = null; smsTel = null; delete $('noticia').dataset.fixa;
@@ -499,7 +497,8 @@ const acoesPedido = {
     if (error) { b.disabled = false; Mov.ocupado(b, false); return Mov.aviso(tr(error), 'err'); }
     operacao.tirar(o.id); // os outros pedidos marcados continuam marcados
     mesaTodos.fechar(); Mov.aviso(`Pedido ${numero(o.id)} excluído.`);
-    await mesaTodos.recarregar(); operacao.dashboard(PD_USERS);
+    await mesaTodos.recarregar(); if (tela === 'pedidos' && (document.activeElement === document.body || !document.activeElement?.isConnected)) mesaTodos.focarAberto();
+    operacao.dashboard(PD_USERS);
   },
   enviar: () => { if (!navigator.onLine) return Mov.aviso('Este aparelho está sem internet. O pedido continua guardado.', 'warn'); fila.sincronizar(); },
   corrigir: p => corrigirEnvio(p.p_chave),
@@ -569,7 +568,7 @@ function desenharEdicao() {
   $('edItens').innerHTML = ED.linhas.map((l, n) => {
     const nome = ED.eng ? l.item.desc || l.item.forn : l.codigo || 'item ' + (n + 1);
     return `<div class="ed-item" data-n="${n}"><div class="ed-campos">
-        ${ED.eng ? `<div class="ed-eng"><b>${esc(l.item.desc || '')}</b><small>Ref.: ${esc(l.item.ref || l.item.forn)}${l.item.cod ? ', cód. ' + esc(l.item.cod) : ''}</small></div>` : `<div><label for="edC${n}">Código</label><input id="edC${n}" data-c="${n}" value="${esc(l.codigo)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="edI${n}"></div>`}
+        ${ED.eng ? `<div class="ed-eng"><b>${esc(l.item.desc || '')}</b> <small>Ref.: ${esc(l.item.ref || l.item.forn)}${l.item.cod ? ', cód. ' + esc(l.item.cod) : ''}</small></div>` : `<div><label for="edC${n}">Código</label><input id="edC${n}" data-c="${n}" value="${esc(l.codigo)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="edI${n}"></div>`}
         <div><label for="edQ${n}">Quantidade</label><input id="edQ${n}" data-q="${n}" type="number" min="1" max="999999" inputmode="numeric" value="${esc(l.qtd)}"></div>
         <button type="button" class="mini perigo" data-x="${n}" aria-label="Tirar ${esc(nome)}">Tirar</button>
       </div>${ED.eng ? '' : `<div class="ed-info" id="edI${n}">${linhaInfo(l)}</div>`}</div>`;
@@ -1296,6 +1295,7 @@ document.addEventListener('visibilitychange', () => {
   fila?.sincronizar(); operacao.notificar(); mesaAtual()?.conferir();
 });
 function iniciarPedidos(estado) {
+  try { recebidos().length ? guardar('recebidos', recebidos()) : localStorage.removeItem(chave('recebidos')); } catch {} // passou de 24 h, sai do aparelho
   show($('rede'), true);
   const texto = v => typeof v === 'string' ? v : '', guardado = k => { const v = ler(k, null); return v && typeof v === 'object' ? v : {}; };
   const r = guardado('terminais'), eg = guardado('engates');
@@ -1325,7 +1325,11 @@ async function enviar(cat, itens, obs, el) {
   const da = fila; if (!da || !ST?.ativo) { msg(el, 'Sua conta não está liberada para enviar.'); return false; }
   let k;
   // Toque duplo (menos de 2 s) não pergunta: a fila já trata como um só.
-  const igual = recebidos().find(x => x.texto === conteudo(cat, itens, obs)), hora = igual && new Date(igual.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // Também vale o que esta conta pediu em outro aparelho e já apareceu na lista de pedidos.
+  const texto = conteudo(cat, itens, obs), agora = Date.now();
+  const naLista = [...mesaMinha.pedidos(), ...mesaTodos.pedidos()].filter(o => o.user_id === ST.uid && agora - new Date(o.criado_em) < 86400000)
+    .map(o => ({ id: o.id, em: +new Date(o.criado_em), feito: +new Date(o.criado_em), texto: conteudo(o.categoria, o.itens || [], o.obs) }));
+  const igual = [...recebidos(), ...naLista].find(x => x.texto === texto), hora = igual && new Date(igual.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const repetido = !!igual && Date.now() - igual.feito >= 2000;
   if (repetido && !await Mov.confirmar(`Enviar outro pedido igual?\nO pedido nº ${numero(igual.id)}, com os mesmos itens, foi recebido às ${hora}.`, { ok: 'Enviar mais um' })) { msg(el, 'Nada foi enviado. O pedido continua montado aqui.', 'warn'); return false; }
   if (da !== fila) return false;

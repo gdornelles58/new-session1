@@ -59,6 +59,10 @@ jobs:
           };
           for (const [arquivo, n] of Object.entries(numeros)) if (n !== versao) throw new Error(`${arquivo} está em ${n}, e package.json em ${versao}.`);
           if (Number(codigo) <= Number(anterior.codigo)) throw new Error(`versionCode ${codigo} precisa ser maior que o publicado (${anterior.codigo}).`);
+          // Os APKs já publicados continuam em dist/android, mesmo que os manifestos tenham voltado.
+          const ordem = (v) => v.split('.').reduce((t, n) => t * 1000 + (parseInt(n, 10) || 0), 0);
+          const maior = fs.readdirSync('dist/android').map((f) => f.match(/^Pedidos-Dorneles-(\d+\.\d+\.\d+)\.apk$/)?.[1]).filter(Boolean).sort((a, b) => ordem(b) - ordem(a))[0];
+          if (maior && ordem(versao) <= ordem(maior)) throw new Error(`Já existe a versão ${maior} em dist/android. Use um número maior e rode scripts/nova-versao.py, que calcula o versionCode.`);
           const partes = (v) => v.split('.').map((n) => parseInt(n, 10) || 0);
           const cmp = (a, b) => {
             const pa = partes(a), pb = partes(b);

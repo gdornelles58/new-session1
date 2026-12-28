@@ -7,7 +7,8 @@
 .tela-cab p { margin-top: 4px; color: var(--mute); }
 .tela-cab-acoes { display: flex; flex-wrap: wrap; gap: var(--e2); }
 .faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--e3); margin: 0 0 var(--e4); padding: 6px var(--e4); border-radius: var(--r1); background: var(--warnSoft); color: var(--warn); font-weight: 560; }
-.faixa > b { flex: 1 1 0; }
+.faixa > b { flex: 1 1 150px; }
+.tela-cab h1 { overflow-wrap: break-word; }
 .faixa button.link { color: inherit; text-decoration: underline; }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); margin-top: var(--e5); }
 .rolagem, .scroll { overflow-x: auto; }
@@ -15,8 +16,8 @@
 @media (min-width: 600px) { .razao small.so-estreito { display: none; } }
 @media (max-width: 599px) { .so-largo { display: none; } }
 @media (max-width: 899px) {
-  .tela-cab { flex-wrap: nowrap; align-items: center; gap: var(--e2); margin-bottom: var(--e3); }
-  .tela-cab > div:first-child { flex: 1 1 0; }
+  .tela-cab { align-items: center; gap: var(--e2); margin-bottom: var(--e3); }
+  .tela-cab > div:first-child { flex: 1 1 min-content; }
   section:has(> .bancada) > .tela-cab p, #v-admin > .tela-cab p { display: none; }
 }
 

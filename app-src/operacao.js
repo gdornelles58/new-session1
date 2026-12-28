@@ -4,10 +4,16 @@ window.Operacao = (() => {
   const VERSAO = document.currentScript?.src.match(/\?.*$/)?.[0] || '';
   const el = (id) => document.getElementById(id);
   function abrir(titulo, html) {
+    const refeito = el('painel').open && el('conteudo').contains(document.activeElement);
     el('titulo').textContent = titulo;
     el('conteudo').innerHTML = html;
     if (!el('painel').open) el('painel').showModal();
     el('conteudo').scrollTop = 0;
+    // Salvou e o painel foi refeito: o botão usado não existe mais, então o teclado vai para o título.
+    if (refeito) {
+      el('titulo').tabIndex = -1;
+      el('titulo').focus({ preventScroll: true });
+    }
   }
   function ampliar(src) {
     abrir('Conferir peça', '<img alt="Detalhe" class="ampliada">');
@@ -107,6 +113,7 @@ window.Operacao = (() => {
   function iniciar({ sb, esc, $, estado, orders, filtro, renderPedidos, renderAdmin, fmtDate, aoMudarEtapa, aoNovidade }) {
     const COLUNAS = 'id,user_id,autor_nome,categoria,itens,obs,criado_em,editado_em,editado_por,etapa';
     let ultima,
+      maisNovo = null,
       marcas,
       token = 0;
     const selecao = new Map();
@@ -612,12 +619,16 @@ window.Operacao = (() => {
       }
       marcas = agora;
       const mapa = new Map([...data, ...novos.data].map((o) => [o.id, o.etapa]));
+      // Novo é o que foi feito depois do mais recente já visto: excluir ou editar traz pedidos antigos para a leitura, e eles não são novos.
+      const data0 = maisNovo,
+        chegou = new Set(novos.data.filter((o) => data0 !== null && !ultima?.has(o.id) && Date.parse(o.criado_em) > data0).map((o) => o.id));
+      maisNovo = Math.max(maisNovo ?? 0, ...novos.data.map((o) => Date.parse(o.criado_em)));
       if (ultima) {
         const avisos = [];
         for (const [id, v] of mapa) {
           if (ultima.has(id) && ultima.get(id) !== v)
             avisos.push('Pedido ' + numero(id) + ': ' + Pedidos.estados[v]);
-          else if (!ultima.has(id) && atual.admin) avisos.push('Novo pedido ' + numero(id));
+          else if (chegou.has(id) && atual.admin) avisos.push('Novo pedido ' + numero(id));
         }
         if (avisos.length) {
           invalidar();
@@ -976,7 +987,7 @@ window.Operacao = (() => {
       reset() {
         token++;
         pessoas = null;
-        ultima = null;
+        ultima = maisNovo = null;
         marcas = '';
         invalidar();
         limparSelecao();

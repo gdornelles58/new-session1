@@ -1,4 +1,5 @@
-import { assert, aparelho, alvo, ate, armazenado, controle, entrar, esperarTela, ir, json, limparControle, login, marca, pausa, pedirTerminal, recebido, sql, tela } from '../base.mjs';
+import fs from 'node:fs';
+import { HOMOLOG, assert, aparelho, alvo, ate, armazenado, controle, entrar, esperarTela, ir, json, limparControle, login, marca, pausa, pedirTerminal, recebido, sql, tela } from '../base.mjs';
 
 const ativo = (nome, sim) => sql(`update perfis set ativo=${sim} where nome='${nome}'`);
 const rascunho = async (p, qtd = 7) => {
@@ -127,5 +128,32 @@ export default {
       await esperarTela(p, 'v-home');
       assert.ok(await p.locator('[data-k="term"]').count());
     } finally { sql("update perfis set ativo=false, liberado_em=null where nome='Edu Novo Teste'"); }
+  },
+  'sair e excluir a conta não deixam conteúdo de pedido no aparelho': async (usar) => {
+    const m = marca(), nome = 'Descartavel ' + m, amb = JSON.parse(fs.readFileSync(`${HOMOLOG}/ambientes/${alvo.amb}.json`)), { SERVICE_ROLE_KEY } = JSON.parse(fs.readFileSync(HOMOLOG + '/chaves-locais.json'));
+    const u = await (await fetch(`http://127.0.0.1:${amb.auth}/admin/users`, { method: 'POST', headers: { authorization: 'Bearer ' + SERVICE_ROLE_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email: m + '@teste.local', password: 'Teste@12345', email_confirm: true, user_metadata: { tipo: 'pessoa', nome, lgpd: true, dados: {} } }) })).json();
+    assert.ok(u.id, JSON.stringify(u));
+    ativo(nome, true);
+    const p = usar(await aparelho()), sobra = () => p.evaluate((id) => Object.keys(localStorage).filter((k) => k.includes(id)).map((k) => k + ' = ' + localStorage[k]), u.id);
+    await p.goto(alvo.url);
+    await login(p, m);
+    await esperarTela(p, 'v-home');
+    await pedirTerminal(p, m);
+    await recebido(p);
+    assert.ok((await sobra()).some((x) => x.includes(m)), 'guarda o último pedido para avisar de repetição');
+    await p.evaluate(() => [...document.querySelectorAll('[data-k="sair"]')][0].click());
+    if (await p.locator('#pergunta[open]').count()) await p.click('#pergunta [type="submit"]');
+    await esperarTela(p, 'v-auth');
+    assert.deepEqual((await sobra()).filter((x) => x.includes(m)), [], 'depois de sair');
+    await login(p, m);
+    await esperarTela(p, 'v-home');
+    await pedirTerminal(p, m, 'FJ 06-06', 8);
+    await recebido(p);
+    await p.evaluate((id) => localStorage.setItem('dorneles:fila-aviso:' + id, 'x'), u.id);
+    await p.evaluate(() => document.getElementById('privDel').click());
+    await p.fill('#perguntaTxt', 'EXCLUIR');
+    await p.click('#pergunta [type="submit"]');
+    await esperarTela(p, 'v-auth');
+    assert.deepEqual(await sobra(), [], 'depois de excluir a conta');
   },
 };

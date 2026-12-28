@@ -73,6 +73,7 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
   .cat-copy b { font-size: 16px; line-height: 20px; }
   .cat-copy small { font-size: 13px; line-height: 18px; }
 }
+@media (max-width: 345px) { .cat-copy { padding-inline: 8px; } .cat-copy b { overflow-wrap: anywhere; } }
 #homeRascunhos { margin-top: var(--e5); }
 #homeRascunhos h2 { font-size: 16px; line-height: 22px; }
 .rascunhos { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--e2); margin: var(--e2) 0 0; padding: 0; }
@@ -196,6 +197,7 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
 #convTable th { color: var(--mute); font-weight: 520; }
 
 /* ---------- engates ---------- */
+:root:has(#v-engates:not(.hide)) { scroll-padding-top: 150px; }
 .eg-topo { position: sticky; top: 0; z-index: 6; margin: 0 -8px; padding: 8px 8px 10px; background: var(--card); }
 .eg-busca { display: flex; gap: var(--e2); }
 .eg-busca .busca { flex: 1; }
