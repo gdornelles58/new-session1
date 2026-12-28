@@ -63,7 +63,7 @@ window.Mangueiras = (A) => {
   }
 
   /* Onde medir a mangueira montada: ponta reta, até a ponta; terminal curvo, até a linha de centro da vedação
-     (guias de montagem citados em LICENCAS-DESIGN.md). Sem escala. */
+     (guias "How to Order Hydraulic Hose Assembly" e "Hose Selection and Assembly", da Applied). Sem escala. */
   function desenho(curvaA, curvaB) {
     const ponta = (curva, lado) => {
       const g = curva
