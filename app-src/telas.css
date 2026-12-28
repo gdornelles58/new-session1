@@ -279,7 +279,7 @@ table.pessoas .aguarda-linha { background: var(--warnSoft); }
 table.pessoas .aguarda-linha td:first-child { padding-left: 14px; }
 table.pessoas .row { flex-wrap: nowrap; justify-content: flex-end; }
 table.pessoas thead th:last-child { text-align: right; }
-@media (max-width: 699px) { table.pessoas .row { justify-content: flex-start; margin-top: 8px; } table.pessoas .aguarda-linha { margin-inline: -16px; padding-inline: 16px; } table.pessoas .aguarda-linha td:first-child { padding-left: 0; } table.pessoas details.menu > div { right: auto; left: 0; } table.pessoas td::before { display: none !important; } table.pessoas td:nth-child(2) { font-size: 14px; color: var(--mute); } table.pessoas td:nth-child(2)::before { display: inline !important; content: 'Pedidos: ' !important; font-size: 14px !important; } }
+@media (max-width: 699px) { table.pessoas .row { justify-content: flex-start; margin-top: 8px; } table.pessoas .aguarda-linha { margin-inline: -16px; padding-inline: 16px; } table.pessoas .aguarda-linha td:first-child { padding-left: 0; } table.pessoas details.menu > div { right: 0; left: auto; } table.pessoas td::before { display: none !important; } table.pessoas td:nth-child(2) { font-size: 14px; color: var(--mute); } table.pessoas td:nth-child(2)::before { display: inline !important; content: 'Pedidos: ' !important; font-size: 14px !important; } }
 .stats { margin-block: var(--e5); }
 .recolhidos > details { border-bottom: 1px solid var(--line); max-width: 860px; }
 .recolhidos > details:first-child { border-top: 1px solid var(--line); }

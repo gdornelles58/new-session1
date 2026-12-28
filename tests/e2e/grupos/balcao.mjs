@@ -197,6 +197,9 @@ export default {
     await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await p.fill('#pdBusca', m);
     await p.waitForFunction((x) => document.querySelectorAll('#pdLista .mesa-item').length === 1 && document.getElementById('pdFicha').innerText.includes(x), m);
+    await p.fill('#pdBusca', m + ' fj0606');
+    await pausa(700);
+    assert.equal(await p.locator('#pdLista .mesa-item').count(), 1, 'código sem espaço nem traço');
     comoAdmin(`update pedidos set itens = jsonb_set(itens, '{0,qtd}', '9') where obs='${m}'`);
     await p.click('#pdFicha [data-acao="copiar"]');
     await p.waitForFunction(() => /tinha mudado/.test(document.querySelector('.avisos')?.innerText));

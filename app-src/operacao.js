@@ -164,7 +164,7 @@ window.Operacao = (() => {
           o,
           norm(
             [o.id, o.autor_nome, o.obs, ...palavras(o)]
-              .concat((o.itens || []).flatMap((i) => [Itens.linha(o.categoria, i), i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca, ...Object.values(i.esp || {}).filter((v) => typeof v !== 'boolean')]))
+              .concat((o.itens || []).flatMap((i) => [Itens.linha(o.categoria, i), String(i.forn ?? '').replace(/[\s-]/g, ''), String(i.nosso ?? '').replace(/[\s-]/g, ''), i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca, ...Object.values(i.esp || {}).filter((v) => typeof v !== 'boolean')]))
               .filter((v) => v != null && v !== '')
               .join(' ')
           )
@@ -913,7 +913,7 @@ window.Operacao = (() => {
     $('estoque').onclick = () => abrirEstoque();
 
     // Um pedido como está agora no servidor. data null: foi excluído. Servidor mudo não prende a tela.
-    const umPedido = (id) => Promise.race([sb.from('pedidos').select(COLUNAS).eq('id', id).maybeSingle(), new Promise((ok) => setTimeout(() => ok({ error: true }), 6000))]);
+    const umPedido = (id) => !navigator.onLine ? Promise.resolve({ error: true }) : Promise.race([sb.from('pedidos').select(COLUNAS).eq('id', id).maybeSingle(), new Promise((ok) => setTimeout(() => ok({ error: true }), 6000))]);
     const historico = (id) => sb.from('historico_pedido').select('*').eq('pedido', id).order('seq', { ascending: false }).limit(50);
     $('eventos').onclick = async () => {
       const atual = estado();
