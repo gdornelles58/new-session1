@@ -114,14 +114,10 @@ window.Operacao = (() => {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
     $('fecharPainel').onclick = () => $('painel').close();
-    function consulta(f) {
-      let q = sb
-        .from('pedidos')
-        .select('id,user_id,autor_nome,categoria,itens,obs,criado_em,editado_em,editado_por,etapa', {
-          count: 'exact',
-        })
-        .order('criado_em', { ascending: false })
-        .order('id', { ascending: false });
+    const consulta = (f) =>
+      filtrar(f, 'id,user_id,autor_nome,categoria,itens,obs,criado_em,editado_em,editado_por,etapa', { count: 'exact' }).order('criado_em', { ascending: false }).order('id', { ascending: false });
+    function filtrar(f, campos, opcoes) {
+      let q = sb.from('pedidos').select(campos, opcoes);
       if (f.user) q = q.eq('user_id', f.user);
       if (f.cat) q = q.eq('categoria', f.cat);
       if (f.etapa === 'abertos') q = q.lt('etapa', 4);
@@ -135,18 +131,29 @@ window.Operacao = (() => {
       return q;
     }
     // Todos os pedidos do filtro, lidos em blocos (a busca por texto acontece aqui no aparelho).
-    // O resultado sem a busca fica 60 s na memória: digitar ou trocar de página não baixa tudo de novo.
+    // O resultado sem a busca fica na memória: digitar ou trocar de página não baixa tudo de novo.
+    // Antes de usar a memória, confere no servidor se algum pedido entrou, mudou ou saiu.
     const BLOCO = 500,
       MAX_BLOCOS = 40;
     let memoria = null;
     const invalidar = () => (memoria = null);
     const alvos = new WeakMap(); // pedido -> texto de busca
+    // Em categoria com dois tipos de peça, só vale o nome do tipo pedido: "gaxeta" não traz pedido só com raspador.
+    const TIPOS = { vedacoes: { gaxeta: 'gaxetas', raspador: 'raspadores' }, engates: { engate: 'engates', pino: 'pinos' } };
+    function palavras(o) {
+      const tipos = TIPOS[o.categoria];
+      if (!tipos) return [Itens.nomeCategoria(o.categoria)];
+      const txt = norm((o.itens || []).map((i) => (i.esp ? i.esp.tipo : i.desc)).join(' '));
+      return Object.keys(tipos)
+        .filter((t) => txt.includes(t))
+        .map((t) => tipos[t]);
+    }
     function alvo(o) {
       if (!alvos.has(o))
         alvos.set(
           o,
           norm(
-            [o.id, o.autor_nome, o.obs, Itens.nomeCategoria(o.categoria)]
+            [o.id, o.autor_nome, o.obs, ...palavras(o)]
               .concat((o.itens || []).flatMap((i) => [Itens.linha(o.categoria, i), i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca, ...Object.values(i.esp || {}).filter((v) => typeof v !== 'boolean')]))
               .filter((v) => v != null && v !== '')
               .join(' ')
@@ -167,11 +174,34 @@ window.Operacao = (() => {
       }
       return { data: [...mapa.values()], error: null };
     }
-    async function todos(f) {
+    // Quantos pedidos há no filtro, qual é o mais novo e qual foi alterado por último.
+    async function sinal(f) {
+      const [novo, mudado] = await Promise.all([
+        filtrar(f, 'id', { count: 'exact' }).order('criado_em', { ascending: false }).order('id', { ascending: false }).limit(1),
+        filtrar(f, 'id,editado_em').not('editado_em', 'is', null).order('editado_em', { ascending: false }).limit(1),
+      ]);
+      return novo.error || mudado.error ? null : JSON.stringify([novo.count, novo.data?.[0]?.id, mudado.data?.[0]]);
+    }
+    // fresco: exportar lê tudo de novo, sempre.
+    async function todos(f, { fresco = false } = {}) {
       const { busca, ...resto } = f,
         chave = JSON.stringify([estado()?.uid, resto]);
-      if (memoria?.chave !== chave || Date.now() - memoria.quando > 60000) {
-        const nova = { chave, quando: Date.now(), leitura: baixar(resto) };
+      const serve = async () => {
+        const m = memoria;
+        if (fresco || m?.chave !== chave) return false;
+        if (Date.now() - m.quando < 1500) return true; // ainda digitando
+        const s = await sinal(resto);
+        if (s === null) return null;
+        if (s !== (await m.sinal) || memoria !== m) return false;
+        m.quando = Date.now();
+        return true;
+      };
+      const ok = await serve();
+      if (ok === null) return { data: null, error: { message: 'sem conexão' } };
+      if (!ok) {
+        // O sinal é lido antes: se algo mudar durante a leitura, a próxima busca percebe.
+        const s = sinal(resto),
+          nova = { chave, quando: Date.now(), sinal: s, leitura: s.then(() => baixar(resto)) };
         memoria = nova;
         nova.leitura.then((r) => r.error && memoria === nova && invalidar());
       }
@@ -208,7 +238,7 @@ window.Operacao = (() => {
     async function escolhidos() {
       const atual = estado(),
         marcados = selecao.size > 0;
-      const { data, error, sumiram } = marcados ? await reler([...selecao.values()]) : await todos(filtro());
+      const { data, error, sumiram } = marcados ? await reler([...selecao.values()]) : await todos(filtro(), { fresco: true });
       if (estado() !== atual) return null; // saiu da conta no meio da leitura
       if (error && !marcados) {
         Mov.aviso('Não foi possível consultar os pedidos. Verifique a conexão.', 'err');
@@ -312,7 +342,7 @@ window.Operacao = (() => {
       gravou(o, atual.data[0], atual.data[0].etapa);
       return 'Outra pessoa já tinha mudado este pedido. Agora ele está em "' + Pedidos.estados[o.etapa] + '".';
     }
-    // Muda vários de uma vez. Devolve os que mudaram e a etapa anterior de cada um.
+    // Muda vários de uma vez. Devolve os que mudaram, com a etapa anterior de cada um, e os que foram excluídos.
     async function mudarVarios(lista, nova) {
       const feitos = new Map();
       let falha = false;
@@ -344,16 +374,19 @@ window.Operacao = (() => {
         dashboard();
       }
       // Quem ficou de fora foi mudado por outra pessoa: mostra a etapa atual.
-      const ficaram = lista.filter((o) => o.etapa !== nova && !feitos.has(o.id)).map((o) => o.id);
+      const ficaram = lista.filter((o) => o.etapa !== nova && !feitos.has(o.id)).map((o) => o.id),
+        sumiram = [];
       for (let n = 0; !falha && n < ficaram.length; n += 100) {
-        const { data } = await sb.from('pedidos').select(CAMPOS_ETAPA).in('id', ficaram.slice(n, n + 100));
+        const bloco = ficaram.slice(n, n + 100),
+          { data, error } = await sb.from('pedidos').select(CAMPOS_ETAPA).in('id', bloco);
+        if (!error) sumiram.push(...bloco.filter((id) => !data?.some((o) => o.id === id)));
         for (const linha of data || []) {
           const na = orders().find((o) => o.id === linha.id) || selecao.get(linha.id);
           if (na) gravou(na, linha, linha.etapa);
         }
         aoMudarEtapa?.((data || []).map((o) => o.id));
       }
-      return { feitos, falha };
+      return { feitos, falha, sumiram };
     }
     $('aplicarEtapa').onclick = async () => {
       const lista = [...selecao.values()],
@@ -372,21 +405,45 @@ window.Operacao = (() => {
       )
         return;
       Mov.ocupado($('aplicarEtapa'), true);
-      const { feitos, falha } = await mudarVarios(mudam, nova);
+      const { feitos, falha, sumiram } = await mudarVarios(mudam, nova);
       Mov.ocupado($('aplicarEtapa'), false);
       if (estado() !== atual) return;
-      const ficaram = mudam.length - feitos.size;
+      const nomes = (ids) => ids.slice(0, 3).map(numero).join(', ') + (ids.length > 3 ? ` e mais ${ids.length - 3}` : '');
+      const outros = mudam.map((o) => o.id).filter((id) => !feitos.has(id) && !sumiram.includes(id)),
+        ficaram = outros.length + sumiram.length;
+      for (const id of sumiram) selecao.delete(id);
       if (feitos.size) {
         for (const c of $('pdLista').querySelectorAll('input[data-sel]')) c.checked = false;
         limparSelecao();
       } else atualizar();
-      const resto = !ficaram ? '' : ficaram === mudam.length ? 'Nenhum pedido mudou. ' : plural(ficaram, 'pedido não mudou. ', 'pedidos não mudaram. ');
-      const texto = (feitos.size ? `${plural(feitos.size, 'pedido', 'pedidos')} em "${nomeEtapa}". ` : '') + resto + (!ficaram ? '' : falha ? 'Verifique a conexão.' : 'Outra pessoa já tinha alterado.');
-      const desfazer = async () => {
-        for (const antiga of new Set(feitos.values())) await mudarVarios([...feitos].filter(([, e]) => e === antiga).map(([id]) => ({ id, etapa: nova })), antiga);
-        Mov.aviso('Etapa anterior de volta.');
+      const texto = [
+        feitos.size ? `${plural(feitos.size, 'pedido', 'pedidos')} em "${nomeEtapa}".` : 'Nenhum pedido mudou.',
+        sumiram.length && plural(sumiram.length, 'pedido já tinha sido excluído', 'pedidos já tinham sido excluídos') + `: ${nomes(sumiram)}.`,
+        outros.length && (falha ? `Sem resposta sobre ${plural(outros.length, 'pedido', 'pedidos')}. Verifique a conexão e confira a etapa.` : `Outra pessoa já tinha alterado ${plural(outros.length, 'pedido', 'pedidos')}: ${nomes(outros)}.`),
+      ]
+        .filter(Boolean)
+        .join(' ');
+      // Só diz que voltou o que o servidor confirmou.
+      const desfazer = async (lista = feitos) => {
+        const faltam = new Map(lista);
+        let caiu = false;
+        for (const antiga of new Set(lista.values())) {
+          const r = await mudarVarios([...lista].filter(([, e]) => e === antiga).map(([id]) => ({ id, etapa: nova })), antiga);
+          for (const id of r.feitos.keys()) faltam.delete(id);
+          caiu ||= r.falha;
+        }
+        if (estado() !== atual) return;
+        const voltaram = lista.size - faltam.size,
+          ids = [...faltam.keys()];
+        if (!ids.length) return Mov.aviso('Etapa anterior de volta.');
+        Mov.aviso(
+          (voltaram ? `${plural(voltaram, 'pedido voltou', 'pedidos voltaram')} à etapa anterior. ` : 'A etapa não voltou. ') +
+            (caiu ? `${plural(ids.length, 'pedido continua', 'pedidos continuam')} em "${nomeEtapa}" até onde sabemos. Verifique a conexão.` : `Outra pessoa já tinha alterado ${plural(ids.length, 'pedido', 'pedidos')}: ${nomes(ids)}.`),
+          caiu ? 'err' : 'warn',
+          caiu ? { acao: () => desfazer(faltam), rotulo: 'Tentar de novo' } : {}
+        );
       };
-      Mov.aviso(texto.trim(), ficaram ? 'warn' : 'ok', feitos.size ? { acao: desfazer, rotulo: 'Desfazer' } : {});
+      Mov.aviso(texto, ficaram ? 'warn' : 'ok', feitos.size ? { acao: () => desfazer(), rotulo: 'Desfazer' } : {});
     };
     // Pedido excluído ou que saiu da lista: deixa de contar na seleção.
     function tirar(id) {
@@ -602,7 +659,8 @@ window.Operacao = (() => {
           Itens.detalhe(c, i),
           i.esp?.duvida && 'dúvida: ' + i.esp.duvida,
         ].filter(Boolean);
-        return '<tr><th scope="row"><b class="cod">' + esc(nome) + '</b><small>' + esc(det.join(' · ')) + '</small></th>' + celulas(i.qtd, metros ? i.qtd * (i.esp?.comp_mm || 0) : 0) + '<td>' + esc(numeros(i.pedidos)) + '</td></tr>';
+        // No celular a coluna Pedidos não cabe: os números vão para baixo do item.
+        return '<tr><th scope="row"><b class="cod">' + Itens.tela(nome) + '</b><small>' + Itens.tela(det.join(' · ')) + '</small><small class="so-estreito">Pedidos: ' + esc(numeros(i.pedidos)) + '</small></th>' + celulas(i.qtd, metros ? i.qtd * (i.esp?.comp_mm || 0) : 0) + '<td class="so-largo">' + esc(numeros(i.pedidos)) + '</td></tr>';
       };
       const total = metros ? celulas(g.totais.cortes, g.totais.mm) : celulas(g.totais.pecas);
       return (
@@ -614,11 +672,11 @@ window.Operacao = (() => {
         g.totais.texto +
         '</p></div><div class="rolagem"><table class="razao"><thead><tr><th scope="col">Item</th><th scope="col" class="n">Quantidade</th>' +
         (metros ? '<th scope="col" class="n">Metros</th>' : '') +
-        '<th scope="col">Pedidos</th></tr></thead><tbody>' +
+        '<th scope="col" class="so-largo">Pedidos</th></tr></thead><tbody>' +
         g.linhas.map(linha).join('') +
         '</tbody><tfoot><tr><th scope="row">Total</th>' +
         total +
-        '<td></td></tr></tfoot></table></div>'
+        '<td class="so-largo"></td></tr></tfoot></table></div>'
       );
     }
     function mostrarCompra(lista, aviso = '') {
@@ -889,6 +947,7 @@ window.Operacao = (() => {
       caixa,
       abas,
       marcarPagina,
+      atualizar,
       escolhidos,
       limparSelecao,
       tirar,

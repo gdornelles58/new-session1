@@ -146,6 +146,11 @@ window.Itens = (() => {
     if (cat === 'vedacoes') return plural(q, 'peça', 'peças');
     return plural(q, 'unidade', 'unidades');
   }
+  // HTML para a tela: "1,50 m" e "R2AT-08" não se partem no fim da linha. Os caracteres são os mesmos do texto copiado.
+  const tela = (s) =>
+    String(s ?? '')
+      .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+      .replace(/\d[\d.,/]*(?:&quot;)? (?:mm?|un\.|peças?|cortes?|itens|item)(?![\wÀ-ú])|[\w/().]+-[\w/().-]+/g, (t) => (/\d/.test(t) ? '<span class="nq">' + t + '</span>' : t));
   const aviso = (i) => (conferir(i) ? 'A CONFERIR' + (i.esp.duvida ? ': ' + i.esp.duvida : '') : '');
   // Uma linha completa para copiar, enviar e exportar.
   function linha(cat, i) {
@@ -245,5 +250,5 @@ window.Itens = (() => {
     }
     return { pecas, cortes, mm: Number(mm), texto: [pecas ? plural(pecas, 'peça', 'peças') : '', cortes ? plural(cortes, 'corte', 'cortes') + ', ' + metros(mm) : ''].filter(Boolean).join(' e ') || '0 peças' };
   }
-  return { CATEGORIAS, nomeCategoria, limpo, lerComprimento, metros, lerMedida, razao, valor, medida, chave, conferir, nome, detalhe, quantidade, aviso, linha, limparEsp, montar, medidaOk, erroItem, totais, TXT };
+  return { CATEGORIAS, nomeCategoria, limpo, lerComprimento, metros, lerMedida, razao, valor, medida, chave, conferir, tela, nome, detalhe, quantidade, aviso, linha, limparEsp, montar, medidaOk, erroItem, totais, TXT };
 })();

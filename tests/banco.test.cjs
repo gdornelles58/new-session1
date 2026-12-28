@@ -123,6 +123,16 @@ test('remover a conta preserva o pedido, sem dono apontando para o vazio', async
   await b.sql('delete from auth.users where id = $1', [CONTAS.b]);
   assert.deepEqual(await b.sql('select user_id, autor_nome from pedidos where id = $1', [p.id]), [{ user_id: null, autor_nome: 'Conta b' }]);
 });
+test('pedido órfão: nem o administrador troca autor ou grava item inválido tirando o dono', async () => {
+  const p = await b.enviar('a', 'mangueiras', [corte()]);
+  // Estado que versões antigas deixavam: dono que não existe mais.
+  await b.sql("select set_config('session_replication_role', 'replica', false)");
+  await b.sql('update pedidos set user_id = gen_random_uuid() where id = $1', [p.id]);
+  await b.sql("select set_config('session_replication_role', 'origin', false)");
+  await b.como('admin', "update pedidos set user_id = null, autor_nome = 'Trocado', itens = $2 where id = $1", [p.id, JSON.stringify([{ forn: '', qtd: -5 }])]);
+  const [o] = await b.sql('select user_id, autor_nome, itens from pedidos where id = $1', [p.id]);
+  assert.deepEqual([o.user_id, o.autor_nome, o.itens[0].esp.comp_mm > 0], [null, 'Conta a', true]);
+});
 for (const [nome, ate, opcoes] of [['003 (sem a 004)', '003', {}], ['004', '004', {}]])
   test('aplicada sobre a ' + nome + ' com pedidos antigos, e reaplicada, não muda nenhuma linha', async (t) => {
     const v = await banco(ate, opcoes);

@@ -5,10 +5,11 @@
   function ligar() {
     document.querySelectorAll('input[type=password]:not([data-olho])').forEach(inp => {
       inp.dataset.olho = '1';
+      const rotulo = inp.labels?.[0]?.textContent.trim() || 'Senha'; // cada botão diz de qual campo é
       const w = document.createElement('span'); w.className = 'olho-wrap';
       inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
       const b = document.createElement('button'); b.type = 'button'; b.className = 'olho-btn';
-      const set = vis => { inp.type = vis ? 'text' : 'password'; b.innerHTML = vis ? ABERTO : FECHADO; b.setAttribute('aria-label', vis ? 'Esconder senha' : 'Mostrar senha'); b.setAttribute('aria-pressed', vis); };
+      const set = vis => { inp.type = vis ? 'text' : 'password'; b.innerHTML = vis ? ABERTO : FECHADO; b.setAttribute('aria-label', (vis ? 'Esconder senha' : 'Mostrar senha') + (rotulo === 'Senha' ? '' : ', campo ' + rotulo)); b.setAttribute('aria-pressed', vis); };
       set(false);
       b.onclick = () => set(inp.type === 'password');
       inp.form?.addEventListener('submit', () => set(false));

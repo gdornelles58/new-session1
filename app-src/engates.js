@@ -54,8 +54,8 @@ window.Engates = function (A) {
       if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
     });
   }
-  // O nome e o código vão no rótulo: há produtos diferentes com a mesma Ref.
-  const chama = p => esc(p.nome + (p.codigo ? ', cód. ' + p.codigo : ''));
+  // Nome, Ref. e código vão no rótulo: há produtos diferentes com a mesma Ref. e outros com o mesmo código.
+  const chama = p => esc(p.nome + (p.ref ? ', Ref. ' + p.ref : '') + (p.codigo ? ', cód. ' + p.codigo : ''));
   function stepper(p) {
     const q = sel.get(p.id) || 0;
     return sel.has(p.id) ? `<div class="qtd-step eg-step"><button type="button" data-m="${esc(p.id)}" aria-label="Diminuir quantidade de ${chama(p)}">−</button><input type="number" min="1" max="999999" inputmode="numeric" value="${q}" data-v="${esc(p.id)}" aria-label="Quantidade de ${chama(p)}"><button type="button" data-p="${esc(p.id)}" aria-label="Aumentar quantidade de ${chama(p)}">+</button></div>`
@@ -119,13 +119,13 @@ window.Engates = function (A) {
     if ($('egBarra')) show($('egBarra'), t.itens > 0);
     $('egTot').innerHTML = `<span></span> ${t.pecas === 1 ? 'peça' : 'peças'}`;
     Mov.numero($('egTot').firstChild, t.pecas, 'egTot');
-    $('egTot2').textContent = t.itens + (t.itens === 1 ? ' item' : ' itens');
+    $('egTot2').textContent = t.itens + (t.itens === 1 ? ' item' : ' itens'); $('egTot2').parentNode.classList.remove('erro');
   }
   function mudar(id, q) {
     q = Math.max(0, Math.min(999999, q | 0));
     const novo = !sel.has(id);
     if (q) { sel.set(id, q); if (removido?.id === id) removido = null; }
-    else tirar(id);
+    else { tirar(id); msg($('egRevMsg'), ''); } // o recado do item que saiu deixa de valer
     atualizarAcoes(id);
     if (novo || !q) desenharPedido(); else mudarLinha(id);
     if (q && novo) Mov.entrou?.(linhaDo(id));
@@ -183,14 +183,16 @@ window.Engates = function (A) {
     const v = e.target.dataset.v; if (v == null) return;
     const n = Pedidos.qtd(e.target.value);
     e.target.toggleAttribute('aria-invalid', !n);
+    Mov.recado(e.target, n ? '' : 'Use de 1 a 999999');
     if (n) { sel.set(v, n); mudarLinha(v, e.target); atualizarAcoes(v); msg($('egRevMsg'), ''); barra(); return; }
     msg($('egRevMsg'), 'Use uma quantidade inteira de 1 a 999999. Para tirar o item, use Remover.');
     for (const id of ['egVer', 'egEnviar']) if ($(id)) $(id).disabled = true;
+    $('egTot2').textContent = 'Corrija a quantidade'; $('egTot2').parentNode.classList.add('erro');
   };
   // Quantidade inválida não fica no campo: volta a última que valia.
   const sairQtd = e => {
     const v = e.target.dataset?.v; if (v == null || !e.target.hasAttribute('aria-invalid')) return;
-    e.target.removeAttribute('aria-invalid'); e.target.value = sel.get(v) ?? '';
+    e.target.removeAttribute('aria-invalid'); e.target.value = sel.get(v) ?? ''; Mov.recado(e.target, 'Voltou para ' + sel.get(v), 'warn');
     msg($('egRevMsg'), 'Quantidade inválida. Voltou para ' + sel.get(v) + '.', 'warn'); barra();
   };
   $('egGrade').addEventListener('click', e => { if (e.target.closest('[data-mais-eg]')) desenharGrade(true); });

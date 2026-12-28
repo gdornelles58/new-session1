@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { abrir } = require('./apoio-bancada.cjs');
 const R2 = { ref: 'R2AT-08', bitola: '1/2', comp: '1,50', qtd: '2' };
 const totais = (t) => t.textos('.item-total');
+const itensDe = (t) => JSON.parse(JSON.stringify(t.A.ler('mangueiras').itens));
 const com = (t, ...lista) => {
   t.b.abrir();
   for (const i of lista) {
@@ -391,4 +392,74 @@ test('revisar só fica ativo com item no pedido ou ficha começada', () => {
   assert.equal(rev.disabled, false);
   t.q('[data-remover]').click();
   assert.equal(rev.disabled, true, 'a referência mantida para outra medida não conta como ficha começada');
+});
+
+test('dúvida vista pelo app: segue com o item, some ao corrigir e não volta depois de conferida', () => {
+  const t = abrir();
+  com(t, { ref: 'R2AT', bitola: '8', comp: '2' });
+  const item = () => itensDe(t)[0].esp;
+  assert.deepEqual([item().conferir, item().duvida], [true, 'bitola escrita só como 8 (aviso do app)']);
+  assert.match(t.q('[data-msg-ficha]').textContent, /Ficou como A conferir: bitola escrita só como 8/);
+  // Corrigir na ficha tira a dúvida sem a pessoa precisar desmarcar nada.
+  t.q('[data-editar]').click();
+  assert.equal(t.form.elements.conferir.checked, false);
+  t.por('bitola', '1/2');
+  t.adicionar();
+  assert.deepEqual([item().conferir, item().duvida], [false, '']);
+  // "Já conferi" vale também quando o item é editado depois sem mudar o que gerou o aviso.
+  t.q('[data-editar]').click();
+  t.por('bitola', '8');
+  t.adicionar();
+  assert.equal(item().conferir, true);
+  t.q('[data-conferi]').click();
+  assert.deepEqual([item().conferir, item().duvida, t.q('[data-conferi]')], [false, '', null]);
+  t.q('[data-editar]').click();
+  t.por('qtd', '5');
+  t.adicionar();
+  assert.deepEqual([itensDe(t)[0].qtd, item().conferir], [5, false]);
+  t.q('[data-editar]').click();
+  t.por('bitola', '10');
+  t.adicionar();
+  assert.equal(item().conferir, true, 'aviso diferente volta a marcar');
+});
+
+test('"Já conferi" soma no item igual, desfaz, e não aparece quando ainda falta dado', () => {
+  const t = abrir(), ultimo = () => [...t.w.document.querySelectorAll('.aviso-flut')].at(-1);
+  com(t, { ref: 'X', bitola: '1/2', comp: '1', qtd: '2' }, { ref: 'X', bitola: '1/2', comp: '1', qtd: '3', conferir: true, duvida: 'pressão' }, { ref: 'Y', bitola: '', comp: '1', conferir: true });
+  assert.equal(itensDe(t).length, 3);
+  assert.equal(t.todos('[data-conferi]').length, 1, 'sem bitola não dá para tirar a dúvida');
+  t.q('[data-conferi]').click();
+  assert.deepEqual(itensDe(t).map((i) => i.qtd), [5, 1]);
+  assert.match(ultimo().textContent, /Conferido e somado ao item igual/);
+  ultimo().querySelector('[data-acao]').click();
+  assert.deepEqual(itensDe(t).map((i) => [i.qtd, i.esp.duvida]), [[2, ''], [3, 'pressão'], [1, 'bitola não informada']]);
+});
+
+test('limpar campos pode ser desfeito, sem passar por cima do que veio depois', () => {
+  const t = abrir(), avisos = () => [...t.w.document.querySelectorAll('.aviso-flut')];
+  t.b.abrir();
+  t.q('[data-a="limpar-ficha"]').click();
+  assert.equal(avisos().length, 0, 'nada digitado: nada a desfazer');
+  t.preencher(R2);
+  t.q('[data-a="limpar-ficha"]').click();
+  assert.equal(t.form.elements.ref.value, '');
+  avisos().at(-1).querySelector('[data-acao]').click();
+  assert.deepEqual(['ref', 'bitola', 'comp', 'qtd'].map((k) => t.form.elements[k].value), [R2.ref, R2.bitola, R2.comp, R2.qtd]);
+  t.q('[data-a="limpar-ficha"]').click();
+  t.por('ref', 'OUTRA');
+  avisos().filter((a) => /Campos limpos/.test(a.textContent)).at(-1).querySelector('[data-acao]').click();
+  assert.equal(t.form.elements.ref.value, 'OUTRA');
+});
+
+test('quantidade inválida: recado preso ao campo e motivo ao lado do botão desligado', () => {
+  const t = abrir();
+  com(t, R2);
+  const c = t.q('[data-qtd]'), recado = () => c.closest('.qtd-step').querySelector('.qtd-recado')?.textContent;
+  c.focus();
+  c.value = '';
+  t.evento(c, 'input');
+  assert.equal(recado(), 'Use de 1 a 999999');
+  assert.deepEqual([t.q('[data-a="revisar"]').disabled, t.q('[data-apoio]').textContent], [true, 'Corrija a quantidade']);
+  t.evento(c, 'focusout');
+  assert.deepEqual([c.value, recado(), t.q('[data-a="revisar"]').disabled], ['2', 'Voltou para 2', false]);
 });

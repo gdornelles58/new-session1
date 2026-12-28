@@ -70,17 +70,23 @@ window.Pedidos = (() => {
       rodando = null,
       denovo = false,
       ultimo = null,
-      semCopia = false,
       danos = '';
 
-    function gravar(lista) {
-      const texto = JSON.stringify(lista);
+    // Cada pedido tem a sua gaveta. Numa lista única, duas janelas abertas regravavam a lista inteira
+    // e uma apagava o pedido que a outra tinha acabado de guardar.
+    const gaveta = (k) => chave + ':' + k;
+    const semEspaco = () => falhou('Não foi possível guardar neste aparelho. Libere espaço e tente de novo. O pedido continua na tela.', 'ARMAZENAMENTO');
+    function gravar(x) {
+      const texto = JSON.stringify(x);
       try {
-        if (semCopia) throw 0; // há um texto danificado que ainda não foi copiado: não passa por cima
-        localStorage.setItem(chave, texto);
-        if (localStorage.getItem(chave) === texto) return;
+        localStorage.setItem(gaveta(x.p_chave), texto);
+        if (localStorage.getItem(gaveta(x.p_chave)) === texto) return;
       } catch {}
-      throw falhou('Não foi possível guardar neste aparelho. Libere espaço e tente de novo. O pedido continua na tela.', 'ARMAZENAMENTO');
+      throw semEspaco();
+    }
+    function apagar(k) {
+      localStorage.removeItem(gaveta(k));
+      if (localStorage.getItem(gaveta(k)) !== null) throw semEspaco();
     }
     // Aproveita os envios completos de um texto cortado no meio.
     function aproveitar(texto) {
@@ -91,33 +97,66 @@ window.Pedidos = (() => {
         } catch {}
       return [];
     }
-    function ler() {
+    // Guarda à parte o texto original do que não deu para ler inteiro.
+    function separar(texto, bons) {
+      const antigas = JSON.parse(localStorage.getItem(copia) || '[]');
+      if (!antigas.includes(texto)) localStorage.setItem(copia, JSON.stringify([...antigas, texto].slice(-5)));
+      danos = 'Parte dos envios guardados neste aparelho estava danificada. ' + (bons === 1 ? '1 pedido foi recuperado.' : bons + ' pedidos foram recuperados.') + ' Confira se falta algum.';
+      aviso(danos);
+    }
+    // Lista única das versões 1.4.0 e anteriores: cada pedido vai para a sua gaveta antes de a lista sair.
+    // Sem espaço para mudar agora, ela fica onde está e os pedidos dela continuam valendo.
+    function mudarFormato() {
       let texto = null;
       try {
         texto = localStorage.getItem(chave);
       } catch {}
-      if (!texto) return [];
+      if (texto === null) return [];
       let v;
       try {
         v = JSON.parse(texto);
       } catch {}
       const bons = (Array.isArray(v) ? v : aproveitar(texto)).filter(valido);
-      if (!Array.isArray(v) || bons.length !== v.length) {
-        // O texto original fica guardado à parte antes de a fila ser regravada.
-        try {
-          semCopia = true;
-          const antigas = JSON.parse(localStorage.getItem(copia) || '[]');
-          if (!antigas.includes(texto)) localStorage.setItem(copia, JSON.stringify([...antigas, texto].slice(-5)));
-          semCopia = false;
-          gravar(bons);
-          danos = 'Parte dos envios guardados neste aparelho estava danificada. ' + (bons.length === 1 ? '1 pedido foi recuperado.' : bons.length + ' pedidos foram recuperados.') + ' Confira se falta algum.';
-          aviso(danos);
-        } catch {}
+      try {
+        if (!Array.isArray(v) || bons.length !== v.length) separar(texto, bons.length);
+        bons.forEach((x, n) => {
+          if (localStorage.getItem(gaveta(x.p_chave)) === null) gravar({ ...x, em: x.em || n + 1 });
+        });
+        localStorage.removeItem(chave);
+        return [];
+      } catch {
+        return bons;
       }
-      return bons.filter((x) => !prontos.has(x.p_chave));
+    }
+    function ler() {
+      const bons = mudarFormato();
+      let nomes = [];
+      try {
+        nomes = Object.keys(localStorage).filter((k) => k.startsWith(chave + ':'));
+      } catch {}
+      for (const nome of nomes) {
+        const texto = localStorage.getItem(nome);
+        if (texto === null) continue; // outra janela acabou de enviar
+        let x;
+        try {
+          x = JSON.parse(texto);
+        } catch {}
+        if (valido(x) && nome === gaveta(x.p_chave)) {
+          if (!bons.some((b) => b.p_chave === x.p_chave)) bons.push(x);
+        } else
+          try {
+            separar(texto, 0);
+            localStorage.removeItem(nome);
+          } catch {}
+      }
+      return bons.filter((x) => !prontos.has(x.p_chave)).sort((a, b) => (a.em || 0) - (b.em || 0) || (a.n || 0) - (b.n || 0));
     }
     const achar = (k) => ler().find((x) => x.p_chave === k);
-    const mudar = (k, campos) => gravar(ler().map((x) => (x.p_chave === k ? { ...x, ...campos } : x)));
+    // Só muda o que ainda está guardado: o que outra janela já enviou não volta para a fila.
+    function mudar(k, campos) {
+      const x = achar(k);
+      if (x) gravar({ ...x, ...campos });
+    }
 
     // Chama o servidor com tempo limite: sem ele, um pedido sem resposta prenderia a fila para sempre.
     async function enviar({ p_usuario, p_chave, p_categoria, p_itens, p_obs }) {
@@ -161,7 +200,7 @@ window.Pedidos = (() => {
           erros.delete(item.p_chave);
           falhas.delete(item.p_chave);
           try {
-            gravar(ler());
+            apagar(item.p_chave);
           } catch {}
           if (!atual()) return;
           try {
@@ -255,14 +294,15 @@ window.Pedidos = (() => {
         throw falhou('Já existe um pedido igual aguardando envio.', 'IDENTICO');
       p.p_chave = crypto.randomUUID();
       p.em = agora;
-      gravar([...lista, p]);
+      p.n = lista.length; // desempata dois pedidos guardados no mesmo instante
+      gravar(p);
       ultimo = { igual, quando: agora, chave: p.p_chave };
       return p.p_chave;
     }
     // Para corrigir um recusado: primeiro guarde os itens no rascunho da aba, só depois remova daqui.
     function remover(p_chave) {
       if (enviando === p_chave) return false;
-      gravar(ler().filter((x) => x.p_chave !== p_chave));
+      apagar(p_chave);
       erros.delete(p_chave);
       falhas.delete(p_chave);
       if (atual()) aviso(resumo());

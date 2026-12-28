@@ -14,6 +14,21 @@ window.Bancada = (() => {
   const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
   const num = (id) => String(id).slice(0, 8).toUpperCase();
   const frase = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  // Dúvida que o próprio app percebeu na ficha. Vai no fim do motivo, com esta marca, e é refeita a cada edição.
+  const DO_APP = ' (aviso do app)';
+  const motivos = (avisos) =>
+    avisos
+      .filter((a) => a.tipo !== 'info')
+      .map((a) => a.motivo || a.texto)
+      .join(', ')
+      .replace(/;/g, ',');
+  const semMotivos = (t) => String(t || '').replace(/(?:^|; )[^;]* \(aviso do app\)$/, '');
+  function comMotivos(esp, t) {
+    if (!t) return esp;
+    if (!esp.conferir) return { ...esp, conferir: true, duvida: Itens.limpo(t, 120 - DO_APP.length) + DO_APP };
+    const junto = [esp.duvida, t + DO_APP].filter(Boolean).join('; ');
+    return junto.length <= 120 ? { ...esp, duvida: junto } : esp;
+  }
 
   /* ---------- peças de formulário iguais nas duas abas ---------- */
   // `un` é o que vai colado ao campo (unidade ou seletor); `passo` põe os botões − e +.
@@ -81,6 +96,7 @@ window.Bancada = (() => {
     let itens = [], // [{ id, item }]
       obs = '',
       editando = null, // id do item que está na ficha
+      aceitos = '', // avisos do app que a pessoa já tinha conferido no item em edição
       espera = null, // ficha guardada enquanto um item é editado
       removido = null, // { item, pos } ou { tudo: { itens, obs } }
       modo = 'rascunho',
@@ -169,7 +185,8 @@ window.Bancada = (() => {
           pa = form.querySelector(`[data-aviso="${nome}"]`);
         trocar(pe, ver ? esc(e.texto) + (e.marcar ? ` <button type="button" class="link" data-marcar="${esc(e.marcar)}">Marcar A conferir</button>` : '') : '');
         pe.hidden = !ver;
-        trocar(pa, a ? esc(a.texto) : '');
+        const marca = a && a.tipo !== 'info' && !r.conferir;
+        trocar(pa, a ? esc(a.texto) + (marca ? ' O item vai como A conferir.' : '') : '');
         pa.hidden = !a;
         pa.classList.toggle('info', a?.tipo === 'info');
         // O aviso toma o lugar da ajuda: a ficha não cresce nem empurra os botões enquanto se digita.
@@ -188,7 +205,7 @@ window.Bancada = (() => {
     }
     const ler = () => {
       const r = tipo.ler(form) || {};
-      return { ...r, item: r.item || null, erros: r.erros || [], avisos: r.avisos || [] };
+      return { ...r, item: r.item || null, erros: r.erros || [], avisos: r.avisos || [], conferir: !!form.elements.conferir?.checked };
     };
     function mudou() {
       if (ocupado) return;
@@ -318,12 +335,15 @@ window.Bancada = (() => {
     const assinatura = () => JSON.stringify([itens.map((x) => [Itens.chave(cat, x.item), Number(x.item.qtd)]), obs.trim()]);
     const mudouPedido = () => modo === 'editar' && assinatura() !== original;
     const duvida = (i) => (Itens.conferir(i) ? `<span class="a-conferir">A conferir${i.esp.duvida ? ': ' + esc(i.esp.duvida) : ''}</span>` : '');
+    // O mesmo item, sem a dúvida. Só vale quando a ficha está completa.
+    const semDuvida = (i) => ({ ...i, ...Itens.montar(cat, { qtd: i.qtd, esp: { ...i.esp, conferir: false, duvida: '' } }) });
+    const podeConferir = (i) => Itens.conferir(i) && !Itens.erroItem(cat, semDuvida(i));
     function linhaItem(x) {
       const i = x.item,
         nome = esc(Itens.nome(cat, i)),
         det = Itens.detalhe(cat, i),
         na = x.id === editando;
-      return `<div class="item-txt"><b class="item-nome">${nome}</b>${det ? `<span class="item-det">${esc(det)}</span>` : ''}${duvida(i)}</div>
+      return `<div class="item-txt"><b class="item-nome">${Itens.tela(Itens.nome(cat, i))}</b>${det ? `<span class="item-det">${Itens.tela(det)}</span>` : ''}${duvida(i)}${!na && podeConferir(i) ? `<button type="button" class="link" data-conferi aria-label="Já conferi ${nome}">Já conferi</button>` : ''}</div>
         ${na ? '<span class="estado rascunho">Editando</span>' : `<div class="qtd-step"><button type="button" data-mais="-1" aria-label="Diminuir quantidade de ${nome}">−</button><input type="number" min="1" max="${MAX_QTD}" step="1" inputmode="numeric" data-qtd aria-label="Quantidade de ${nome}"><button type="button" data-mais="1" aria-label="Aumentar quantidade de ${nome}">+</button></div>`}
         <span class="item-total" data-item-total></span>
         <div class="item-acoes"><button type="button" class="mini" data-editar aria-label="Editar ${nome}"${na ? ' disabled' : ''}>Editar</button><button type="button" class="mini" data-remover aria-label="Remover ${nome}">Remover</button></div>`;
@@ -358,14 +378,16 @@ window.Bancada = (() => {
         t = li.querySelector('[data-item-total]'),
         novo = Itens.quantidade(cat, x.item);
       if (c && c !== document.activeElement && c.value !== String(x.item.qtd)) c.value = x.item.qtd;
-      if (t.textContent !== novo) t.textContent = novo;
+      if (t.textContent !== novo) t.innerHTML = Itens.tela(novo);
     }
     function desenharBarra(r) {
       const p = pendente(),
         t = Itens.totais(itens.map((x) => [cat, x.item])),
-        apoio = q('[data-apoio]');
+        apoio = q('[data-apoio]'),
+        invalida = !!ol.querySelector('[data-qtd][aria-invalid]');
       q('[data-total]').textContent = itens.length ? plural(itens.length, 'item', 'itens') : 'Pedido vazio';
-      apoio.textContent = p ? (r.item ? 'Na ficha: ' + Itens.quantidade(cat, r.item).split(' · ')[0] : 'Na ficha: item incompleto') : itens.length ? t.texto : '';
+      q('.barra-total').classList.toggle('erro', invalida);
+      apoio.textContent = invalida ? 'Corrija a quantidade' : p ? (r.item ? 'Na ficha: ' + Itens.quantidade(cat, r.item).split(' · ')[0] : 'Na ficha: item incompleto') : itens.length ? t.texto : '';
       const add = q('[data-barra-add]');
       add.hidden = !p;
       add.textContent = editando ? 'Salvar item' : tipo.rotuloAdicionar ? rotuloAdicionar() : 'Adicionar';
@@ -374,7 +396,7 @@ window.Bancada = (() => {
       const rev = q('[data-a="revisar"]');
       if (!ocupado) {
         rev.textContent = modo === 'editar' ? 'Salvar alterações' : 'Revisar pedido';
-        rev.disabled = !itens.length && !p; // nada no pedido nem na ficha
+        rev.disabled = invalida || (!itens.length && !p); // nada no pedido nem na ficha
       }
       q('[data-a="limpar-pedido"]').hidden = modo === 'editar' || !(itens.length || obs.trim());
       q('[data-vazio]').hidden = itens.length > 0 || !!removido;
@@ -426,9 +448,12 @@ window.Bancada = (() => {
         if (e) focarCampo(e.campo);
         return false;
       }
-      const item = Itens.montar(cat, r.item),
+      const antes = itens.find((x) => x.id === editando),
+        visto = motivos(r.avisos),
+        // O que a pessoa já marcou como conferido não volta a ser dúvida se o aviso é o mesmo.
+        esp = visto === aceitos && antes && !r.conferir ? r.item.esp : comMotivos(r.item.esp, visto),
+        item = Itens.montar(cat, { ...r.item, esp }),
         erro = Itens.erroItem(cat, item),
-        antes = itens.find((x) => x.id === editando),
         igual = igualA(item, antes);
       if (erro) return dizerFicha(frase(erro), 'err'), false;
       let alvo, fala;
@@ -447,6 +472,7 @@ window.Bancada = (() => {
         itens.push(alvo);
         fala = 'Adicionado: ' + Itens.nome(cat, item) + ', ' + Itens.quantidade(cat, item) + '.';
       }
+      if (esp !== r.item.esp) fala += ' Ficou como A conferir: ' + item.esp.duvida + '.';
       lembrar(item.esp);
       removido = null;
       let foco;
@@ -456,13 +482,15 @@ window.Bancada = (() => {
       dizerPedido();
       const li = [...ol.children].find((l) => l.dataset.id === alvo.id);
       if (igual) Mov.somou?.(li);
-      li?.scrollIntoView?.({ block: 'nearest' });
+      if (visivel(li)) li.scrollIntoView?.({ block: 'nearest' });
       if (antes) {
         tela('pedido');
         dizerPedido(fala);
         focarItem(alvo.id);
       } else {
-        dizerFicha(fala);
+        // No celular a ficha rola para o próximo campo e o recado ficaria atrás da barra: vai em um aviso.
+        if (visivel(ol)) dizerFicha(fala);
+        else Mov.aviso(fala, esp !== r.item.esp ? 'warn' : 'ok');
         focarCampo(foco);
       }
       return true;
@@ -475,11 +503,13 @@ window.Bancada = (() => {
       if (!editando) espera = { campos: estadoFicha(), base };
       editando = idItem;
       tipo.limpar(form);
-      tipo.preencher(form, x.item);
+      const escrita = semMotivos(x.item.esp?.duvida);
+      tipo.preencher(form, escrita === (x.item.esp?.duvida || '') ? x.item : { ...x.item, esp: { ...x.item.esp, duvida: escrita, conferir: !!escrita } });
       acertar();
       tentou = false;
       tocados.clear();
       base = campos();
+      aceitos = Itens.conferir(x.item) ? '' : motivos(ler().avisos);
       dizerFicha();
       dizerPedido();
       desenhar();
@@ -495,6 +525,35 @@ window.Bancada = (() => {
       desenhar();
       tela('pedido');
       focarItem(era);
+    }
+    // Tira a dúvida de um item sem abrir a ficha.
+    function conferido(idItem) {
+      const x = itens.find((i) => i.id === idItem),
+        s = sessao;
+      if (!x || ocupado || !podeConferir(x.item)) return;
+      const antes = itens.map((i) => ({ ...i })),
+        item = semDuvida(x.item),
+        igual = igualA(item, x);
+      let alvo = x;
+      if (igual) {
+        if (!somar(igual, item.qtd, dizerPedido)) return;
+        itens = itens.filter((i) => i !== x);
+        alvo = igual;
+      } else x.item = item;
+      removido = null;
+      dizerPedido();
+      desenhar();
+      focarItem(alvo.id);
+      const depois = assinatura();
+      Mov.aviso((igual ? 'Conferido e somado ao item igual: ' : 'Conferido: ') + Itens.nome(cat, item) + '.', 'ok', {
+        rotulo: 'Desfazer',
+        acao() {
+          if (s !== sessao || ocupado || assinatura() !== depois) return Mov.aviso('O pedido já mudou. Edite o item para marcar de novo.', 'warn');
+          itens = antes;
+          desenhar();
+          focarItem(idItem);
+        },
+      });
     }
     function remover(idItem) {
       const pos = itens.findIndex((x) => x.id === idItem);
@@ -589,7 +648,7 @@ window.Bancada = (() => {
         <ul class="itens">${itens
           .map((x) => {
             const det = Itens.detalhe(cat, x.item);
-            return `<li${Itens.conferir(x.item) ? ' class="conferir"' : ''}><span class="itens-txt"><b>${esc(Itens.nome(cat, x.item))}</b>${det ? `<small>${esc(det)}</small>` : ''}${duvida(x.item)}</span><span class="itens-qtd">${esc(Itens.quantidade(cat, x.item))}</span></li>`;
+            return `<li${Itens.conferir(x.item) ? ' class="conferir"' : ''}><span class="itens-txt"><b>${Itens.tela(Itens.nome(cat, x.item))}</b>${det ? `<small>${Itens.tela(det)}</small>` : ''}${duvida(x.item)}</span><span class="itens-qtd">${Itens.tela(Itens.quantidade(cat, x.item))}</span></li>`;
           })
           .join('')}</ul>
         ${obs.trim() ? `<p class="obs">Observação: ${esc(obs.trim())}</p>` : ''}
@@ -662,6 +721,7 @@ window.Bancada = (() => {
       ocupado = false;
       if (erro) return recado(erro, 'err');
       if (aberto && painel().open && painel().querySelector('.revisao')) painel().close();
+      Mov.escudo?.();
       sairEdicao();
     }
     function sairEdicao() {
@@ -710,10 +770,24 @@ window.Bancada = (() => {
       'sair-edicao': cancelarPedido,
       'cancelar-item': cancelarItem,
       'limpar-ficha': () => {
+        const havia = pendente(),
+          antes = { campos: estadoFicha(), base },
+          s = sessao;
         fichaNova();
         dizerFicha();
         desenhar();
         focarCampo();
+        if (havia)
+          Mov.aviso('Campos limpos.', 'ok', {
+            rotulo: 'Desfazer',
+            acao() {
+              if (s !== sessao || editando || ocupado) return;
+              if (pendente()) return Mov.aviso('A ficha já tem outro item. Nada foi trocado.', 'warn');
+              porFicha(antes);
+              desenhar();
+              focarCampo();
+            },
+          });
       },
       revisar: () => (modo === 'editar' ? salvarPedido() : revisar()),
       'limpar-pedido': limparPedido,
@@ -733,6 +807,7 @@ window.Bancada = (() => {
       }
       if ('editar' in d) return void editar(li);
       if ('remover' in d) return remover(li);
+      if ('conferi' in d) return conferido(li);
       if (d.mais) {
         const x = itens.find((i) => i.id === li);
         if (x && !ocupado) mudarQtd(b.closest('li'), x, Math.min(MAX_QTD, Math.max(1, Number(x.item.qtd) + Number(d.mais))), true);
@@ -749,6 +824,7 @@ window.Bancada = (() => {
       const c = li.querySelector('[data-qtd]');
       if (escrever) c.value = qtd;
       c.removeAttribute('aria-invalid');
+      Mov.recado?.(c, '');
       porQuantidade(li, x);
       dizerPedido();
       desenharBarra(ler());
@@ -762,6 +838,8 @@ window.Bancada = (() => {
       if (!x) return;
       if (n) return mudarQtd(li, x, n);
       e.target.setAttribute('aria-invalid', 'true');
+      Mov.recado?.(e.target, 'Use de 1 a ' + MAX_QTD);
+      desenharBarra(ler());
       dizerPedido('Use uma quantidade inteira de 1 a ' + MAX_QTD + '. Para tirar o item, use Remover.', 'err');
     });
     // Quantidade inválida não fica no campo: volta a última que valia.
@@ -771,6 +849,8 @@ window.Bancada = (() => {
       e.target.removeAttribute('aria-invalid');
       if (!x) return;
       e.target.value = x.item.qtd;
+      Mov.recado?.(e.target, 'Voltou para ' + x.item.qtd, 'warn');
+      desenharBarra(ler());
       semMover(() => itens.includes(x) && dizerPedido('Quantidade inválida. Voltou para ' + x.item.qtd + '.', 'warn'));
     });
     form.addEventListener('submit', (e) => {

@@ -135,7 +135,7 @@ function limparSessao({ apagarRascunhos = false, contaExcluida = false } = {}) {
     if (apagarRascunhos || contaExcluida) for (const k of RASCUNHOS) localStorage.removeItem(chave(k));
     if (contaExcluida) {
       for (const k of ['favoritos', 'barras', 'recentes', 'usados']) localStorage.removeItem(chave(k));
-      for (const k of ['fila:', 'fila-danificada:']) localStorage.removeItem('dorneles:' + k + ST.uid);
+      for (const k of Object.keys(localStorage)) if (['fila:', 'fila-danificada:'].some(f => (k + ':').startsWith('dorneles:' + f + ST.uid + ':'))) localStorage.removeItem(k);
     }
     localStorage.removeItem('dorneles:conta');
   } catch { Operacao.erro('armazenamento'); }
@@ -480,6 +480,12 @@ async function renderLink() {
 const filtroAdmin = () => ({ user: $('pdFunc').value, de: $('pdDe').value, ate: $('pdAte').value, etapa: $('pdEtapa').value, cat: $('pdCat').value, busca: $('pdBusca').value.trim() });
 const estadoEnvio = p => fila?.estado?.(p.p_chave) || 'guardado';
 const naFila = () => (fila?.ler() || []).map(p => ({ ...p, estado: estadoEnvio(p), erro: fila.erro(p.p_chave) }));
+// O pedido já está na lista do servidor: pede a confirmação na hora, sem esperar a próxima rodada.
+let confirmouEm = 0;
+function confirmarEnvio() {
+  if (Date.now() - confirmouEm < 10000) return;
+  confirmouEm = Date.now(); setTimeout(() => fila?.sincronizar({ forcar: true }), 0);
+}
 const acoesPedido = {
   wa: o => window.abrirExterno('https://wa.me/?text=' + encodeURIComponent(orderText(o))),
   repetir: o => abrirItens(o.categoria, o.itens, o.obs),
@@ -491,7 +497,7 @@ const acoesPedido = {
     const { error } = await sb.rpc('excluir_pedido', { p_id: o.id });
     if (atual !== ST) return;
     if (error) { b.disabled = false; Mov.ocupado(b, false); return Mov.aviso(tr(error), 'err'); }
-    operacao.limparSelecao(); operacao.invalidar();
+    operacao.tirar(o.id); // os outros pedidos marcados continuam marcados
     mesaTodos.fechar(); Mov.aviso(`Pedido ${numero(o.id)} excluído.`);
     await mesaTodos.recarregar(); operacao.dashboard(PD_USERS);
   },
@@ -500,8 +506,8 @@ const acoesPedido = {
   descartar: p => descartarEnvio(p.p_chave),
 };
 const comum = {
-  $, esc, conta: () => ST, pagina: (f, n) => operacao.pagina(f, n), caixa: o => operacao.caixa(o), marcar: () => ST?.admin && operacao.marcarPagina(),
-  mudarEtapa: (o, nova) => operacao.mudarEtapa(o, nova), historico: id => operacao.historico(id), texto: o => orderText(o), acoes: acoesPedido, espera: naFila,
+  $, esc, conta: () => ST, pagina: (f, n) => operacao.pagina(f, n), caixa: o => operacao.caixa(o), marcar: () => ST?.admin && operacao.atualizar(),
+  mudarEtapa: (o, nova) => operacao.mudarEtapa(o, nova), historico: id => operacao.historico(id), texto: o => orderText(o), acoes: acoesPedido, espera: naFila, confirmar: confirmarEnvio,
 };
 const mesaTodos = Mesa({ ...comum, filtro: filtroAdmin, aoCarregar: resumoLista }, { lista: 'pdLista', paginas: 'pdPag', ficha: 'pdFicha', busca: 'pdBusca', secao: 'v-pedidos', admin: true });
 const mesaMinha = Mesa({ ...comum, filtro: () => ({ etapa: $('homeEtapa').value, busca: $('homeBusca').value.trim() }) }, { lista: 'homeOrders', paginas: 'homePag', ficha: 'homeFicha', busca: 'homeBusca', secao: 'v-home' });
@@ -834,7 +840,7 @@ function atualizarCart(recado) {
   const n = cart.reduce((s, i) => s + i.qtd, 0), invalida = $('v-term').querySelector('[data-q][aria-invalid]'), tot = $('totalCart');
   $('btnFechar').disabled = !!invalida || (!cart.length && !lote.pendentes().total);
   $('btnLimpar').hidden = !cart.length && !$('tObs').value.trim();
-  if (tot) { tot.innerHTML = '<b class="num-g"></b><small></small>'; tot.firstChild.textContent = pecas(n); tot.lastChild.textContent = cart.length + (cart.length === 1 ? ' item' : ' itens'); }
+  if (tot) { tot.innerHTML = '<b class="num-g"></b><small></small>'; tot.firstChild.textContent = pecas(n); tot.lastChild.textContent = invalida ? 'Corrija a quantidade' : cart.length + (cart.length === 1 ? ' item' : ' itens'); tot.classList.toggle('erro', !!invalida); }
   if (recado !== undefined) msg($('cartMsg'), recado, recado ? 'err' : 'ok');
   guardar('terminais', { itens: cart, obs: $('tObs').value, soltos: lote.soltos() });
 }
@@ -843,25 +849,25 @@ const achar = forn => cart.find(i => i.forn === forn);
 function mudarQtdTerm(forn, qtd, origem) {
   const i = achar(forn); if (!i) return;
   i.qtd = qtd;
-  for (const c of $('v-term').querySelectorAll(`[data-q="${CSS.escape(forn)}"]`)) { c.removeAttribute('aria-invalid'); if (c !== origem) c.value = qtd; }
+  for (const c of $('v-term').querySelectorAll(`[data-q="${CSS.escape(forn)}"]`)) { c.removeAttribute('aria-invalid'); Mov.recado(c, ''); if (c !== origem) c.value = qtd; }
   atualizarCart('');
 }
 function tirarTerm(forn) {
   const pos = cart.findIndex(i => i.forn === forn); if (pos < 0) return;
   desfeito = { item: cart.splice(pos, 1)[0], pos };
-  renderCart(); marcarAchados();
+  renderCart(); marcarAchados(); msg($('cartMsg'), ''); // "2 itens adicionados" deixa de valer
 }
 $('v-term').addEventListener('input', e => {
   const forn = e.target.dataset.q; if (!forn) return;
   const q = Pedidos.qtd(e.target.value);
   if (q) return mudarQtdTerm(forn, q, e.target);
-  e.target.setAttribute('aria-invalid', 'true');
+  e.target.setAttribute('aria-invalid', 'true'); Mov.recado(e.target, 'Use de 1 a 999999');
   atualizarCart('Use uma quantidade inteira de 1 a 999999. Para tirar o item, use Remover.');
 });
 $('v-term').addEventListener('focusout', e => {
   if (!e.target.matches?.('[data-q][aria-invalid]')) return;
   const i = achar(e.target.dataset.q); e.target.removeAttribute('aria-invalid'); if (!i) return;
-  e.target.value = i.qtd; atualizarCart(); msg($('cartMsg'), `Quantidade inválida. ${i.forn} voltou para ${i.qtd}.`, 'warn');
+  e.target.value = i.qtd; Mov.recado(e.target, 'Voltou para ' + i.qtd, 'warn'); atualizarCart(); msg($('cartMsg'), `Quantidade inválida. ${i.forn} voltou para ${i.qtd}.`, 'warn');
 });
 $('v-term').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1046,12 +1052,13 @@ function desenharEnvio() {
   if (est) { est.className = 'estado ' + classe; if (est.textContent !== frase) est.textContent = frase; } else msg($('doneMsg'), frase, classe === 'confirmado' ? 'ok' : 'warn');
   if (situacaoAntes !== s) { $('doneTit').textContent = tit; $('doneCheck').innerHTML = Mov.marca ? Mov.marca(sinal) : s === 'recebido' ? Mov.feito : ''; }
   situacaoAntes = s;
-  $('doneTxt').textContent = orderText(o);
+  $('doneTxt').innerHTML = Itens.tela(orderText(o));
   $('doneWa').href = 'https://wa.me/?text=' + encodeURIComponent(orderText(o));
   if ($('doneNovo')) $('doneNovo').textContent = s === 'recusado' ? 'Corrigir pedido' : 'Fazer outro pedido';
   $('doneBack').textContent = ST.admin ? 'Ver pedidos' : 'Ir para o início';
 }
-function mostrarEnvio(p) { envioVisto = p; situacaoAntes = ''; msg($('doneMsg'), ''); view('done'); desenharEnvio(); }
+// O segundo toque em "Enviar pedido" cairia no menu ou no WhatsApp, que aparecem no mesmo lugar.
+function mostrarEnvio(p) { Mov.escudo(); envioVisto = p; situacaoAntes = ''; msg($('doneMsg'), ''); view('done'); desenharEnvio(); }
 $('doneCopy').onclick = async () => { try { await navigator.clipboard.writeText($('doneTxt').textContent); Mov.copiado ? Mov.copiado($('doneCopy')) : msg($('doneMsg'), 'Copiado.', 'ok'); } catch { msg($('doneMsg'), 'Selecione o texto e copie.', 'warn'); } };
 $('doneBack').onclick = () => { Voltar.limpar(); voltarPara(raiz()); };
 ligar('doneNovo', 'onclick', () => { if (!envioVisto) return route(); situacaoEnvio(envioVisto) === 'recusado' ? corrigirEnvio(envioVisto.p_chave) : abrirSecao(SECAO[envioVisto.p_categoria]); });

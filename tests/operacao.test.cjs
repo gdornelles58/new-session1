@@ -16,19 +16,24 @@ function banco(linhas) {
       const passo = (f) => (q.filtros.push(f), q);
       Object.assign(q, {
         select: () => q,
-        order: () => q,
+        order: (k, { ascending } = {}) => ((q.ordem ??= [k, ascending ? 1 : -1]), q),
         update: (m) => ((q.muda = m), q),
         eq: (k, v) => passo((o) => o[k] === v),
         in: (k, v) => ((q.lista = v.length), passo((o) => v.includes(o[k]))),
         lt: (k, v) => passo((o) => o[k] < v),
         gte: (k, v) => passo((o) => o[k] >= v),
+        not: (k) => passo((o) => o[k] != null),
+        limit: (n) => ((q.limite = n), q),
         range: (a, b) => ((q.faixa = [a, b]), q),
         then: (ok, nao) =>
           Promise.resolve()
             .then(() => {
+              if (banco.caiu) return { data: null, error: { message: 'rede' }, count: null };
               const r = linhas.filter((o) => q.filtros.every((f) => f(o)));
+              if (q.ordem) r.sort((a, b) => (String(a[q.ordem[0]]) < String(b[q.ordem[0]]) ? -1 : String(a[q.ordem[0]]) > String(b[q.ordem[0]]) ? 1 : 0) * q.ordem[1]);
               if (q.muda) r.forEach((o) => Object.assign(o, q.muda, { editado_em: 'agora', editado_por: 'eu' }));
-              else leituras.push(q.lista || q.faixa);
+              else if (!q.limite) leituras.push(q.lista || q.faixa);
+              if (q.limite) return { data: structuredClone(r.slice(0, q.limite)), error: null, count: r.length };
               return { data: structuredClone(q.faixa ? r.slice(q.faixa[0], q.faixa[1] + 1) : r), error: null, count: r.length };
             })
             .then(ok, nao),
@@ -89,9 +94,86 @@ test('mudança em massa: conta quem ficou de fora, mostra a etapa dele e desfaz'
   assert.deepEqual(pagina.map((o) => o.etapa), [3, 3, 4]);
   assert.equal(mudaram.length, 3);
   const a = avisos.at(-1);
-  assert.match(a.t, /2 pedidos em "Aguardando entrega"\. 1 pedido não mudou\. Outra pessoa/);
+  assert.match(a.t, /2 pedidos em "Aguardando entrega"\. Outra pessoa já tinha alterado 1 pedido: 00000003\./);
   await a.acao();
   assert.deepEqual(sb.linhas.map((o) => o.etapa), [0, 1, 4]);
+  assert.equal(avisos.at(-1).t, 'Etapa anterior de volta.');
+});
+test('desfazer do lote sem conexão não diz que voltou; tentar de novo volta', async () => {
+  const { $, sb, pagina, avisos, marcar } = tela([pedido(1), pedido(2, { etapa: 1 })]);
+  marcar(pagina);
+  $('loteEtapa').value = '3';
+  await $('aplicarEtapa').onclick();
+  const desfazer = avisos.at(-1).acao;
+  banco.caiu = true;
+  try {
+    await desfazer();
+  } finally {
+    banco.caiu = undefined;
+  }
+  const a = avisos.at(-1);
+  assert.match(a.t, /A etapa não voltou\. 2 pedidos continuam em "Aguardando entrega"/);
+  assert.deepEqual([a.k, a.rotulo], ['err', 'Tentar de novo']);
+  assert.deepEqual(sb.linhas.map((o) => o.etapa), [3, 3]);
+  await a.acao();
+  assert.deepEqual(sb.linhas.map((o) => o.etapa), [0, 1]);
+  assert.equal(avisos.at(-1).t, 'Etapa anterior de volta.');
+});
+test('lote com pedido excluído diz qual foi, em vez de culpar outra pessoa', async () => {
+  const { $, sb, pagina, avisos, marcar } = tela([pedido(1), pedido(2)]);
+  marcar(pagina);
+  sb.linhas.pop();
+  $('loteEtapa').value = '1';
+  await $('aplicarEtapa').onclick();
+  assert.equal(avisos.at(-1).t, '1 pedido em "Em análise". 1 pedido já tinha sido excluído: 00000002.');
+});
+test('"fora desta página" acompanha a página; tirar um pedido não desmarca os outros', async () => {
+  const { $, op, pagina, marcar } = tela([pedido(1), pedido(2), pedido(3)]);
+  marcar(pagina.slice(0, 2));
+  assert.equal($('selecionados').textContent, '2 selecionados');
+  pagina.splice(0, 2);
+  op.atualizar();
+  assert.equal($('selecionados').textContent, '2 selecionados, 2 fora desta página');
+  op.tirar(ID(3));
+  assert.match($('selecionados').textContent, /^2 selecionados/);
+  op.tirar(ID(1));
+  assert.match($('selecionados').textContent, /^1 selecionado,/);
+});
+test('pedido novo, alterado ou excluído aparece na busca e na exportação na hora', async () => {
+  const { w, op, sb } = tela([pedido(1), pedido(2)]);
+  const busca = async (t) => (await op.pagina({ busca: t }, 0)).count;
+  assert.equal(await busca('femea'), 2);
+  sb.linhas.push(pedido(3, { criado_em: '2026-05-05T15:00:00Z' }));
+  assert.equal((await op.escolhidos()).length, 3, 'exportação lê tudo de novo');
+  // Depois da pausa de quem está digitando, a busca confere no servidor antes de usar a memória.
+  const agora = w.Date.now;
+  let passou = 0;
+  w.Date.now = () => agora() + (passou += 2000);
+  assert.equal(await busca('00000003'), 1);
+  const lidos = sb.leituras.length;
+  assert.equal(await busca('femea'), 3);
+  assert.equal(sb.leituras.length, lidos, 'nada mudou: não baixa de novo');
+  Object.assign(sb.linhas[0], { obs: 'urgente', editado_em: '2026-05-06T10:00:00Z' });
+  assert.equal(await busca('urgente'), 1);
+  sb.linhas.pop();
+  assert.equal(await busca('femea'), 2);
+  banco.caiu = true;
+  assert.ok((await op.pagina({ busca: 'femea' }, 0)).error, 'sem conexão a busca não finge que está em dia');
+  banco.caiu = undefined;
+});
+test('buscar gaxeta não traz pedido só com raspador, nem pino traz pedido só com luva', async () => {
+  const w0 = tela([pedido(1)]).w,
+    peca = (tipo) => structuredClone(w0.Itens.montar('vedacoes', { qtd: 1, esp: { tipo, ref: 'X1', medida: 'peca', un: 'mm' } })),
+    engate = (desc) => ({ forn: '1', ref: '1', cod: '2', desc, qtd: 1 });
+  const { op } = tela([
+    pedido(1, { categoria: 'vedacoes', itens: [peca('gaxeta')] }),
+    pedido(2, { categoria: 'vedacoes', itens: [peca('raspador')] }),
+    pedido(3, { categoria: 'vedacoes', itens: [peca('gaxeta'), peca('raspador')] }),
+    pedido(4, { categoria: 'engates', itens: [engate('LUVA ADAPTADORA')] }),
+    pedido(5, { categoria: 'engates', itens: [engate('PINO TRAVA')] }),
+  ]);
+  for (const [t, ids] of [['gaxeta', [1, 3]], ['gaxetas', [1, 3]], ['raspadores', [2, 3]], ['pinos', [5]], ['luva', [4]]])
+    assert.equal((await op.pagina({ busca: t }, 0)).data.map((o) => Number(o.id.slice(0, 8))).sort().join(), ids.join(), t);
 });
 test('busca acha campo da especificação e não baixa tudo de novo; mais de 500 pedidos entram', async () => {
   const w0 = tela([pedido(1)]).w;

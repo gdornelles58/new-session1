@@ -181,7 +181,8 @@ begin
     -- e o pedido ficava apontando para uma conta que não existe.
     if new.user_id is null and old.user_id is not null
        and not exists (select 1 from auth.users u where u.id = old.user_id) then
-      return new;
+      old.user_id := null; -- só o dono muda; o resto da linha fica como estava
+      return old;
     end if;
     new.id := old.id; new.user_id := old.user_id; new.autor_nome := old.autor_nome;
     new.criado_em := old.criado_em; new.empresa_id := old.empresa_id;

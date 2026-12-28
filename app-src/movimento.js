@@ -174,6 +174,36 @@ window.Mov = (() => {
     falar(texto);
   }
 
+  /* ---------- toque duplo ----------
+     Quando a tela troca depois de um toque, o segundo toque cairia no que apareceu no mesmo lugar. */
+  let anteparo,
+    relogioAnteparo = 0;
+  function escudo(ms = 700) {
+    if (!anteparo) {
+      anteparo = document.createElement('div');
+      anteparo.className = 'escudo';
+      anteparo.setAttribute('aria-hidden', 'true');
+      anteparo.onmousedown = (e) => e.preventDefault(); // o foco fica onde estava
+    }
+    document.body.append(anteparo);
+    clearTimeout(relogioAnteparo);
+    relogioAnteparo = setTimeout(() => anteparo.remove(), ms);
+  }
+
+  // Recado preso ao campo de quantidade, sem empurrar a lista. Vazio tira. Quem usa leitor ouve o recado do pedido.
+  function recado(campo, texto, tipo = 'err') {
+    const casa = campo?.closest('.qtd-step');
+    if (!casa) return;
+    casa.querySelector('.qtd-recado')?.remove();
+    if (!texto) return;
+    const r = document.createElement('span');
+    r.className = 'qtd-recado ' + tipo;
+    r.setAttribute('aria-hidden', 'true');
+    r.textContent = texto;
+    casa.append(r);
+    if (tipo !== 'err') setTimeout(() => r.remove(), 5000);
+  }
+
   /* ---------- estado do envio: um só desenho que muda de forma ----------
      guardado (tracejado), enviando (arco girando), recebido (fecha e marca), falha (fecha e cruza). */
   const marca = (estado) =>
@@ -283,6 +313,7 @@ window.Mov = (() => {
         e.preventDefault();
         if (enviar.disabled) return;
         resposta = true;
+        escudo(400);
         janela.close();
       };
       janela.onclick = (e) => {
@@ -399,5 +430,5 @@ window.Mov = (() => {
   document.addEventListener('pointerdown', verLente);
   for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => e.pointerType !== 'mouse' && lente?.remove());
 
-  return { marcador, numero, entrada, entrou, somou, esqueleto, ocupado, copiado, falar, marca, aviso, arrumar, confirmar, fecharTudo, trilha, feito, ligarAbas };
+  return { marcador, numero, entrada, entrou, somou, esqueleto, ocupado, copiado, falar, marca, aviso, arrumar, escudo, recado, confirmar, fecharTudo, trilha, feito, ligarAbas };
 })();

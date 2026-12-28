@@ -47,18 +47,39 @@ window.Mangueiras = (A) => {
     const bruto = Itens.limpo(txt, 60);
     if (!bruto) return { texto: '' };
     const r = window.CATALOGO.convert(bruto.replace(/\s*\([^)]*\)$/, ''));
-    if (!r || r.err) return { texto: bruto, livre: true, motivo: /^(MSP|FJ|MJ|FP|MM|FA|OL|FM|SP|FB|MN|FL)\s?(45|90)?\s?\d/i.test(bruto) ? r?.err || '' : '' };
+    if (!r || r.err) return { texto: bruto, livre: true, curva: /(^|\D)(45|90)(\D|$)|curv|cotovelo|joelho/i.test(bruto), motivo: /^(MSP|FJ|MJ|FP|MM|FA|OL|FM|SP|FB|MN|FL)\s?(45|90)?\s?\d/i.test(bruto) ? r?.err || '' : '' };
     if (r.forn.startsWith('2')) return { texto: bruto, adaptador: r };
     const [, , mang] = r.forn.match(/-(\d{2})-(\d{2})/);
     return { texto: `${r.nosso} (${r.forn})`.slice(0, 60), r, traco: Number(mang), curva: !r.forn.startsWith('100') };
   }
+  const LADO = { lado_a: 'lado A', lado_b: 'lado B' };
   function avisoLado(nome, l, bit) {
-    if (l.adaptador) return { campo: nome, texto: `${l.adaptador.nosso} é um adaptador, não um terminal de mangueira. Confira o código.` };
+    if (l.adaptador) return { campo: nome, motivo: `${l.adaptador.nosso} do ${LADO[nome]} é adaptador`, texto: `${l.adaptador.nosso} é um adaptador, não um terminal de mangueira. Confira o código.` };
     if (l.livre) return { campo: nome, tipo: 'info', texto: (l.motivo ? l.motivo + ' ' : 'Código fora da tabela de terminais. ') + 'Vai no pedido como você digitou.' };
     const mang = `mangueira ${polegada(l.traco)} (traço ${doisDig(l.traco)})`;
-    if (bit.traco && bit.traco !== l.traco) return { campo: nome, texto: `${l.r.nosso} é para ${mang} e a bitola digitada é ${bit.texto}. Confira antes de enviar.` };
-    if (!l.r.noCatalogo) return { campo: nome, texto: `${l.r.forn} não aparece no catálogo de terminais. Confira a medida.` };
+    if (bit.traco && bit.traco !== l.traco) return { campo: nome, motivo: `${LADO[nome]}: ${l.r.nosso} é para ${polegada(l.traco)} e a bitola é ${bit.texto}`, texto: `${l.r.nosso} é para ${mang} e a bitola digitada é ${bit.texto}.` };
+    if (!l.r.noCatalogo) return { campo: nome, motivo: `${l.r.forn} do ${LADO[nome]} fora do catálogo`, texto: `${l.r.forn} não aparece no catálogo de terminais. Confira a medida.` };
     return { campo: nome, tipo: 'info', texto: `${l.r.forn}: ${l.r.desc}, para ${mang}.` };
+  }
+
+  /* Onde medir a mangueira montada: ponta reta, até a ponta; terminal curvo, até a linha de centro da vedação
+     (guias de montagem citados em LICENCAS-DESIGN.md). Sem escala. */
+  function desenho(curvaA, curvaB) {
+    const ponta = (curva, lado) => {
+      const g = curva
+        ? '<path class="c-peca2" d="M88 34H58Q38 34 38 54V70H54V58Q54 50 62 50H88Z"/><path class="c-peca" d="M32 70H60V88H32Z"/><path class="c-eixo" d="M46 22V98"/>'
+        : '<path class="c-peca2" d="M88 34H56V50H88Z"/><path class="c-peca" d="M36 28H56V56H36Z"/>';
+      return lado ? `<g transform="matrix(-1 0 0 1 360 0)">${g}</g>` : g;
+    };
+    const x1 = curvaA ? 46 : 36,
+      x2 = 360 - (curvaB ? 46 : 36);
+    return (
+      `<svg viewBox="0 0 360 104" role="img" aria-label="Onde medir o comprimento total: do lado A, ${curvaA ? 'da linha de centro da vedação' : 'da ponta'}; até o lado B, ${curvaB ? 'na linha de centro da vedação' : 'na ponta'}.">` +
+      ponta(curvaA) + ponta(curvaB, true) +
+      `<path class="c-parede" d="M88 32H272V52H88Z"/><g class="c-cota"><path class="c-linha" d="M${x1} 6V26M${x2} 6V26M${x1} 13H${x2}M${x1 + 7} 9L${x1} 13L${x1 + 7} 17M${x2 - 7} 9L${x2} 13L${x2 - 7} 17"/>` +
+      `<text x="180" y="76" text-anchor="middle" font-size="15">comprimento total</text><text x="${curvaA ? 78 : 46}" y="${curvaA ? 86 : 76}" text-anchor="middle" font-size="15">A</text><text x="${curvaB ? 282 : 314}" y="${curvaB ? 86 : 76}" text-anchor="middle" font-size="15">B</text></g></svg>` +
+      '<figcaption>Sem escala. Mostra só onde medir.</figcaption>'
+    );
   }
 
   // Motivos que a própria tela sabe dizer; saem do texto quando o item volta para a ficha.
@@ -104,6 +125,7 @@ window.Mangueiras = (A) => {
         ${campo({ nome: 'lado_b', id: 'mg-lado-b', rotulo: 'Terminal do lado B', max: 60, ajuda: 'Se não souber o código, descreva o terminal.' })}
         ${campo({ nome: 'angulo', id: 'mg-angulo', rotulo: 'Orientação entre as curvas', opcional: true, max: 3, modo: 'numeric', classe: 'largo', un: '<span class="un">graus</span>', ajuda: 'De 0 a 359, no sentido horário, olhando pelo lado A.' })}
       </div>
+      <figure class="corte montada-medir" data-so-montada data-medir hidden></figure>
       <div class="campos">
         ${campo({ nome: 'aplicacao', id: 'mg-aplicacao', rotulo: 'Máquina ou aplicação', opcional: true, max: 60, lista: true })}
         <label class="marcar"><input type="checkbox" name="conferir" id="mg-conferir"><span><b>A conferir</b><small>Falta confirmar algo antes da compra.</small></span></label>
@@ -123,12 +145,18 @@ window.Mangueiras = (A) => {
       const m = montada(form),
         mm = el(form, 'un').value === 'mm',
         bit = lerBitola(el(form, 'bitola').value).texto;
-      form.querySelector('[data-so-montada]').hidden = !m;
+      form.querySelectorAll('[data-so-montada]').forEach((x) => (x.hidden = !m));
       form.querySelector('[data-so-conferir]').hidden = !el(form, 'conferir').checked;
-      const curvas = m && ['lado_a', 'lado_b'].every((n) => lerLado(el(form, n).value).curva);
-      form.querySelector('[data-campo="angulo"]').hidden = !curvas && !el(form, 'angulo').value;
+      const pontas = ['lado_a', 'lado_b'].map((n) => !!(m && lerLado(el(form, n).value).curva)),
+        fig = form.querySelector('[data-medir]'),
+        chave = pontas.join();
+      form.querySelector('[data-campo="angulo"]').hidden = !pontas.every(Boolean);
+      if (m && fig.dataset.chave !== chave) {
+        fig.dataset.chave = chave;
+        fig.innerHTML = desenho(...pontas);
+      }
       form.querySelector('[data-rotulo-comp]').textContent = m ? 'Comprimento total' : 'Comprimento de cada corte';
-      form.querySelector('#mg-comp-ajuda').textContent = (m ? 'De ponta a ponta, com os terminais. ' : '') + (mm ? 'Número inteiro. Exemplo: 1500' : 'Use vírgula. Exemplo: 1,50');
+      form.querySelector('#mg-comp-ajuda').textContent = (m ? (pontas.some(Boolean) ? 'No terminal curvo, meça até a linha de centro da vedação. ' : 'De ponta a ponta, com os terminais. ') : '') + (mm ? 'Número inteiro. Exemplo: 1500' : 'Use vírgula. Exemplo: 1,50');
       el(form, 'comp').inputMode = mm ? 'numeric' : 'decimal';
       form.querySelector('[for="mg-qtd"]').textContent = m ? 'Quantidade de peças' : 'Quantidade de cortes';
       form.querySelectorAll('[data-bitola]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bitola === bit)));
@@ -147,22 +175,23 @@ window.Mangueiras = (A) => {
         qtd = Pedidos.qtd(qtdTxt),
         a = m ? lerLado(el(form, 'lado_a').value) : { texto: '' },
         b = m ? lerLado(el(form, 'lado_b').value) : { texto: '' },
+        curvas = m && a.curva && b.curva, // orientação só existe entre duas curvas
         angulo = m ? val(form, 'angulo', 3) : '';
       if (!ref && !familia) erros.push({ campo: 'ref', falta: true, texto: 'Informe a referência ou a norma da mangueira.' });
       if (bit.erro) erros.push({ campo: 'bitola', texto: bit.erro });
       else if (!bit.texto && !conferir) erros.push({ campo: 'bitola', falta: true, marcar: 'conferir', texto: 'Informe a bitola ou marque A conferir.' });
-      if (bit.duvida) avisos.push({ campo: 'bitola', texto: bit.duvida });
+      if (bit.duvida) avisos.push({ campo: 'bitola', motivo: `bitola escrita só como ${bit.texto}`, texto: bit.duvida });
       else if (bit.traco) avisos.push({ campo: 'bitola', tipo: 'info', texto: bit.texto.startsWith('-') ? `Traço ${doisDig(bit.traco)} é ${polegada(bit.traco)}` : `${bit.texto} é traço ${doisDig(bit.traco)}` });
       if (comp.erro) erros.push({ campo: 'comp', falta: !val(form, 'comp'), texto: comp.erro });
-      else if (un === 'm' && comp.mm >= 100000) avisos.push({ campo: 'comp', texto: `São ${Itens.metros(comp.mm)} em cada ${m ? 'peça' : 'corte'}. Se a medida está em milímetros, troque a unidade.` });
+      else if (un === 'm' && comp.mm >= 100000) avisos.push({ campo: 'comp', motivo: `${Itens.metros(comp.mm)} em cada ${m ? 'peça' : 'corte'}`, texto: `São ${Itens.metros(comp.mm)} em cada ${m ? 'peça' : 'corte'}. Se a medida está em milímetros, troque a unidade.` });
       if (!qtd) erros.push({ campo: 'qtd', falta: !qtdTxt, texto: 'Use uma quantidade inteira de 1 a 999999.' });
       if (m) {
         for (const [nome, l, letra] of [['lado_a', a, 'A'], ['lado_b', b, 'B']]) {
           if (l.texto) avisos.push(avisoLado(nome, l, bit));
           else if (!conferir) erros.push({ campo: nome, falta: true, marcar: 'conferir', texto: `Informe o terminal do lado ${letra} ou marque A conferir.` });
         }
-        if (angulo && !(/^\d{1,3}$/.test(angulo) && Number(angulo) <= 359)) erros.push({ campo: 'angulo', texto: 'Use graus inteiros de 0 a 359.' });
-        else if (!angulo && a.curva && b.curva) avisos.push({ campo: 'angulo', texto: 'Os dois terminais são curvos. Informe a orientação ou marque A conferir.' });
+        if (angulo && curvas && !(/^\d{1,3}$/.test(angulo) && Number(angulo) <= 359)) erros.push({ campo: 'angulo', texto: 'Use graus inteiros de 0 a 359.' });
+        else if (!angulo && curvas) avisos.push({ campo: 'angulo', motivo: 'orientação entre as curvas não informada', texto: 'Os dois terminais são curvos. Informe a orientação.' });
       }
       const faltas = conferir ? [!bit.texto && FALTA.bitola, m && !a.texto && FALTA.lado_a, m && !b.texto && FALTA.lado_b].filter(Boolean) : [],
         escrita = conferir ? val(form, 'duvida', 120) : '';
@@ -186,7 +215,7 @@ window.Mangueiras = (A) => {
         conferir,
         duvida: [escrita, ...faltas].filter(Boolean).join('; ').slice(0, 120),
       };
-      if (angulo) esp.angulo = Number(angulo);
+      if (angulo && curvas) esp.angulo = Number(angulo);
       return { item: { qtd, esp }, erros, avisos, efeito };
     },
     preencher(form, item) {

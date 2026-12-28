@@ -115,7 +115,6 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
   .mesa-indice { border-right: 1px solid var(--line); min-height: 60vh; }
   .mesa-ficha { position: sticky; top: 0; max-height: 100dvh; overflow-y: auto; min-height: 60vh; }
   #v-home .mesa:has(.vazio) { grid-template-columns: 1fr; border-top: 0; }
-  #v-home .mesa:has(.mesa-indice .vazio) .mesa-ficha { display: none; }
   #v-home .mesa:has(.mesa-indice .vazio) .mesa-indice { border: 0; min-height: 0; }
 }
 @media (max-width: 899px) {
@@ -211,7 +210,7 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
 .eg-foto svg { padding: 18%; color: #5c6d64; }
 .eg-card.no-pedido .eg-foto { box-shadow: inset 0 0 0 3px var(--acc); }
 .eg-fav { position: absolute; top: 4px; right: 4px; width: 44px; padding: 0; border: 0; background: none; }
-.eg-fav svg { width: 22px; height: 22px; fill: none; stroke: #35463d; stroke-width: 1.7; }
+.eg-fav svg { box-sizing: border-box; width: 36px; height: 36px; padding: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(16 41 31 / 24%); fill: none; stroke: #35463d; stroke-width: 1.7; }
 .eg-fav[aria-pressed='true'] svg { fill: #0b6b47; stroke: #0b6b47; }
 .eg-info { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; }
 .eg-info h3, .eg-info h4 { font-size: 15px; line-height: 20px; font-weight: 600; margin: 0; }
@@ -243,7 +242,7 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
   .eg-card .eg-cods { gap: 0 10px; }
   .eg-info h3, .eg-info h4 { padding-right: 44px; }
   .eg-fav { top: 8px; right: -6px; }
-  .eg-fav svg { stroke: var(--mute); }
+  .eg-fav svg { background: none; box-shadow: none; stroke: var(--mute); }
   .eg-fav[aria-pressed='true'] svg { fill: var(--acc); stroke: var(--acc); }
 }
 
@@ -349,3 +348,6 @@ table.stack thead th { font-size: 13px; line-height: 18px; color: var(--mute); f
 /* fotos de fundo claro não ofuscam no tema escuro */
 :root[data-theme='dark'] :is(.cat-img, .item-foto, .eg-foto) { filter: brightness(0.86); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) :is(.cat-img, .item-foto, .eg-foto) { filter: brightness(0.86); } }
+
+/* Lista vazia já explica o que fazer: a ficha ao lado não repete o recado. */
+.mesa:has(.mesa-indice .vazio) .mesa-ficha.vazia { display: none; }

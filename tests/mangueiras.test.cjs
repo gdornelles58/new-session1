@@ -92,7 +92,7 @@ test('bitola: polegada, traço e número sozinho', () => {
   }
   iguais(t.itens().map((i) => i.qtd), [1, 2, 1, 1, 1, 1, 1], '1 1/4" e 1.1/4 são a mesma bitola');
   t.preencher({ comp: '1', bitola: '12' });
-  assert.equal(t.aviso('bitola'), 'Só o número 12 pode ser traço, polegada ou milímetro. Escreva 3/4", -12 ou DN 12.');
+  assert.equal(t.aviso('bitola'), 'Só o número 12 pode ser traço, polegada ou milímetro. Escreva 3/4", -12 ou DN 12. O item vai como A conferir.');
   assert.equal(t.info('bitola'), false);
   t.adicionar();
   assert.equal(t.itens().at(-1).esp.bitola, '12', 'guarda como foi digitado');
@@ -143,12 +143,13 @@ test('montada: reconhece o código da caixinha e o do fornecedor', () => {
 test('montada: traço do terminal diferente da bitola avisa e não bloqueia', () => {
   const t = nova();
   t.preencher({ forma: 'montada', ref: 'X', bitola: '1/2', comp: '1', lado_a: 'FJ 06-06', lado_b: 'FJ 08-08' });
-  assert.equal(t.aviso('lado_a'), 'FJ 06-06 é para mangueira 3/8" (traço 06) e a bitola digitada é 1/2". Confira antes de enviar.');
+  assert.equal(t.aviso('lado_a'), 'FJ 06-06 é para mangueira 3/8" (traço 06) e a bitola digitada é 1/2". O item vai como A conferir.');
   assert.equal(t.info('lado_a'), false);
   assert.equal(t.info('lado_b'), true);
   t.adicionar();
   assert.equal(t.itens().length, 1);
-  assert.equal(t.itens()[0].esp.conferir, false, 'a tela não marca nem aprova sozinha');
+  const e = t.itens()[0].esp;
+  assert.deepEqual([e.conferir, e.duvida], [true, 'lado A: FJ 06-06 é para 3/8" e a bitola é 1/2" (aviso do app)'], 'a dúvida que a tela viu segue com o item');
 });
 
 test('montada: adaptador, medida fora do catálogo e texto livre', () => {
@@ -197,7 +198,7 @@ test('orientação só aparece com dois terminais curvos', () => {
   assert.equal(campo.hidden, true);
   t.por('lado_b', 'FB45 08-08');
   assert.equal(campo.hidden, false);
-  assert.match(t.aviso('angulo'), /Informe a orientação ou marque A conferir/);
+  assert.match(t.aviso('angulo'), /Informe a orientação\. O item vai como A conferir/);
   t.por('angulo', '360');
   t.adicionar();
   assert.match(t.q('[data-erro="angulo"]').textContent, /0 a 359/);
@@ -249,4 +250,26 @@ test('o item gravado passa na regra comum e a versão antiga mostra o compriment
   assert.equal(t.w.Itens.erroItem('mangueiras', i), '');
   assert.match(i.forn, /1,50m/);
   assert.ok(i.forn.length <= 40 && i.desc.length <= 200);
+});
+
+test('orientação não sobra no item quando um dos lados deixa de ser curvo', () => {
+  const t = nova();
+  t.preencher({ forma: 'montada', ref: 'X', bitola: '1/2', comp: '1', lado_a: 'FJ90 08-08', lado_b: 'FB45 08-08', angulo: '90' });
+  t.preencher({ lado_b: '', conferir: true });
+  t.adicionar();
+  const e = t.itens()[0].esp;
+  assert.equal(e.angulo, undefined);
+  assert.doesNotMatch(t.textos('.item-det')[0], /orientação/);
+});
+
+test('terminal curvo muda a explicação de onde medir e o desenho', () => {
+  const t = nova(), ajuda = () => t.q('#mg-comp-ajuda').textContent, figura = () => t.q('[data-medir] svg').getAttribute('aria-label');
+  t.preencher({ forma: 'montada', lado_a: 'FJ 08-08', lado_b: 'FJ 08-08' });
+  assert.match(ajuda(), /^De ponta a ponta/);
+  assert.match(figura(), /do lado A, da ponta; até o lado B, na ponta/);
+  t.por('lado_b', 'terminal 90 graus');
+  assert.match(ajuda(), /^No terminal curvo, meça até a linha de centro da vedação/);
+  assert.match(figura(), /do lado A, da ponta; até o lado B, na linha de centro/);
+  t.por('forma', 'corte');
+  assert.equal(t.q('[data-medir]').hidden, true);
 });

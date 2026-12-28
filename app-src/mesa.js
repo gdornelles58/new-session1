@@ -7,7 +7,7 @@
 
    Mesa(A, ids) => { carregar, atualizar, pedidos, mudou, fechar, mostrar, reset, focarBusca }
      A:   { $, esc, admin(), conta(), pagina(filtro, n), filtro(), caixa(pedido), marcar(),
-            mudarEtapa(pedido, nova), historico(id), texto(pedido), acoes, espera(), aoCarregar(info) }
+            mudarEtapa(pedido, nova), historico(id), texto(pedido), acoes, espera(), confirmar(), aoCarregar(info) }
      ids: { lista, paginas, ficha, busca, secao, admin } */
 window.Mesa = (A, ids) => {
   const { $, esc } = A;
@@ -60,7 +60,7 @@ window.Mesa = (A, ids) => {
   function resumo(cat, itens) {
     const mais = itens.length - 1;
     return (
-      `<b class="mesa-cat">${esc(Itens.nomeCategoria(cat))}</b> <span class="mesa-item1">${itens.length ? esc(curto(cat, itens[0])) : 'sem itens'}</span>` +
+      `<b class="mesa-cat">${esc(Itens.nomeCategoria(cat))}</b> <span class="mesa-item1">${itens.length ? Itens.tela(curto(cat, itens[0])) : 'sem itens'}</span>` +
       (mais > 0 ? ` <span class="mesa-mais">e mais ${mais} ${mais === 1 ? 'item' : 'itens'}</span>` : '')
     );
   }
@@ -80,12 +80,18 @@ window.Mesa = (A, ids) => {
     </button></li>`;
   }
   const ESPERA = { guardado: 'Aguardando envio', falha: 'Aguardando envio', enviando: 'Enviando', recusado: 'Não enviado' };
+  // Envio que ficou sem resposta e já aparece na lista do servidor: é o mesmo pedido, só falta a confirmação.
+  const mesmos = (cat, a, b) => JSON.stringify(a.map((i) => [Itens.chave(cat, i), Number(i.qtd)])) === JSON.stringify(b.map((i) => [Itens.chave(cat, i), Number(i.qtd)]));
+  const chegou = (p) =>
+    p.tentado &&
+    pedidos.find((o) => o.user_id === A.conta()?.uid && o.categoria === p.p_categoria && +new Date(o.criado_em) > (p.em || 0) - 600000 && (o.obs || '') === (p.p_obs || '') && mesmos(o.categoria, itensDe(o), p.p_itens));
   function linhaEspera(p) {
+    const o = chegou(p);
     return `<li class="mesa-item pendente${p.p_chave === aberto ? ' aberto' : ''}" data-id="${esc(p.p_chave)}">
       <button type="button" class="mesa-abrir" data-abrir="${esc(p.p_chave)}" aria-current="${p.p_chave === aberto}">
       <span class="mesa-num">Neste aparelho</span>
       <span class="mesa-resumo">${resumo(p.p_categoria, p.p_itens)}</span>
-      <span class="mesa-marcas"><span class="estado ${p.estado === 'recusado' ? 'recusado' : 'pendente'}">${ESPERA[p.estado] || ESPERA.guardado}</span></span>
+      <span class="mesa-marcas"><span class="estado ${p.estado === 'recusado' ? 'recusado' : 'pendente'}">${o ? 'Já chegou, nº ' + esc(numero(o.id)) + '. Confirmando' : ESPERA[p.estado] || ESPERA.guardado}</span></span>
     </button></li>`;
   }
   const botoes = () => [...lista.querySelectorAll('.mesa-abrir')];
@@ -113,6 +119,7 @@ window.Mesa = (A, ids) => {
         : vazio(f));
     if (antes) botao(antes)?.focus({ preventScroll: true });
     A.marcar?.();
+    if (espera.some(chegou)) A.confirmar?.();
   }
   function navegacao() {
     const ultima = Math.max(1, Math.ceil(total / POR_PAGINA));
@@ -220,8 +227,8 @@ window.Mesa = (A, ids) => {
   const itemHtml = (cat, i) => {
     const det = cat === 'engates' ? i.desc || '' : Itens.detalhe(cat, i);
     const nome = cat === 'engates' ? 'Ref. ' + (i.ref || i.forn) + (i.cod ? ', cód. ' + i.cod : '') : Itens.nome(cat, i);
-    const q = i.esp ? `<b>${esc(Itens.quantidade(cat, i))}</b>` : `<b>${esc(i.qtd)}</b> un.`;
-    return `<li${Itens.conferir(i) ? ' class="conferir"' : ''}><span class="itens-txt"><b class="cod">${esc(nome)}</b>${det ? `<small>${esc(det)}</small>` : ''}${
+    const q = i.esp ? `<b>${Itens.tela(Itens.quantidade(cat, i))}</b>` : `<b>${esc(i.qtd)}</b> un.`;
+    return `<li${Itens.conferir(i) ? ' class="conferir"' : ''}><span class="itens-txt"><b class="cod">${Itens.tela(nome)}</b>${det ? `<small>${Itens.tela(det)}</small>` : ''}${
       Itens.conferir(i) ? `<span class="a-conferir">A conferir${i.esp.duvida ? ': ' + esc(i.esp.duvida) : ''}</span>` : ''
     }</span><span class="itens-qtd">${q}</span></li>`;
   };
@@ -240,7 +247,7 @@ window.Mesa = (A, ids) => {
       ${d ? `<p class="ficha-aviso">${d === 1 ? '1 item a conferir' : d + ' itens a conferir'} antes de comprar.</p>` : ''}
       <h3 class="ficha-cat">${esc(Itens.nomeCategoria(o.categoria))}</h3>
       <ul class="itens ficha-itens">${itens.map((i) => itemHtml(o.categoria, i)).join('')}</ul>
-      <p class="ficha-total">${esc(totalTxt(o.categoria, itens))}</p>
+      <p class="ficha-total">${Itens.tela(totalTxt(o.categoria, itens))}</p>
       ${o.obs ? `<p class="ficha-obs"><b>Observação</b> ${esc(o.obs)}</p>` : ''}
       <div class="ficha-acoes"><button type="button" class="pri" data-acao="copiar">Copiar texto</button><button type="button" data-acao="wa">WhatsApp</button><button type="button" data-acao="repetir">Repetir pedido</button>${
         ids.admin ? '<button type="button" data-acao="editar">Editar</button><button type="button" class="perigo" data-acao="excluir">Excluir pedido</button>' : ''
@@ -264,7 +271,7 @@ window.Mesa = (A, ids) => {
         <p class="ficha-quem">${esc(situacao(p))}</p></header>
       <h3 class="ficha-cat">${esc(Itens.nomeCategoria(p.p_categoria))}</h3>
       <ul class="itens ficha-itens">${p.p_itens.map((i) => itemHtml(p.p_categoria, i)).join('')}</ul>
-      <p class="ficha-total">${esc(totalTxt(p.p_categoria, p.p_itens))}</p>
+      <p class="ficha-total">${Itens.tela(totalTxt(p.p_categoria, p.p_itens))}</p>
       ${p.p_obs ? `<p class="ficha-obs"><b>Observação</b> ${esc(p.p_obs)}</p>` : ''}
       <div class="ficha-acoes"><button type="button" class="pri" data-acao="${p.estado === 'recusado' ? 'corrigir' : 'enviar'}">${p.estado === 'recusado' ? 'Corrigir pedido' : 'Enviar agora'}</button><button type="button" class="perigo" data-acao="descartar">Descartar</button></div>`;
   }

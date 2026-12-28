@@ -123,7 +123,7 @@ window.Vedacoes = (A) => {
       .map(([k, t]) => `<label><input type="radio" name="perfil_${tipo}" value="${k}"><span>${mini(tipo, k)}${t}</span></label>`).join('') +
     `</fieldset>${recados('perfil_' + tipo)}<div data-livre="${tipo}">${texto('livre_' + tipo, 'Como é o perfil', Itens.TXT.perfil)}</div></div>`;
   const campoMedida = (k) =>
-    texto(k, MEDIDAS[k], 20, ` inputmode="decimal" enterkeyhint="next"`, `<p class="campo-ajuda" id="vd_${k}-ajuda"></p>`);
+    texto(k, MEDIDAS[k] + (k === 'alt2' ? ' <span class="opc">opcional</span>' : ''), 20, ` inputmode="decimal" enterkeyhint="next"`, `<p class="campo-ajuda" id="vd_${k}-ajuda"></p>`);
 
   // Ordem do balcão: o que é, referência, perfil, medidas ao lado do desenho com a quantidade; o resto em uma linha.
   const formulario = () =>
@@ -177,10 +177,13 @@ window.Vedacoes = (A) => {
 
     // Pedem conferência, não impedem. Limites: faixas citadas em catálogo (parede de 1,5 mm a 1 pol; haste a partir de 6 mm).
     const mm = e.un === 'pol' ? 25.4 : 1, parede = n.de > n.di ? ((n.de - n.di) / 2) * mm : 0;
+    // Sem campo: a pergunta aparece como sugestão; se a pessoa não trocar, a dúvida segue com o item.
+    if (e.un === 'mm' && [n.di, n.de].some((x) => x && x < 6)) avisos.push({ campo: '', motivo: 'diâmetro menor que 6 mm' });
+    if (e.un === 'pol' && [n.di, n.de].some((x) => x >= 20)) avisos.push({ campo: '', motivo: 'diâmetro de 20 polegadas ou mais' });
     if (e.un === 'mm' && [n.di, n.de].some((x) => x && x < 6)) sugestoes.push(['un:pol', 'Diâmetro menor que 6 mm. Você mediu em polegada?', 'Trocar para polegada']);
     else if (e.un === 'pol' && [n.di, n.de].some((x) => x >= 20)) sugestoes.push(['un:mm', 'Diâmetro de 20 polegadas ou mais. Você mediu em milímetro?', 'Trocar para milímetro']);
-    else if (parede && (parede < 1.5 || parede > 25.4)) avisos.push({ campo: 'de', texto: `A parede do anel dá ${numero(parede, 1)} mm. Confira o interno e o externo.` });
-    if (e.perfil === 'compacta' && e.aplicacao === 'haste') avisos.push({ campo: 'aplicacao', texto: 'O perfil escolhido é de pistão e a aplicação é haste. Confira.' });
+    else if (parede && (parede < 1.5 || parede > 25.4)) avisos.push({ campo: 'de', motivo: `parede do anel de ${numero(parede, 1)} mm`, texto: `A parede do anel dá ${numero(parede, 1)} mm. Confira o interno e o externo.` });
+    if (e.perfil === 'compacta' && e.aplicacao === 'haste') avisos.push({ campo: 'aplicacao', motivo: 'perfil de pistão com aplicação na haste', texto: 'O perfil escolhido é de pistão e a aplicação é haste.' });
 
     const mat = val(form, 'material');
     const esp = {
