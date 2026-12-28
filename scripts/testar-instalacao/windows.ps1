@@ -15,7 +15,10 @@ function Instalar($arquivo, $versao) {
   EsperarVersao $versao
 }
 function Abrir {
-  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Porta"
+  # O WebView2 atual ignora a variável de ambiente num app com privilégio de administrador; a política da máquina vale.
+  $chave = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+  New-Item -Path $chave -Force | Out-Null
+  New-ItemProperty -Path $chave -Name (Split-Path (Programa) -Leaf) -Value "--remote-debugging-port=$Porta" -Force | Out-Null
   Start-Process (Programa)
 }
 function Fechar {
