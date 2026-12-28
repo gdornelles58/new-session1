@@ -60,7 +60,8 @@
 /* ---------- campo ---------- */
 .campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(200px, 50% - var(--e4))), 1fr)); gap: 0 var(--e4); }
 @media (max-width: 599px) { .campos.dois { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--e3); } .campo-caixa > select.un { padding: 0 26px 0 8px; background-position: right 8px center; } }
-.campos.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--e3); }
+/* Três colunas quando cabem; com a letra aumentada no aparelho, duas ou uma: a medida aparece inteira. */
+.campos.tres { grid-template-columns: repeat(auto-fit, minmax(max(8.5ch, (100% - 2 * var(--e3)) / 3 - 1px), 1fr)); gap: 0 var(--e3); }
 .campo { margin-top: var(--e4); }
 .campo.largo { grid-column: 1 / -1; }
 .campo > label { margin-bottom: 6px; }
@@ -221,20 +222,20 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 
 /* ---------- itens do pedido (enquanto monta) ---------- */
 .itens-pedido, .itens, .ficha-itens, .mesa-lista { list-style: none; margin: 0; padding: 0; }
-.item-pedido { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--e3); align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.item-pedido { display: grid; grid-template-columns: minmax(min-content, 1fr) auto; gap: 6px var(--e3); align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .item-pedido:first-child { border-top: 1px solid var(--line); }
-.item-pedido:has(.item-foto) { grid-template-columns: 64px minmax(0, 1fr) auto; }
+.item-pedido:has(.item-foto) { grid-template-columns: 64px minmax(min-content, 1fr) auto; }
 .item-foto { width: 64px; height: 52px; object-fit: cover; border-radius: var(--r1); background: var(--fotoFundo); }
-.item-txt { display: grid; gap: 2px; grid-column: 1 / -1; }
+.item-txt { display: grid; gap: 2px; grid-column: 1 / -1; width: 0; min-width: 100%; }
 .item-foto ~ .item-txt { grid-column: 2 / -1; }
 .item-nome { font-weight: 620; line-height: 22px; overflow-wrap: anywhere; }
 .item-det { font-size: 14px; line-height: 20px; color: var(--mute); overflow-wrap: anywhere; }
 .item-pedido > .item-total { order: 1; }
 .item-pedido > .qtd-step, .item-pedido > .item-acoes, .item-pedido > .estado { order: 2; }
-.item-total { grid-column: 1 / -1; font-size: 14px; line-height: 20px; font-weight: 560; }
+.item-total { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: 14px; line-height: 20px; font-weight: 560; }
 .item-pedido > .qtd-step { justify-self: start; }
 .item-foto ~ .qtd-step { grid-column: 1 / 3; }
-.item-acoes { display: flex; gap: 4px; justify-self: end; }
+.item-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; justify-self: end; }
 .item-acoes button { border-color: transparent; background: none; color: var(--accTexto); padding-inline: 10px; }
 .item-pedido.em-edicao { background: var(--warnSoft); box-shadow: -12px 0 0 var(--warnSoft), 12px 0 0 var(--warnSoft); }
 .item-pedido.removido { color: var(--mute); }
@@ -268,10 +269,8 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .mesa-num { font-weight: 640; font-size: 15px; }
 .mesa-quem { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mesa-quando { color: var(--mute); font-size: 13px; line-height: 18px; white-space: nowrap; grid-column: 4; justify-self: end; }
-/* Categoria e "e mais 2 itens" aparecem sempre inteiros; só o nome da peça encurta. */
-.mesa-resumo { grid-column: 1 / 3; display: flex; gap: 0 .35em; color: var(--mute); white-space: nowrap; }
-.mesa-cat, .mesa-mais { flex: none; }
-.mesa-item1 { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Quebra em linhas: medida cortada no fim confunde uma peça com outra. */
+.mesa-resumo { grid-column: 1 / 3; color: var(--mute); overflow-wrap: anywhere; }
 .mesa-cat { color: var(--ink); font-weight: 560; }
 .mesa-marcas { grid-column: 3 / 5; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .mesa-etapa { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 560; white-space: nowrap; }
@@ -329,10 +328,6 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
   .mesa-marcas { grid-column: 1 / 3; grid-row: 3; justify-content: flex-start; }
   .mesa-quando { grid-column: 3; grid-row: 3; }
 }
-@container indice (max-width: 350px) {
-  .mesa-resumo { flex-wrap: wrap; }
-  .mesa-item1 { order: 3; flex-basis: 100%; }
-}
 @media (max-width: 899px) {
   .mesa-abrir { padding: 11px 16px 11px 0; }
   .mesa-item:not(:has(.mesa-caixa)) .mesa-abrir { padding-left: 16px; }
@@ -363,12 +358,14 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .barra-sel #selLimpar { border-color: transparent; width: 44px; padding: 0; }
 @keyframes mov-barra { from { opacity: 0; translate: 0 16px; } }
 section:has(> .barra-sel:not([hidden])) { padding-bottom: 110px; }
+:root:has(section:not(.hide) > .barra-sel:not([hidden])) { scroll-padding-bottom: 110px; }
 @media (max-width: 899px) {
   .barra-sel { left: 8px; right: 8px; bottom: calc(var(--menuH) + 8px); max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) 44px; padding: 6px 8px 10px 14px; }
   .barra-sel #selLimpar { grid-column: 2; grid-row: 1; }
   .barra-sel .grupo, .barra-sel #agrupar { grid-column: 1 / -1; }
   .barra-sel .grupo select { flex: 1; width: auto; }
   section:has(> .barra-sel:not([hidden])) { padding-bottom: 190px; }
+  :root:has(section:not(.hide) > .barra-sel:not([hidden])) { scroll-padding-bottom: 250px; }
 }
 
 /* ---------- tabela-razão: compras e estoque ---------- */
@@ -500,6 +497,7 @@ button[data-copiado]::before { content: ''; width: 7px; height: 12px; margin: -4
 .avisos { position: fixed; inset: auto auto 20px calc(var(--trilhoW) + 24px); width: min(420px, calc(100vw - var(--trilhoW) - 48px)); margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; display: grid; gap: var(--e2); }
 .avisos:empty { display: none; }
 body:has(.barra-sel:not([hidden])) .avisos { bottom: 92px; }
+body .avisos.no-alto { top: 16px; bottom: auto; }
 .aviso-flut { display: flex; align-items: center; gap: var(--e1); padding: 4px 4px 4px 16px; border-radius: var(--r2); background: #10291f; color: #fff; box-shadow: var(--sombra), 0 0 0 1px rgb(255 255 255 / 14%); font-size: 15px; line-height: 21px; font-weight: 480; touch-action: pan-y; opacity: 0; translate: 0 12px; transition: opacity var(--medio) var(--curva), translate var(--medio) var(--curva); }
 .aviso-flut.aberto { opacity: 1; translate: 0 0; }
 .aviso-flut.err { background: #7e1a14; }
@@ -510,8 +508,9 @@ body:has(.barra-sel:not([hidden])) .avisos { bottom: 92px; }
 .aviso-flut button:focus-visible { outline-color: var(--ouro); outline-offset: -3px; }
 .aviso-flut [data-acao] { font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 899px) {
-  .avisos { inset: auto 12px calc(var(--menuH) + var(--barraH) + 10px); width: auto; }
-  body:has(.barra-sel:not([hidden])) .avisos { bottom: calc(var(--menuH) + 190px); }
+  .avisos.no-alto { inset: calc(8px + env(safe-area-inset-top)) 12px auto; }
+  .avisos:not(.no-alto) { inset: auto 12px calc(var(--menuH) + var(--barraH) + 10px); width: auto; }
+  body:has(.barra-sel:not([hidden])) .avisos:not(.no-alto) { bottom: calc(var(--menuH) + 190px); }
 }
 
 /* atualização do aplicativo */

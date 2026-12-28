@@ -34,7 +34,7 @@
 </header>
 <div id="pill"><nav id="pillNav" aria-label="Partes do pedido"></nav></div>
 <main>
-<div id="rede" class="hide"><span id="conexao"></span> <button class="mini" id="sync">Sincronizar</button> <span id="syncMsg" role="status"></span><details id="pendentes"><summary>Envios pendentes</summary><div id="fila"></div></details><div id="noticia" role="status"></div></div>
+<div id="rede" class="hide"><span id="conexao"></span> <button class="mini" id="sync">Sincronizar</button> <span id="syncMsg" role="status"></span><div id="danos" class="fila-item" hidden><span class="fila-txt" id="danosTxt" role="alert"></span><button type="button" class="mini" id="danosOk">Entendi</button></div><details id="pendentes"><summary>Envios pendentes</summary><div id="fila"></div></details><div id="noticia" role="status"></div></div>
 <dialog id="painel" aria-labelledby="titulo"><div class="painel-topo"><h2 id="titulo"></h2><button id="fecharPainel">Fechar</button></div><div id="conteudo"></div></dialog>
 <div class="msg err" id="cfgMsg" role="alert"></div>
 
@@ -214,6 +214,7 @@
         <div class="pedido-cab"><h2 id="egPedTit" tabindex="-1">Pedido de engates</h2></div>
         <div id="egRevLista"></div>
         <div class="campo"><label for="egObs">Observação <span class="opc">opcional</span></label><input id="egObs" maxlength="500"></div>
+        <button type="button" class="link" id="egLimpar" hidden>Limpar pedido</button>
         <div class="acoes so-celular"><button type="button" class="link" data-ver="montar">Adicionar outro item</button></div>
       </section>
       <div class="msg" id="egRevMsg" role="status"></div>

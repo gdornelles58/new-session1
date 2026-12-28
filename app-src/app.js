@@ -479,7 +479,7 @@ async function renderLink() {
 /* ---------- pedidos (mesa.js) ---------- */
 const filtroAdmin = () => ({ user: $('pdFunc').value, de: $('pdDe').value, ate: $('pdAte').value, etapa: $('pdEtapa').value, cat: $('pdCat').value, busca: $('pdBusca').value.trim() });
 const estadoEnvio = p => fila?.estado?.(p.p_chave) || 'guardado';
-const naFila = () => (fila?.ler() || []).map(p => ({ ...p, estado: estadoEnvio(p), erro: fila.erro(p.p_chave) }));
+const naFila = () => (fila?.ler() || []).map(p => ({ ...p, estado: estadoEnvio(p), erro: fila.erro(p.p_chave), incerto: fila.incerto(p.p_chave) }));
 // O pedido já está na lista do servidor: pede a confirmação na hora, sem esperar a próxima rodada.
 let confirmouEm = 0;
 function confirmarEnvio() {
@@ -507,7 +507,7 @@ const acoesPedido = {
 };
 const comum = {
   $, esc, conta: () => ST, pagina: (f, n) => operacao.pagina(f, n), caixa: o => operacao.caixa(o), marcar: () => ST?.admin && operacao.atualizar(),
-  mudarEtapa: (o, nova) => operacao.mudarEtapa(o, nova), historico: id => operacao.historico(id), texto: o => orderText(o), acoes: acoesPedido, espera: naFila, confirmar: confirmarEnvio,
+  mudarEtapa: (o, nova) => operacao.mudarEtapa(o, nova), historico: id => operacao.historico(id), texto: o => orderText(o), acoes: acoesPedido, espera: naFila, confirmar: confirmarEnvio, reler: id => operacao.reler(id),
 };
 const mesaTodos = Mesa({ ...comum, filtro: filtroAdmin, aoCarregar: resumoLista }, { lista: 'pdLista', paginas: 'pdPag', ficha: 'pdFicha', busca: 'pdBusca', secao: 'v-pedidos', admin: true });
 const mesaMinha = Mesa({ ...comum, filtro: () => ({ etapa: $('homeEtapa').value, busca: $('homeBusca').value.trim() }) }, { lista: 'homeOrders', paginas: 'homePag', ficha: 'homeFicha', busca: 'homeBusca', secao: 'v-home' });
@@ -637,9 +637,10 @@ async function gravarEdicao(pedido, itens, obs) {
     const novo = data.pedido; visto = novo.editado_em ?? novo.criado_em;
     // Só a etapa mudou: a edição não mexe nela, então não há o que perguntar.
     if (JSON.stringify(novo.itens) === JSON.stringify(pedido.itens) && (novo.obs || '') === (pedido.obs || '')) continue;
-    const agora = novo.itens.slice(0, 6).map(i => Itens.nome(novo.categoria, i) + ', ' + Itens.quantidade(novo.categoria, i));
-    if (novo.itens.length > 6) agora.push('e mais ' + (novo.itens.length - 6));
-    if (!await Mov.confirmar(`Este pedido mudou enquanto você editava\n${novo.editado_por || 'Outra pessoa'} salvou outra versão em ${fmtDate(visto)}. Ela tem: ${agora.join('; ')}.\nSalvar a sua versão apaga essa mudança.`, { ok: 'Salvar a minha versão', perigo: true })) return 'Nada foi gravado. Outra pessoa mudou este pedido; volte para a lista para ver a versão nova.';
+    // Diz o que a outra pessoa mudou, com medidas, dúvida e observação: é isso que se perde.
+    const agora = Operacao.mudancas({ acao: 'UPDATE', antes: { ...pedido, etapa: novo.etapa }, depois: novo }), sobra = agora.length - 8;
+    if (sobra > 0) agora.splice(8, sobra, `E mais ${sobra} ${sobra === 1 ? 'mudança' : 'mudanças'}.`);
+    if (!await Mov.confirmar(`Este pedido mudou enquanto você editava\n${novo.editado_por || 'Outra pessoa'} salvou outra versão em ${fmtDate(visto)}:\n${agora.join('\n')}\nSalvar a sua versão apaga essa mudança.`, { ok: 'Salvar a minha versão', perigo: true })) return 'Nada foi gravado. Outra pessoa mudou este pedido; volte para a lista para ver a versão nova.';
     if (atual !== ST) return 'A sessão terminou.';
     pedido = novo;
   }
@@ -903,12 +904,13 @@ if ($('totalCart') && !$('totalCart').dataset.ver) $('totalCart').onclick = verP
 
 /* revisar e enviar */
 $('btnFechar').onclick = revisarTerm;
+for (const [v, b] of [['v-term', 'btnFechar'], ['v-engates', 'egVer']]) $(v).addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.repeat && !$(b).disabled) { e.preventDefault(); $(b).click(); } });
 function revisarTerm() {
   const p = lote.pendentes(), erro = cart.length ? Pedidos.validar(cart, 'terminais') : '';
   if (erro) return msg($('cartMsg'), erro);
   if (!cart.length && !p.total) return msg($('cartMsg'), 'Adicione pelo menos um item.', 'warn');
   const obs = $('tObs').value.trim(), prontas = p.total && !p.lendo && p.prontos === p.total;
-  const falta = p.lendo ? 'Ainda há fotos sendo lidas.' : p.total ? (p.total === 1 ? 'Há 1 peça na lista de leitura que ainda não entrou no pedido.' : `Há ${p.total} peças na lista de leitura que ainda não entraram no pedido.`) : '';
+  const falta = p.lendo ? 'Ainda há fotos sendo lidas.' : p.total ? (p.total === 1 ? 'Há 1 item na lista de leitura que ainda não entrou no pedido.' : `Há ${p.total} itens na lista de leitura que ainda não entraram no pedido.`) : '';
   Operacao.abrir('Revisar pedido de terminais', `<div class="revisao"><p class="revisao-resumo">${cart.length + (cart.length === 1 ? ' item, ' : ' itens, ') + pecas(cart.reduce((s, i) => s + i.qtd, 0))}</p>
     ${falta ? `<div class="msg warn"><p>${falta}</p><button type="button" data-t="soltos">${prontas ? 'Adicionar ao pedido' : 'Ver a lista'}</button></div>` : ''}
     <ul class="itens">${cart.map(i => `<li><span class="itens-txt"><b class="cod">${esc(i.forn)}</b>${i.desc ? `<small>${esc(i.desc)}</small>` : ''}</span><span class="itens-qtd"><b>${esc(i.qtd)}</b> un.</span></li>`).join('')}</ul>
@@ -974,7 +976,7 @@ function buscarTerminal(mantem) {
   const { texto } = lerBusca(), favoritos = new Set(listaDe('favoritos'));
   const resultado = i => {
     const tem = achar(i.forn), on = favoritos.has(i.forn);
-    return `<div class="resultado${tem ? ' no-pedido' : ''}" data-forn="${esc(i.forn)}"><button type="button" class="estrela" data-f="${esc(i.forn)}" aria-pressed="${on}" aria-label="Favorito: ${esc(i.nosso)}">${on ? '★' : '☆'}</button><button type="button" class="achado" data-add="${esc(i.forn)}"><b>${esc(i.nosso)}</b> <span class="cod">${esc(i.forn)}</span><small>${esc(i.desc)}</small></button><span class="achado-lado" data-lado>${lado(i, tem)}</span></div>`;
+    return `<div class="resultado${tem ? ' no-pedido' : ''}" data-forn="${esc(i.forn)}"><button type="button" class="estrela" data-f="${esc(i.forn)}" aria-pressed="${on}" aria-label="Favorito: ${esc(i.nosso)}">${on ? '★' : '☆'}</button><button type="button" class="achado" data-add="${esc(i.forn)}"><b>${Itens.tela(i.nosso)}</b> <span class="cod">${Itens.tela(i.forn)}</span><small>${esc(i.desc)}</small></button><span class="achado-lado" data-lado>${lado(i, tem)}</span></div>`;
   };
   if (!texto) {
     const grupo = (tit, l) => l.length ? `<h2 class="achados-tit">${tit}</h2>` + l.map(resultado).join('') : '';
@@ -1058,7 +1060,7 @@ function desenharEnvio() {
   $('doneBack').textContent = ST.admin ? 'Ver pedidos' : 'Ir para o início';
 }
 // O segundo toque em "Enviar pedido" cairia no menu ou no WhatsApp, que aparecem no mesmo lugar.
-function mostrarEnvio(p) { Mov.escudo(); envioVisto = p; situacaoAntes = ''; msg($('doneMsg'), ''); view('done'); desenharEnvio(); }
+function mostrarEnvio(p) { Mov.escudo(); Mov.arrumar(true); envioVisto = p; situacaoAntes = ''; msg($('doneMsg'), ''); view('done'); desenharEnvio(); }
 $('doneCopy').onclick = async () => { try { await navigator.clipboard.writeText($('doneTxt').textContent); Mov.copiado ? Mov.copiado($('doneCopy')) : msg($('doneMsg'), 'Copiado.', 'ok'); } catch { msg($('doneMsg'), 'Selecione o texto e copie.', 'warn'); } };
 $('doneBack').onclick = () => { Voltar.limpar(); voltarPara(raiz()); };
 ligar('doneNovo', 'onclick', () => { if (!envioVisto) return route(); situacaoEnvio(envioVisto) === 'recusado' ? corrigirEnvio(envioVisto.p_chave) : abrirSecao(SECAO[envioVisto.p_categoria]); });
@@ -1239,20 +1241,21 @@ const Mang = window.Mangueiras(ctxBancada), Ved = window.Vedacoes(ctxBancada);
 const Eng = window.Engates({ ...comumPecas, msg, show, sb, tr, fav, salvar: linhas => guardar('engates', { linhas, obs: $('egObs').value }) });
 delete window.Engates;
 function openEngates() { return Eng.open(); }
-const operacao = Operacao.iniciar({ sb, esc, $, estado: () => ST, orders: () => mesaTodos.pedidos(), filtro: filtroAdmin, renderPedidos, renderAdmin, fmtDate, aoMudarEtapa: ids => mesaTodos.mudou(ids) });
+const operacao = Operacao.iniciar({ sb, esc, $, estado: () => ST, orders: () => mesaTodos.pedidos(), filtro: filtroAdmin, renderPedidos, renderAdmin, fmtDate, aoMudarEtapa: ids => mesaTodos.mudou(ids), aoNovidade: () => { mesaTodos.vencer(); mesaMinha.vencer(); mesaAtual()?.conferir(0); } });
 
 /* ---------- rede e fila de envio ---------- */
 function rede(recado) {
   if (!fila || !ST) return;
-  const lista = naFila(), fora = !navigator.onLine, mudo = ST.semRede === true;
-  $('rede').classList.toggle('calma', !fora && !mudo && !lista.length);
+  const lista = naFila(), fora = !navigator.onLine, mudo = ST.semRede === true, danos = fila.danos();
+  $('rede').classList.toggle('calma', !fora && !mudo && !lista.length && !danos);
   $('conexao').classList.toggle('offline', fora || mudo);
   $('conexao').textContent = fora ? 'Sem internet' : mudo ? 'Servidor sem resposta' : 'Conectado';
   const s = $('syncMsg'), frase = recado || fila.resumo() || (fora || mudo ? 'Você pode montar pedidos. Eles seguem quando a conexão voltar.' : '');
   if (s.textContent !== frase) s.textContent = frase;
+  if ($('danos').hidden !== !danos || $('danosTxt').textContent !== danos) { $('danos').hidden = !danos; $('danosTxt').textContent = danos; }
   $('sync').hidden = !lista.length || !ST.ativo;
   $('pendentes').hidden = !lista.length;
-  const html = lista.map(p => `<div class="fila-item"><span><b>${esc(Itens.nomeCategoria(p.p_categoria))}</b> ${esc(p.p_itens.slice(0, 3).map(i => i.qtd + ' × ' + Itens.nome(p.p_categoria, i)).join('; '))}${p.p_itens.length > 3 ? ' e mais ' + (p.p_itens.length - 3) : ''}${p.erro ? `<small class="fila-erro">${esc(p.erro)}</small>` : ''}</span>${p.estado === 'recusado' && ST.ativo ? `<button type="button" class="mini" data-corrigir="${esc(p.p_chave)}">Corrigir</button>` : ''}<button type="button" class="mini perigo" data-rm-fila="${esc(p.p_chave)}">Descartar</button></div>`).join('');
+  const html = lista.map(p => `<div class="fila-item"><span class="fila-txt"><b>${esc(Itens.nomeCategoria(p.p_categoria))}</b> ${esc(p.p_itens.slice(0, 3).map(i => Itens.curto(p.p_categoria, i)).join('; '))}${p.p_itens.length > 3 ? ' e mais ' + (p.p_itens.length - 3) : ''}${p.erro ? `<small class="fila-erro">${esc(p.erro)}</small>` : ''}</span>${p.estado === 'recusado' && ST.ativo ? `<button type="button" class="mini" data-corrigir="${esc(p.p_chave)}">Corrigir</button>` : ''}<button type="button" class="mini perigo" data-rm-fila="${esc(p.p_chave)}">Descartar</button></div>`).join('');
   if ($('fila').dataset.v !== html) { $('fila').dataset.v = html; $('fila').innerHTML = html; }
   if (tela === 'done') desenharEnvio();
   mesaAtual()?.esperaMudou();
@@ -1276,6 +1279,7 @@ async function corrigirEnvio(k) {
   }
   da.remover(k); rede(); Mov.aviso(motivo || 'Corrija o pedido e envie de novo.', 'warn');
 }
+$('danosOk').onclick = () => { fila?.danosVistos(); rede(); };
 $('fila').onclick = e => {
   const { rmFila, corrigir } = e.target.closest('button')?.dataset || {};
   if (rmFila) descartarEnvio(rmFila);
@@ -1303,17 +1307,29 @@ function iniciarPedidos(estado) {
 }
 function recebido(o, item) {
   if (envioVisto?.p_chave === item.p_chave) envioVisto.pedido = o;
+  if (!o.excluido) lembrarEnvio(o, item);
   // Quem está em outra tela só recebe um aviso: a tela não troca sozinha.
   if (tela === 'done' && envioVisto?.p_chave === item.p_chave) desenharEnvio();
-  else Mov.aviso(o.excluido ? 'Um pedido guardado já tinha sido excluído pelo administrador.' : `Pedido recebido, nº ${numero(o.id)}.`, o.excluido ? 'warn' : 'ok');
+  else Mov.aviso(o.excluido ? 'Um pedido guardado já tinha sido excluído pelo administrador.' : `Pedido recebido, nº ${numero(o.id)} (${Itens.nomeCategoria(o.categoria)}).`, o.excluido ? 'warn' : 'ok');
   operacao.invalidar(); mesaTodos.vencer(); mesaMinha.vencer(); mesaAtual()?.conferir(0);
 }
 /* Guarda o pedido na fila e abre a tela de confirmação. true: gravado, a aba pode limpar o rascunho.
    false: nada foi gravado, o motivo está em `el` e o rascunho fica. */
+// Últimos recebidos, para perguntar antes de mandar outro igual no mesmo dia.
+const conteudo = (cat, itens, obs) => JSON.stringify([cat, itens.map(i => [Itens.chave(cat, i), Number(i.qtd)]), String(obs ?? '').trim()]);
+const recebidos = () => { const v = ler('recebidos', []); return (Array.isArray(v) ? v : []).filter(x => x && Date.now() - x.em < 86400000); };
+function lembrarEnvio(o, item) {
+  try { guardar('recebidos', [{ id: o.id, em: Date.now(), feito: item.em || 0, texto: conteudo(item.p_categoria, item.p_itens, item.p_obs) }, ...recebidos().filter(x => x.id !== o.id)].slice(0, 8)); } catch {}
+}
 async function enviar(cat, itens, obs, el) {
   const da = fila; if (!da || !ST?.ativo) { msg(el, 'Sua conta não está liberada para enviar.'); return false; }
   let k;
-  try { k = da.incluir(cat, itens, obs); }
+  // Toque duplo (menos de 2 s) não pergunta: a fila já trata como um só.
+  const igual = recebidos().find(x => x.texto === conteudo(cat, itens, obs)), hora = igual && new Date(igual.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const repetido = !!igual && Date.now() - igual.feito >= 2000;
+  if (repetido && !await Mov.confirmar(`Enviar outro pedido igual?\nO pedido nº ${numero(igual.id)}, com os mesmos itens, foi recebido às ${hora}.`, { ok: 'Enviar mais um' })) { msg(el, 'Nada foi enviado. O pedido continua montado aqui.', 'warn'); return false; }
+  if (da !== fila) return false;
+  try { k = da.incluir(cat, itens, obs, { repetido }); }
   catch (e) {
     if (e.code !== 'IDENTICO') { msg(el, e.message); return false; }
     if (!await Mov.confirmar('Enviar outro pedido igual?\nJá existe um pedido com os mesmos itens aguardando envio neste aparelho.', { ok: 'Enviar mais um' })) { msg(el, 'O pedido igual continua aguardando envio.', 'warn'); return false; }

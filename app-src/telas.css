@@ -205,6 +205,7 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
 .eg-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: var(--e5) var(--e4); }
 .eg-qtdres { margin: var(--e2) 0 var(--e3); font-size: 14px; }
 .eg-card { position: relative; display: grid; grid-template-rows: auto 1fr; align-content: start; content-visibility: auto; contain-intrinsic-size: auto 310px; }
+.eg-card:has(.qtd-recado) { content-visibility: visible; z-index: 2; }
 .eg-foto { aspect-ratio: 4 / 3; border-radius: var(--r2); overflow: hidden; background: var(--fotoFundo); }
 .eg-foto img, .eg-foto svg { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
 .eg-foto svg { padding: 18%; color: #5c6d64; }
@@ -336,8 +337,14 @@ table.stack thead th { font-size: 13px; line-height: 18px; color: var(--mute); f
 #saldoForm { display: grid; gap: var(--e3); margin-top: var(--e3); }
 #saldoForm label { display: grid; gap: 4px; }
 #saldoForm .row > label { flex: 1; }
-.fila-item { display: flex; align-items: center; justify-content: space-between; gap: var(--e3); padding: 6px 0; border-top: 1px solid var(--line); font-weight: 400; }
-.fila-erro { color: var(--bad); }
+.fila-item[hidden] { display: none; }
+.fila-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); padding: 6px 0; border-top: 1px solid var(--line); font-weight: 400; }
+.fila-txt { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.fila-item button { flex: none; }
+.fila-erro { display: block; color: var(--bad); }
+#danos { flex-basis: 100%; border: 0; }
+.foto-ver { display: block; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: inherit; background: none; }
+.foto-ver:focus-visible { outline-offset: -3px; }
 #extras { display: grid; gap: 2px; margin-inline: -8px; }
 #extras button { justify-content: flex-start; gap: 14px; min-height: 52px; padding-inline: 12px; border: 0; background: none; font-size: 16px; font-weight: 480; }
 #extras button.on { background: var(--accSoft); color: var(--accTexto); font-weight: 620; }

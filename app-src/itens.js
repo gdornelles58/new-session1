@@ -126,6 +126,12 @@ window.Itens = (() => {
       return [TIPO[e.tipo] || 'Vedação', e.perfil && 'perfil ' + e.perfil, e.ref && 'ref. ' + e.ref].filter(Boolean).join(', ');
     return i.forn;
   }
+  // Uma linha de lista: quantidade, comprimento e nome, sempre com o que diferencia a peça.
+  function curto(cat, i) {
+    if (cat === 'mangueiras' && i.esp?.comp_mm) return i.qtd + ' × ' + metros(i.esp.comp_mm) + ' de ' + nome(cat, i).replace(/^Mangueira/, 'mangueira');
+    const t = cat === 'engates' ? i.desc || i.forn : nome(cat, i);
+    return i.qtd + ' × ' + (t.length > 90 ? t.slice(0, 88).trimEnd() + '…' : t);
+  }
   function detalhe(cat, i) {
     const e = i.esp;
     if (cat === 'mangueiras' && e) {
@@ -224,7 +230,7 @@ window.Itens = (() => {
     if (cat === 'mangueiras') {
       if (!['corte', 'montada'].includes(e.forma)) return 'escolha metro cortado ou mangueira montada.';
       if (!Number.isInteger(e.comp_mm) || e.comp_mm < 1 || e.comp_mm > 9999999) return 'informe o comprimento.';
-      if (!e.ref && !e.familia) return 'informe a referência ou a família da mangueira.';
+      if (!e.ref && !e.familia && !(e.conferir && e.duvida)) return 'informe a referência ou a família da mangueira, ou marque A conferir e escreva a dúvida.';
       if (e.angulo != null && (e.forma !== 'montada' || !Number.isInteger(e.angulo) || e.angulo < 0 || e.angulo > 359)) return 'use um ângulo inteiro de 0 a 359, só em mangueira montada.';
       if (!e.conferir && !e.bitola) return 'informe a bitola ou marque A conferir.';
       if (e.forma === 'montada' && !e.conferir && !(e.lado_a && e.lado_b)) return 'informe os terminais dos lados A e B ou marque A conferir.';
@@ -234,7 +240,7 @@ window.Itens = (() => {
     if (!['mm', 'pol'].includes(e.un)) return 'escolha a unidade das medidas.';
     if (!['peca', 'alojamento'].includes(e.medida)) return 'diga se mediu a peça ou o alojamento.';
     for (const k of ['di', 'de', 'alt', 'alt2']) if (e[k] != null && e[k] !== '' && !medidaOk(e[k], e.un)) return 'confira as medidas.';
-    if (!e.ref && !e.perfil && !(e.di || e.de)) return 'informe a referência, o perfil ou as medidas.';
+    if (!e.ref && !e.perfil && !(e.di || e.de) && !(e.conferir && e.duvida)) return 'informe a referência, o perfil ou as medidas, ou marque A conferir e escreva a dúvida.';
     if (e.di && e.de && valor(e.di) >= valor(e.de)) return 'o diâmetro interno precisa ser menor que o externo.';
     if (!e.conferir && !e.ref && !(e.perfil && e.di && e.de && e.alt)) return 'complete perfil e medidas, informe a referência ou marque A conferir.';
     return '';
@@ -250,5 +256,5 @@ window.Itens = (() => {
     }
     return { pecas, cortes, mm: Number(mm), texto: [pecas ? plural(pecas, 'peça', 'peças') : '', cortes ? plural(cortes, 'corte', 'cortes') + ', ' + metros(mm) : ''].filter(Boolean).join(' e ') || '0 peças' };
   }
-  return { CATEGORIAS, nomeCategoria, limpo, lerComprimento, metros, lerMedida, razao, valor, medida, chave, conferir, tela, nome, detalhe, quantidade, aviso, linha, limparEsp, montar, medidaOk, erroItem, totais, TXT };
+  return { CATEGORIAS, nomeCategoria, limpo, lerComprimento, metros, lerMedida, razao, valor, medida, chave, conferir, tela, nome, curto, detalhe, quantidade, aviso, linha, limparEsp, montar, medidaOk, erroItem, totais, TXT };
 })();

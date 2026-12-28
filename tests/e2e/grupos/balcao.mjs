@@ -97,14 +97,14 @@ export default {
     const [o] = json(`select itens from pedidos where obs='${m}'`);
     assert.deepEqual([o.itens[0].esp.conferir, o.itens[0].esp.duvida], [true, 'bitola escrita só como 8 (aviso do app)']);
   },
-  'envio sem resposta que já está no servidor aparece como confirmando, não como outro pedido': async (usar) => {
+  'envio sem resposta que já está no servidor aparece como sem confirmação e se resolve sozinho': async (usar) => {
     const m = marca(), p = usar(await entrar('func.a'));
     await controle({ modo: 'perder-resposta', alvo: 'registrar_pedido' });
     await pedirTerminal(p, m);
     await ate(() => quantos(m) === 1, 'gravou no servidor');
     await p.waitForFunction(() => /guardado neste aparelho/i.test(document.getElementById('doneTit').textContent));
     await ir(p, 'home');
-    await p.waitForFunction(() => /Já chegou, nº/.test(document.querySelector('#homeOrders .mesa-espera')?.innerText));
+    await p.waitForFunction(() => /sem confirmação/.test(document.querySelector('#homeOrders .mesa-espera')?.innerText));
     await limparControle();
     await ate(async () => (await armazenado(p, 'dorneles:fila:')) === null, 'confirmado sem ninguém tocar', 45000);
     assert.equal(quantos(m), 1);
@@ -159,5 +159,94 @@ export default {
     await p.locator('.aviso-flut', { hasText: 'A etapa não voltou' }).last().locator('[data-acao]').click();
     await ate(() => json(`select etapa from pedidos where id = '${ids[1]}'`)[0].etapa === 0, 'o outro voltou');
     assert.equal(json(`select etapa from pedidos where id = '${ids[0]}'`)[0].etapa, 4);
+  },
+  // ----- segunda rodada -----
+  'lista antiga danificada: o app abre, avisa até a pessoa ler e envia o pedido bom': async (usar) => {
+    const p = usar(await entrar('func.a')), m = marca();
+    await p.evaluate((obs) => { const uid = Object.keys(localStorage).map((k) => k.match(/^dorneles:([0-9a-f-]{36}):/)?.[1]).find(Boolean) || JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /auth/.test(k)))).user.id; localStorage.setItem('dorneles:fila:' + uid, JSON.stringify([null, { p_usuario: uid, p_chave: crypto.randomUUID(), p_categoria: 'terminais', p_itens: [{ forn: '100FJ-06-06', qtd: 2 }], p_obs: obs }])); }, m);
+    await p.reload();
+    await ate(() => quantos(m) === 1, 'pedido bom enviado');
+    await p.waitForFunction(() => /danificado/.test(document.getElementById('danos').innerText));
+    await p.reload();
+    await p.waitForFunction(() => /danificado/.test(document.getElementById('danos').innerText));
+    await p.click('#danosOk');
+    assert.equal(await p.locator('#danos').isVisible(), false);
+  },
+  'pedido igual a um já recebido: pergunta antes e nunca diz que o segundo chegou': async (usar) => {
+    const m = marca(), p = usar(await entrar('func.a'));
+    await pedirTerminal(p, m);
+    await recebido(p);
+    await pausa(2100);
+    await pedirTerminal(p, m);
+    await p.waitForSelector('#pergunta[open]');
+    assert.match(await p.locator('#pergunta').innerText(), /outro pedido igual\?[\s\S]*foi recebido às/);
+    await controle({ modo: 'antes', alvo: 'registrar_pedido' });
+    await p.locator('#pergunta .pri, #pergunta [value="ok"]').first().click();
+    await esperarTela(p, 'v-done');
+    await ir(p, 'home');
+    await p.waitForFunction(() => /sem confirmação/.test(document.querySelector('#homeOrders .mesa-espera')?.innerText));
+    assert.equal(/Já chegou/.test(await p.locator('#v-home').innerText()), false);
+    assert.equal(quantos(m), 1);
+    await limparControle();
+    await ate(() => quantos(m) === 2, 'o segundo segue sozinho', 45000);
+  },
+  'ficha aberta: copiar usa o pedido como está no servidor e avisa que mudou': async (usar) => {
+    const m = marca();
+    semear(m, [{ forn: '100FJ-06-06', nosso: 'FJ 06-06', desc: '', qtd: 2 }]);
+    const p = usar(await entrar('admin'));
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await p.fill('#pdBusca', m);
+    await p.waitForFunction((x) => document.querySelectorAll('#pdLista .mesa-item').length === 1 && document.getElementById('pdFicha').innerText.includes(x), m);
+    comoAdmin(`update pedidos set itens = jsonb_set(itens, '{0,qtd}', '9') where obs='${m}'`);
+    await p.click('#pdFicha [data-acao="copiar"]');
+    await p.waitForFunction(() => /tinha mudado/.test(document.querySelector('.avisos')?.innerText));
+    assert.match(await p.evaluate(() => navigator.clipboard.readText()), /- 9 un\./);
+    assert.match(await p.locator('#pdFicha').innerText(), /9 un\./);
+  },
+  'engates: digitar depois de Adicionar troca o 1, e a foto rola para um lugar visível': async (usar) => {
+    const p = usar(await entrar('func.a', CELULAR));
+    await ir(p, 'engates');
+    await p.fill('#egBusca', '001008');
+    await p.locator('#egGrade .eg-add').first().click();
+    await p.keyboard.type('4');
+    assert.equal(await p.locator('#egGrade [data-v]').first().inputValue(), '4');
+    await p.setInputFiles('#egFotoGal', 'app-src/icones/icon-192.png').catch(async () => p.setInputFiles('#egFotoGal', { name: 'f.png', mimeType: 'image/png', buffer: await p.screenshot() }));
+    await p.waitForFunction(() => /nada parecido/i.test(document.getElementById('egIaMsg').textContent));
+    await pausa(700);
+    for (const s of ['#egIaMsg', '#egIaFechar']) assert.ok(await naTela(p, s), s);
+  },
+  'aviso não cobre o campo em uso': async (usar) => {
+    const p = usar(await entrar('func.a', { largura: 390, altura: 500 }));
+    await fichaMangueira(p, { ref: 'R2AT', bitola: '1/2', comp: '1,50' });
+    for (const nome of ['ref', 'comp', 'qtd']) {
+      await p.evaluate((n) => { const c = document.querySelector(`#v-mangueiras [name="${n}"]`); c.scrollIntoView({ block: 'end' }); c.focus(); Mov.aviso('Mangueira adicionada ao pedido.'); }, nome);
+      await pausa(350);
+      const livre = await p.evaluate(() => { const c = document.activeElement.getBoundingClientRect(), a = document.querySelector('.avisos').getBoundingClientRect(); return c.bottom <= a.top || c.top >= a.bottom; });
+      assert.ok(livre, nome);
+    }
+  },
+  'texto com HTML em pedido é mostrado como texto em todas as telas': async (usar) => {
+    const m = marca(), mau = '<img src=x onerror="window.invadiu=1">';
+    semear(m + mau, [{ forn: 'A' + mau, nosso: mau, desc: mau, qtd: 1 }]);
+    semear(m + mau, [{ forn: 'A' + mau, nosso: '', desc: mau, qtd: 1 }], { categoria: 'engates' });
+    semear(m + mau, [{ forn: 'M', nosso: '', desc: mau, qtd: 1, esp: corte({ ref: mau, comp_mm: 1000, conferir: true, duvida: mau }) }], { categoria: 'mangueiras' });
+    const p = usar(await entrar('admin'));
+    const limpo = async (onde) => assert.deepEqual(await p.evaluate(() => [window.invadiu, document.querySelectorAll('img[src="x"]').length]), [undefined, 0], onde);
+    await p.fill('#pdBusca', m);
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista .mesa-item').length === 3);
+    for (const b of await p.locator('#pdLista .mesa-abrir').all()) { await b.click(); await limpo('ficha'); }
+    for (const c of await p.locator('#pdLista input[data-sel]').all()) await c.check();
+    await p.click('#agrupar');
+    await p.waitForSelector('#painel[open] .razao');
+    await limpo('compra');
+    await p.keyboard.press('Escape');
+    comoAdmin(`update pedidos set obs = obs || '!' where obs like '${m}%'`);
+    await p.evaluate(() => document.getElementById('eventos').click());
+    await p.waitForSelector('#evLista li');
+    await limpo('histórico');
+    const f = usar(await entrar('func.b'));
+    await f.fill('#homeBusca', m);
+    await f.waitForFunction(() => document.querySelectorAll('#homeOrders .mesa-item').length >= 0);
+    assert.equal(await f.evaluate(() => window.invadiu), undefined);
   },
 };

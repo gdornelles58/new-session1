@@ -100,7 +100,9 @@
   }
 
   function convert(raw) {
-    const s = String(raw || '').toUpperCase().replace(/[–—_]/g, '-').replace(/\s+/g, ' ').trim();
+    const s = String(raw || '').toUpperCase().replace(/[–—_]/g, '-').replace(/\s+/g, ' ').trim()
+      // digitado sem separador: FJ0606, FJ450606
+      .replace(/^(MSP|FJ|MJ|FP|MM|FA|OL|FM|SP|FB|MN|FL) ?(45|90)? ?([0-3]\d)([0-3]\d)(?!\d|.*-)/, '$1$2 $3-$4');
     if (!s) return null;
     let m;
     if ((m = s.match(/^(MN|MO|MM|MJ) ?(\d{1,2}) ?- ?(MJ|MN) ?(\d{1,2})$/))) {

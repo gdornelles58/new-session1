@@ -186,6 +186,8 @@ test('interface com Supabase simulado', async (t) => {
       get: (_, k) =>
         k === 'then'
           ? (resolve) => resolve({ data: [o], count: 1, error: falhar ? {} : null })
+          : k === 'maybeSingle'
+          ? async () => ({ data: o, error: falhar ? {} : null })
           : () => query,
     }
   );

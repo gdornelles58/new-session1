@@ -21,7 +21,7 @@ window.Engates = function (A) {
     flange: 'flange', flanges: 'flange', cilindro: 'cilindro', cilindros: 'cilindro', engrenagem: 'engrenag', engrenagens: 'engrenag',
     macho: 'macho', femea: 'femea', 'fêmea': 'femea', npt: 'npt', bsp: 'bsp', unf: 'unf', orfs: 'orfs', trw: 'trw',
   };
-  const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[”″“"]/g, '"').replace(/\s+/g, ' ').trim();
+  const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[”″“"]/g, '"').replace(/×/g, 'x').replace(/\s+/g, ' ').trim();
   const soDig = s => String(s ?? '').replace(/\D/g, '');
 
   function indexar(p) {
@@ -46,11 +46,11 @@ window.Engates = function (A) {
   const PH = '<svg viewBox="0 0 64 40" aria-hidden="true"><rect x="4" y="14" width="22" height="12" rx="2" fill="#cfd6dc"/><rect x="24" y="9" width="16" height="22" rx="3" fill="#9aa6b1"/><rect x="40" y="16" width="20" height="8" rx="4" fill="#cfd6dc"/></svg>';
   const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
   function foto(p) {
-    return p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy" decoding="async">` : PH;
+    return p.imagem ? `<button type="button" class="foto-ver" data-ver-foto aria-label="Ampliar foto de ${chama(p)}"><img src="${esc(p.imagem)}" alt="" loading="lazy" decoding="async"></button>` : PH;
   }
   function fotosComVolta(root) {
     root.querySelectorAll('.eg-foto img').forEach(img => {
-      const volta = () => { img.parentNode.innerHTML = PH; };
+      const volta = () => { img.closest('.eg-foto').innerHTML = PH; };
       if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
     });
   }
@@ -105,6 +105,7 @@ window.Engates = function (A) {
       if (campo && sel.has(id)) { if (campo !== document.activeElement) campo.value = sel.get(id); return; }
       el.innerHTML = stepper(p);
       if (foco) (el.querySelector(foco.m ? '[data-p]' : '[data-v]') || el.querySelector('[data-p]')).focus();
+      if (foco && !foco.m) el.querySelector('[data-v]')?.select(); // digitar troca o 1
     });
   }
   function totais() {
@@ -117,6 +118,7 @@ window.Engates = function (A) {
     A.salvar([...sel].filter(([, q]) => Pedidos.qtd(q)));
     for (const id of ['egVer', 'egEnviar']) if ($(id)) $(id).disabled = invalida() || !t.itens;
     if ($('egBarra')) show($('egBarra'), t.itens > 0);
+    $('egLimpar').hidden = !t.itens;
     $('egTot').innerHTML = `<span></span> ${t.pecas === 1 ? 'peça' : 'peças'}`;
     Mov.numero($('egTot').firstChild, t.pecas, 'egTot');
     $('egTot2').textContent = t.itens + (t.itens === 1 ? ' item' : ' itens'); $('egTot2').parentNode.classList.remove('erro');
@@ -164,17 +166,22 @@ window.Engates = function (A) {
   $('egCats').addEventListener('click', e => {
     const b = e.target.closest('[data-c]'); if (!b) return;
     filtro = b.dataset.c; desenharPilulas(); desenharGrade();
-    b.scrollIntoView?.({ inline: 'center', block: 'nearest' });
+    const nova = $('egCats').querySelector(`[data-c="${CSS.escape(filtro)}"]`);
+    nova?.focus({ preventScroll: true });
+    nova?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
   });
   const cliqueQtd = e => {
     const fv=e.target.closest('[data-fav]');
     if(fv){
-      const id=fv.dataset.fav;A.fav('eg:'+id,true);desenharPilulas();
-      if(filtro==='Favoritos')desenharGrade();
+      const id=fv.dataset.fav,pos=[...$('egGrade').querySelectorAll('[data-fav]')].indexOf(fv);A.fav('eg:'+id,true);desenharPilulas();
+      if(filtro==='Favoritos'){
+        desenharGrade();
+        const l=$('egGrade').querySelectorAll('[data-fav]');(l[Math.min(Math.max(pos,0),l.length-1)]||$('egCats').querySelector('[aria-pressed="true"]'))?.focus();
+      }
       document.querySelectorAll(`#v-engates [data-fav="${CSS.escape(id)}"]`).forEach(b=>b.setAttribute('aria-pressed',String(A.fav('eg:'+id))));
       return;
     }
-    if(e.target.closest('.eg-foto img'))return Operacao.ampliar(e.target.src);
+    const ver = e.target.closest('[data-ver-foto]'); if (ver) return Operacao.ampliar(ver.firstChild.src);
     const p = e.target.closest('[data-p]'), m = e.target.closest('[data-m]');
     if (p) { const havia = sel.has(p.dataset.p); mudar(p.dataset.p, (sel.get(p.dataset.p) || 0) + 1); if (havia) Mov.somou?.(linhaDo(p.dataset.p)); }
     else if (m) mudar(m.dataset.m, (sel.get(m.dataset.m) || 0) - 1);
@@ -209,12 +216,14 @@ window.Engates = function (A) {
   async function identificar(input) {
     const file = input.files && input.files[0]; input.value = '';
     if (!file || !CAT) return;const token=++leitura;
-    const box = $('egIa'); show(box, true); box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const box = $('egIa'); show(box, true);
+    box.style.scrollMarginTop = document.querySelector('#v-engates .eg-topo').offsetHeight + 8 + 'px'; // a busca fica presa no alto
+    box.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     $('egIaLista').innerHTML = ''; msg($('egIaMsg'), 'Analisando a foto…', 'warn');
     try {
       const f = await window.prepararFoto(file);if(token!==leitura)return;
-      $('egIaFoto').onclick=()=>Operacao.ampliar('data:image/jpeg;base64,'+f.b64);
-      $('egIaFoto').innerHTML = `<img src="${f.thumb}" alt="Foto enviada">`;
+      $('egIaFoto').innerHTML = `<button type="button" class="foto-ver" aria-label="Ampliar a foto enviada"><img src="${f.thumb}" alt=""></button>`;
+      $('egIaFoto').firstChild.onclick = () => Operacao.ampliar('data:image/jpeg;base64,' + f.b64);
       const { data, error } = await sb.functions.invoke('ler-foto', { body: { imagem: f.b64, tipo: 'image/jpeg', modo: 'engates' } });
       if(token!==leitura)return;
       if (error) { let t = 'Não foi possível analisar a foto.'; try { t = (await error.context.json()).erro || t; } catch {} throw new Error(t); }
@@ -292,6 +301,12 @@ window.Engates = function (A) {
   if ($('egEnviar')) $('egEnviar').onclick = revisar;
   if ($('egRevVoltar')) $('egRevVoltar').onclick = () => A.voltar();
   $('egObs').oninput = barra;
+  $('egLimpar').onclick = async () => {
+    const t = totais();
+    if (!await Mov.confirmar(`Limpar este pedido?\n${t.itens === 1 ? 'O item' : 'Os ' + t.itens + ' itens'} e a observação saem do rascunho.`, { ok: 'Limpar pedido', perigo: true })) return;
+    const ids = [...sel.keys()]; removido = null; sel.clear(); $('egObs').value = '';
+    ids.forEach(atualizarAcoes); desenharPedido(); barra(); $('egBusca').focus({ preventScroll: true });
+  };
   return {
     open: openEngates,
     reset() {

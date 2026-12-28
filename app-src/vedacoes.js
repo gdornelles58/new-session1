@@ -199,7 +199,7 @@ window.Vedacoes = (A) => {
     if (esp.conferir) {
       // Sem motivo escrito, o motivo é o que de fato ficou em branco.
       esp.duvida = Itens.limpo(val(form, 'duvida'), Itens.TXT.duvida) || (!esp.ref && falta.length ? 'falta ' + falta.map((f) => f[2]).join(', ') : '');
-      if (!esp.ref && !esp.perfil && !esp.di && !esp.de) falha('ref', 'Informe a referência, o perfil ou um diâmetro.', { falta: true });
+      if (!esp.ref && !esp.perfil && !esp.di && !esp.de && !val(form, 'duvida').trim()) falha('duvida', 'Escreva o que você sabe dela: marca, medida aproximada, onde é usada.', { falta: true });
       else if (!esp.duvida) falha('duvida', 'Escreva o que falta conferir.', { falta: true });
     } else if (!esp.ref) {
       // Ficha vazia: um recado só. Começada: cada campo diz o que falta e o primeiro oferece A conferir.

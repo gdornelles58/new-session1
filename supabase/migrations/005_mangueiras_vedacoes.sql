@@ -91,7 +91,9 @@ begin
   if p_categoria = 'mangueiras' then
     if e->>'forma' is null or e->>'forma' not in ('corte','montada') then return 'escolha metro cortado ou mangueira montada.'; end if;
     if jsonb_typeof(e->'comp_mm') is distinct from 'number' or e->>'comp_mm' !~ '^[1-9][0-9]{0,6}$' then return 'informe o comprimento.'; end if;
-    if coalesce(e->>'ref','') = '' and coalesce(e->>'familia','') = '' then return 'informe a referência ou a família da mangueira.'; end if;
+    if coalesce(e->>'ref','') = '' and coalesce(e->>'familia','') = '' and not (conferir and coalesce(e->>'duvida','') <> '') then
+      return 'informe a referência ou a família da mangueira, ou marque A conferir e escreva a dúvida.';
+    end if;
     if jsonb_typeof(e->'angulo') <> 'null' and (e->>'forma' <> 'montada' or jsonb_typeof(e->'angulo') <> 'number'
         or e->>'angulo' !~ '^(0|[1-9][0-9]?|[12][0-9][0-9]|3[0-5][0-9])$') then
       return 'use um ângulo inteiro de 0 a 359, só em mangueira montada.';
@@ -112,8 +114,9 @@ begin
   end loop;
   di := public.medida_valor(e->>'di', un);
   de := public.medida_valor(e->>'de', un);
-  if coalesce(e->>'ref','') = '' and coalesce(e->>'perfil','') = '' and di is null and de is null then
-    return 'informe a referência, o perfil ou as medidas.';
+  if coalesce(e->>'ref','') = '' and coalesce(e->>'perfil','') = '' and di is null and de is null
+     and not (conferir and coalesce(e->>'duvida','') <> '') then
+    return 'informe a referência, o perfil ou as medidas, ou marque A conferir e escreva a dúvida.';
   end if;
   if di >= de then return 'o diâmetro interno precisa ser menor que o externo.'; end if;
   if not conferir and coalesce(e->>'ref','') = ''

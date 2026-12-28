@@ -111,7 +111,7 @@
           <button type="button" class="rm" data-rm aria-label="Remover esta peça da lista">Remover</button></div>`;
         list.appendChild(el);
       }
-      el.querySelector('[data-img]').innerHTML = it.thumb ? `<img src="${it.thumb}" alt="Foto do terminal">` : `<div class="noimg">${it.file ? 'Preparando' : 'Sem foto'}</div>`;
+      el.querySelector('[data-img]').innerHTML = it.thumb ? `<button type="button" class="foto-ver" data-ver-foto aria-label="Ampliar foto do terminal"><img src="${it.thumb}" alt=""></button>` : `<div class="noimg">${it.file ? 'Preparando' : 'Sem foto'}</div>`;
       const [k, t] = status(it); const st = el.querySelector('[data-st]'); st.className = 'st ' + k; st.innerHTML = t;
       const cod = el.querySelector('[data-cod]'); if (document.activeElement !== cod) cod.value = it.codigo;
       el.querySelector('[data-cv]').innerHTML = convHtml(it);
@@ -150,7 +150,8 @@
         q.value = v || ''; if (it) it.qtd = q.value; foot(); return;
       }
       if (!e.target.closest('[data-rm]')) return; const el = e.target.closest('.lote-item');
-      const i = items.findIndex(x => x.id == el.dataset.id); if(i>=0){vistas.delete(items[i].chave);items.splice(i,1)} el.remove(); foot();
+      const i = items.findIndex(x => x.id == el.dataset.id); if(i>=0){vistas.delete(items[i].chave);items.splice(i,1)}
+      const vizinho = el.nextElementSibling || el.previousElementSibling; el.remove(); foot(); (vizinho?.querySelector('[data-rm]') || $('[data-man]')).focus();
     });
     $('[data-cam]').onchange = e => { addFiles(e.target.files); barras=false; e.target.value = ''; };
     $('[data-cam]').oncancel=()=>{barras=false};
@@ -161,6 +162,7 @@
     drop.ondragleave = () => drop.classList.remove('over');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
     $('[data-barras]').onclick = () => { barras = true; $('[data-cam]').click(); };
+    function focar() { const it = items.find(x => !pronto(x)) || items[0]; const el = it && list.querySelector(`[data-id="${it.id}"]`); if (el) (el.querySelector(convert(it.codigo)?.err || !it.codigo ? '[data-cod]' : '[data-qtd]')).focus(); }
     let perguntando = false;
     $('[data-addall]').onclick = adicionar;
     // Devolve true quando os itens prontos entraram no pedido.
@@ -176,20 +178,22 @@
         if ((incerta(it) || !r.noCatalogo) && !await Mov.confirmar('Adicionar ' + r.forn + ' (' + it.qtd + ' un.)?\n' + (!r.noCatalogo ? 'Medida fora do catálogo. ' : '') + (incerta(it) ? 'Leitura com baixa confiança. ' : '') + 'Confira a peça antes de adicionar.', { ok: 'Conferi, adicionar' })) return false;
       }
       if (v.some(it => !items.includes(it) || !pronto(it))) return false;
+      const tinhaFoco = root.contains(document.activeElement) && (document.activeElement.matches('[data-addall]') || v.some(it => document.activeElement.closest(`[data-id="${it.id}"]`)));
       if (!onAdd(v.map(it => { const r = convert(it.codigo); return { nosso: r.nosso, forn: r.forn, desc: r.desc, qtd: Pedidos.qtd(it.qtd) }; }), v.map(it => it.thumb))) return false;
       // Entrou no pedido: sai da lista na hora, antes de qualquer outra pergunta.
       for (const it of v) { items.splice(items.indexOf(it), 1); list.querySelector(`[data-id="${it.id}"]`)?.remove(); }
       if (!items.length) vistas.clear();
       foot();
+      if (tinhaFoco || document.activeElement === document.body) { if (items.length) focar(); else $('[data-cam]').focus(); }
       for (const it of v) if (!it.barras && it.info?.codigo && it.info.codigo !== it.codigo) { try { corrigir(it.info, it.codigo); } catch {} }
       const da = sessao;
       for (const it of v) if (it.barra && it.editado && it.codigo !== it.barra && await Mov.confirmar('Lembrar este código de barras?\nNas próximas leituras neste aparelho, ' + it.barra + ' vai virar ' + it.codigo + '.', { ok: 'Lembrar' }) && da === sessao) { try { associar(it.barra, it.codigo); } catch {} }
       return true;
     }
     function esvaziar() { vistas.clear(); barras = false; items.length = 0; list.innerHTML = ''; foot(); }
-    $('[data-clear]').onclick = async () => { if (items.length < 2 || await Mov.confirmar(`Limpar a lista?\n${items.length} peças ainda não entraram no pedido e serão tiradas da lista.`, { ok: 'Limpar lista', perigo: true })) esvaziar(); };
+    $('[data-clear]').onclick = async () => { if (items.length < 2 || await Mov.confirmar(`Limpar a lista?\n${items.length} itens ainda não entraram no pedido e serão tiradas da lista.`, { ok: 'Limpar lista', perigo: true })) esvaziar(); };
     list.addEventListener('click',e=>{
-      if(!e.target.matches('[data-img] img'))return;
+      if(!e.target.closest('[data-ver-foto]'))return;
       const it=items.find(x=>x.id==e.target.closest('[data-id]').dataset.id);
       if(it?.foto)Operacao.ampliar('data:image/jpeg;base64,'+it.foto.b64);
     });
@@ -201,7 +205,7 @@
       manual(codigo) { manual(codigo).focus(); list.lastElementChild.scrollIntoView({ block: 'nearest' }); },
       // O que está na lista e ainda não entrou no pedido.
       pendentes: () => ({ total: items.length, prontos: validos().length, lendo: items.filter(lendo).length, fotos: items.filter(it => it.file || it.foto).length }),
-      focar() { const it = items.find(x => !pronto(x)) || items[0]; const el = it && list.querySelector(`[data-id="${it.id}"]`); if (el) (el.querySelector(convert(it.codigo)?.err || !it.codigo ? '[data-cod]' : '[data-qtd]')).focus(); },
+      focar,
       // Códigos e quantidades sobrevivem ao fechar o app; as fotos não.
       soltos: () => items.filter(it => String(it.codigo).trim()).map(it => ({ codigo: String(it.codigo), qtd: String(it.qtd ?? '') })),
       restaurar(v) { for (const x of Array.isArray(v) ? v : []) if (x && typeof x.codigo === 'string') manual(x.codigo.slice(0, 60), String(x.qtd ?? '').slice(0, 6)); },

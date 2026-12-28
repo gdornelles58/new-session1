@@ -161,8 +161,10 @@ test('fila cortada no meio: recupera os inteiros, guarda o texto original e avis
   const cortado = '[' + um + ',{"p_usuario":"ana","p_categoria":"terminais","p_itens":[{"forn":"B","qt';
   const w = aparelho({ 'dorneles:fila:ana': cortado }), f = abrir(w, servidor());
   assert.equal(f.ler().map((x) => x.p_chave).join(), 'k1');
-  assert.match(f.danos(), /1 pedido foi recuperado/);
-  assert.equal(f.avisos.length, 1);
+  assert.match(f.danos(), /Outro pedido foi recuperado/);
+  assert.match(abrir(w, servidor()).danos(), /danificado/, 'o recado sobrevive a fechar o app');
+  f.danosVistos();
+  assert.equal(f.danos(), '');
   assert.deepEqual(JSON.parse(w.localStorage.getItem('dorneles:fila-danificada:ana')), [cortado]);
   f.incluir('terminais', [peca('C')], '');
   assert.equal(f.ler().length, 2);
@@ -235,4 +237,37 @@ test('fila da 1.4.0 passa para o formato novo sem perder, repetir nem trocar a o
   await g.sincronizar();
   assert.equal(s.chamadas.map((x) => x.p_itens[0].forn).join(), 'P1,P3,P4');
   assert.equal(g.ler().map((x) => x.p_chave).join(), 'k2');
+});
+
+test('lista antiga danificada não entra em ciclo quando a tela relê a fila a cada aviso', async () => {
+  const bom = { p_usuario: 'ana', p_categoria: 'terminais', p_itens: [peca('A')], p_obs: '', p_chave: 'k1' };
+  for (const texto of [JSON.stringify([null, bom]), '[' + JSON.stringify(bom) + ',{"p_us', 'lixo total']) {
+    const w = aparelho({ 'dorneles:fila:ana': texto }), s = servidor();
+    let telas = 0;
+    const f = w.Pedidos.fila(s, 'ana', () => true, () => { if (++telas > 50) throw Error('ciclo'); f.resumo(); f.ler(); }, () => {});
+    f.ler();
+    await f.sincronizar();
+    assert.equal(s.gravados.size, texto === 'lixo total' ? 0 : 1, texto);
+    assert.match(f.danos(), /danificado/);
+  }
+});
+test('descartar vale também para o pedido que ficou na lista antiga por falta de espaço', async () => {
+  const p = (k) => ({ p_usuario: 'ana', p_categoria: 'terminais', p_itens: [peca(k)], p_obs: '', p_chave: k });
+  const w = aparelho({ 'dorneles:fila:ana': JSON.stringify([p('k1'), p('k2')]) }), original = w.Storage.prototype.setItem;
+  w.Storage.prototype.setItem = function (k, v) { if (k.startsWith('dorneles:fila:ana:')) throw Error('cheio'); original.call(this, k, v); };
+  const s = servidor(), f = abrir(w, s);
+  assert.equal(f.ler().length, 2);
+  f.remover('k1');
+  assert.equal(f.ler().map((x) => x.p_chave).join(), 'k2');
+  await f.sincronizar();
+  assert.deepEqual([...s.gravados.keys()], ['k2']);
+  assert.equal(f.ler().length, 0);
+});
+test('só fica em dúvida o envio sem resposta clara', async () => {
+  const clara = { error: { code: 'XX000', message: 'erro' }, status: 500 };
+  for (const [r, duvida] of [[REDE, true], [clara, false]]) {
+    const f = abrir(aparelho(), servidor(() => r)), k = f.incluir('terminais', [peca('A')], '');
+    await f.sincronizar();
+    assert.equal(f.incerto(k), duvida);
+  }
 });

@@ -43,10 +43,11 @@ window.Pedidos = (() => {
     !!x && typeof x.p_chave === 'string' && typeof x.p_categoria === 'string' && Array.isArray(x.p_itens) && x.p_itens.every((i) => i && typeof i === 'object');
 
   // Resposta do servidor -> { texto, final: não adianta repetir, parar: vale para todos os envios }
+  // `mudo`: não houve resposta clara, então o servidor pode ter gravado.
   function motivo({ error, status } = {}, cat) {
     const code = error?.code || '',
       txt = error?.message || '';
-    if (!code && !(status >= 400)) return { texto: 'Sem resposta do servidor. Tentamos de novo em seguida.', parar: true };
+    if (!code && !(status >= 400)) return { texto: 'Sem resposta do servidor. Tentamos de novo em seguida.', parar: true, mudo: true };
     if (status === 401 || /^PGRST30\d$/.test(code)) return { texto: 'A sessão terminou. Entre de novo para enviar.', parar: true };
     if (code === '42501' || /não liberada|não foi liberada/.test(txt))
       return { texto: 'Sua conta está sem liberação para pedir. Fale com o administrador.', parar: true };
@@ -57,12 +58,13 @@ window.Pedidos = (() => {
     if (code === '22023') return { texto: txt, final: true };
     if (code === 'P0001' && txt === 'Confira os itens') return { texto: 'Confira os códigos e as quantidades.', final: true };
     if (/^(22|23)/.test(code) || [400, 413, 422].includes(status)) return { texto: 'O servidor não aceitou os dados deste pedido.', final: true };
-    return { texto: 'O servidor não conseguiu gravar agora. Tentamos de novo em seguida.', parar: [429, 502, 503, 504].includes(status) };
+    return { texto: 'O servidor não conseguiu gravar agora. Tentamos de novo em seguida.', parar: [429, 502, 503, 504].includes(status), mudo: !code };
   }
 
   function fila(sb, uid, atual, aviso, feito, { limite = 20000 } = {}) {
     const chave = 'dorneles:fila:' + uid,
-      copia = 'dorneles:fila-danificada:' + uid;
+      copia = 'dorneles:fila-danificada:' + uid,
+      recado = 'dorneles:fila-aviso:' + uid; // fica até a pessoa dizer que leu
     const erros = new Map(), // p_chave -> texto da última falha
       falhas = new Map(), // p_chave -> quantas vezes falhou, para não segurar os outros
       prontos = new Set(); // recebidos pelo servidor, mesmo que o aparelho não deixe apagar da fila
@@ -86,7 +88,14 @@ window.Pedidos = (() => {
     }
     function apagar(k) {
       localStorage.removeItem(gaveta(k));
-      if (localStorage.getItem(gaveta(k)) !== null) throw semEspaco();
+      // Sem espaço para mudar de formato, o pedido ainda está na lista antiga: sai dela também.
+      const texto = localStorage.getItem(chave);
+      if (texto?.includes(k)) {
+        const resto = listaAntiga(texto).bons.filter((x) => x.p_chave !== k);
+        if (resto.length) localStorage.setItem(chave, JSON.stringify(resto));
+        else localStorage.removeItem(chave);
+      }
+      if (localStorage.getItem(gaveta(k)) !== null || localStorage.getItem(chave)?.includes(k)) throw semEspaco();
     }
     // Aproveita os envios completos de um texto cortado no meio.
     function aproveitar(texto) {
@@ -97,12 +106,30 @@ window.Pedidos = (() => {
         } catch {}
       return [];
     }
-    // Guarda à parte o texto original do que não deu para ler inteiro.
+    function listaAntiga(texto) {
+      let v;
+      try {
+        v = JSON.parse(texto);
+      } catch {}
+      const bons = (Array.isArray(v) ? v : aproveitar(texto)).filter(valido);
+      return { bons, inteira: Array.isArray(v) && bons.length === v.length };
+    }
+    // Guarda à parte o texto original do que não deu para ler inteiro. Só anota o recado:
+    // avisar daqui redesenha a tela, que lê a fila de novo e volta para cá sem parar.
     function separar(texto, bons) {
-      const antigas = JSON.parse(localStorage.getItem(copia) || '[]');
+      let antigas = [];
+      try {
+        antigas = JSON.parse(localStorage.getItem(copia) || '[]');
+      } catch {}
+      if (!Array.isArray(antigas)) antigas = [];
+      danos =
+        'Um pedido guardado neste aparelho estava danificado e pode não ter sido enviado. ' +
+        (bons === 1 ? 'Outro pedido foi recuperado. ' : bons ? `Outros ${bons} pedidos foram recuperados. ` : '') +
+        'Confira na lista de pedidos se falta algum.';
+      try {
+        localStorage.setItem(recado, danos);
+      } catch {}
       if (!antigas.includes(texto)) localStorage.setItem(copia, JSON.stringify([...antigas, texto].slice(-5)));
-      danos = 'Parte dos envios guardados neste aparelho estava danificada. ' + (bons === 1 ? '1 pedido foi recuperado.' : bons + ' pedidos foram recuperados.') + ' Confira se falta algum.';
-      aviso(danos);
     }
     // Lista única das versões 1.4.0 e anteriores: cada pedido vai para a sua gaveta antes de a lista sair.
     // Sem espaço para mudar agora, ela fica onde está e os pedidos dela continuam valendo.
@@ -112,13 +139,9 @@ window.Pedidos = (() => {
         texto = localStorage.getItem(chave);
       } catch {}
       if (texto === null) return [];
-      let v;
+      const { bons, inteira } = listaAntiga(texto);
       try {
-        v = JSON.parse(texto);
-      } catch {}
-      const bons = (Array.isArray(v) ? v : aproveitar(texto)).filter(valido);
-      try {
-        if (!Array.isArray(v) || bons.length !== v.length) separar(texto, bons.length);
+        if (!inteira) separar(texto, bons.length);
         bons.forEach((x, n) => {
           if (localStorage.getItem(gaveta(x.p_chave)) === null) gravar({ ...x, em: x.em || n + 1 });
         });
@@ -188,8 +211,10 @@ window.Pedidos = (() => {
           .sort((a, b) => (falhas.get(a.p_chave) || 0) - (falhas.get(b.p_chave) || 0))[0];
         if (!item || (!forcar && !navigator.onLine)) break;
         vistos.add(item.p_chave);
+        // Marca antes de enviar: se o app fechar no meio, ninguém sabe se o servidor gravou.
+        const primeira = !item.tentado;
         try {
-          if (!item.tentado) mudar(item.p_chave, { tentado: 1 });
+          if (primeira) mudar(item.p_chave, { tentado: 1 });
         } catch {}
         enviando = item.p_chave;
         aviso(resumo());
@@ -214,10 +239,11 @@ window.Pedidos = (() => {
         if (m.final) m.texto = validar(item.p_itens, item.p_categoria) || m.texto;
         falhas.set(item.p_chave, (falhas.get(item.p_chave) || 0) + 1);
         erros.set(item.p_chave, m.texto);
-        if (m.final)
-          try {
-            mudar(item.p_chave, { recusado: m.texto, tentado: 0 });
-          } catch {}
+        // Resposta clara na primeira tentativa: o servidor não gravou, não há dúvida.
+        try {
+          if (m.final) mudar(item.p_chave, { recusado: m.texto, tentado: 0 });
+          else if (primeira && !m.mudo) mudar(item.p_chave, { tentado: 0 });
+        } catch {}
         if (!atual()) return;
         if (m.parar) break;
       }
@@ -327,7 +353,17 @@ window.Pedidos = (() => {
       erro: (k) => achar(k)?.recusado || erros.get(k) || '',
       // Já houve tentativa sem resposta: o servidor pode ter gravado. Avise antes de descartar.
       incerto: (k) => !!achar(k)?.tentado,
-      danos: () => danos,
+      danos() {
+        try {
+          return localStorage.getItem(recado) || danos;
+        } catch {
+          return danos;
+        }
+      },
+      danosVistos() {
+        danos = '';
+        localStorage.removeItem(recado);
+      },
     };
   }
   return { qtd, validar, consolidar, estados, data, fila };

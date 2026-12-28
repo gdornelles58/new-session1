@@ -273,3 +273,22 @@ test('terminal curvo muda a explicação de onde medir e o desenho', () => {
   t.por('forma', 'corte');
   assert.equal(t.q('[data-medir]').hidden, true);
 });
+
+test('sem referência nem norma: segue como A conferir, com o que a pessoa escreveu', () => {
+  const t = nova();
+  t.preencher({ bitola: '3/8', comp: '2' });
+  t.adicionar();
+  assert.match(t.q('[data-erro="ref"]').textContent, /ou marque A conferir/);
+  t.por('conferir', true);
+  t.adicionar();
+  assert.equal(t.itens().length, 0, 'sem nada escrito ninguém sabe o que comprar');
+  assert.equal(t.foco().name, 'duvida');
+  t.por('duvida', 'mangueira preta do cliente');
+  t.adicionar();
+  assert.deepEqual([t.itens()[0].esp.conferir, t.itens()[0].esp.duvida], [true, 'mangueira preta do cliente; referência e norma não informadas']);
+});
+test('fração que não existe em mangueira pede conferência', () => {
+  const t = nova();
+  t.preencher({ ref: 'X', bitola: '7/9', comp: '1' });
+  assert.match(t.aviso('bitola'), /não é uma fração comum/);
+});

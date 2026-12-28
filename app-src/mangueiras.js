@@ -30,8 +30,9 @@ window.Mangueiras = (A) => {
     if (m) {
       const [i, a, b] = [Number(m[1] || 0), Number(m[2]), Number(m[3])];
       if (!a || !b || a >= b) return { texto: s, erro: 'Fração inválida. Exemplo: 1/2 ou 1 1/4.' };
-      const traco = ((i * b + a) * 16) / b;
-      return { texto: (i ? i + ' ' : '') + a + '/' + b + '"', traco: !fora && Number.isInteger(traco) ? traco : null };
+      const traco = ((i * b + a) * 16) / b, texto = (i ? i + ' ' : '') + a + '/' + b + '"';
+      if (![2, 4, 8, 16, 32].includes(b)) return { texto, traco: null, motivo: `bitola ${texto} fora do comum`, duvida: `${texto} não é uma fração comum em mangueira. Confira a bitola.` };
+      return { texto, traco: !fora && Number.isInteger(traco) ? traco : null };
     }
     if ((m = s.match(/^(\d{1,2})\s?(?:"|pol\.?)$/i)) && Number(m[1])) return { texto: Number(m[1]) + '"', traco: fora ? null : Number(m[1]) * 16 };
     if ((m = s.match(/^(?:-|#|tra[cç]o\s?)\s?(\d{1,2})$/i)) && Number(m[1])) return { texto: '-' + doisDig(Number(m[1])), traco: fora ? null : Number(m[1]) };
@@ -83,7 +84,7 @@ window.Mangueiras = (A) => {
   }
 
   // Motivos que a própria tela sabe dizer; saem do texto quando o item volta para a ficha.
-  const FALTA = { bitola: 'bitola não informada', lado_a: 'terminal do lado A não informado', lado_b: 'terminal do lado B não informado' };
+  const FALTA = { ref: 'referência e norma não informadas', bitola: 'bitola não informada', lado_a: 'terminal do lado A não informado', lado_b: 'terminal do lado B não informado' };
   const semFaltas = (t) =>
     String(t || '')
       .split('; ')
@@ -177,10 +178,10 @@ window.Mangueiras = (A) => {
         b = m ? lerLado(el(form, 'lado_b').value) : { texto: '' },
         curvas = m && a.curva && b.curva, // orientação só existe entre duas curvas
         angulo = m ? val(form, 'angulo', 3) : '';
-      if (!ref && !familia) erros.push({ campo: 'ref', falta: true, texto: 'Informe a referência ou a norma da mangueira.' });
+      if (!ref && !familia && !conferir) erros.push({ campo: 'ref', falta: true, marcar: 'conferir', texto: 'Informe a referência ou a norma, ou marque A conferir.' });
       if (bit.erro) erros.push({ campo: 'bitola', texto: bit.erro });
       else if (!bit.texto && !conferir) erros.push({ campo: 'bitola', falta: true, marcar: 'conferir', texto: 'Informe a bitola ou marque A conferir.' });
-      if (bit.duvida) avisos.push({ campo: 'bitola', motivo: `bitola escrita só como ${bit.texto}`, texto: bit.duvida });
+      if (bit.duvida) avisos.push({ campo: 'bitola', motivo: bit.motivo || `bitola escrita só como ${bit.texto}`, texto: bit.duvida });
       else if (bit.traco) avisos.push({ campo: 'bitola', tipo: 'info', texto: bit.texto.startsWith('-') ? `Traço ${doisDig(bit.traco)} é ${polegada(bit.traco)}` : `${bit.texto} é traço ${doisDig(bit.traco)}` });
       if (comp.erro) erros.push({ campo: 'comp', falta: !val(form, 'comp'), texto: comp.erro });
       else if (un === 'm' && comp.mm >= 100000) avisos.push({ campo: 'comp', motivo: `${Itens.metros(comp.mm)} em cada ${m ? 'peça' : 'corte'}`, texto: `São ${Itens.metros(comp.mm)} em cada ${m ? 'peça' : 'corte'}. Se a medida está em milímetros, troque a unidade.` });
@@ -193,9 +194,11 @@ window.Mangueiras = (A) => {
         if (angulo && curvas && !(/^\d{1,3}$/.test(angulo) && Number(angulo) <= 359)) erros.push({ campo: 'angulo', texto: 'Use graus inteiros de 0 a 359.' });
         else if (!angulo && curvas) avisos.push({ campo: 'angulo', motivo: 'orientação entre as curvas não informada', texto: 'Os dois terminais são curvos. Informe a orientação.' });
       }
-      const faltas = conferir ? [!bit.texto && FALTA.bitola, m && !a.texto && FALTA.lado_a, m && !b.texto && FALTA.lado_b].filter(Boolean) : [],
+      const faltas = conferir ? [!ref && !familia && FALTA.ref, !bit.texto && FALTA.bitola, m && !a.texto && FALTA.lado_a, m && !b.texto && FALTA.lado_b].filter(Boolean) : [],
         escrita = conferir ? val(form, 'duvida', 120) : '';
-      if (conferir && !escrita && !faltas.length) erros.push({ campo: 'duvida', falta: true, texto: 'Escreva o que precisa ser conferido.' });
+      // Sem referência nem norma, quem compra só tem o que a pessoa escrever.
+      if (conferir && !escrita && !ref && !familia) erros.push({ campo: 'duvida', falta: true, texto: 'Escreva o que você sabe dela: marca, cor, onde é usada.' });
+      else if (conferir && !escrita && !faltas.length) erros.push({ campo: 'duvida', falta: true, texto: 'Escreva o que precisa ser conferido.' });
       let efeito = '';
       if (comp.mm && qtd) {
         const [cada, total] = Itens.quantidade('mangueiras', { qtd, esp: { forma: m ? 'montada' : 'corte', comp_mm: comp.mm } }).split(' · ');

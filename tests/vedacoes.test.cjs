@@ -140,7 +140,11 @@ test('formulário vazio e quantidade inválida', () => {
   assert.equal(t.ler().item, null);
   assert.equal(t.ler().efeito, '');
   t.por('conferir', true);
-  assert.deepEqual(erros(t.ler()), ['ref']);
+  assert.deepEqual(erros(t.ler()), ['duvida']);
+  t.por('duvida', 'igual à amostra do balcão');
+  t.por('qtd', '1');
+  assert.equal(t.ler().item.esp.duvida, 'igual à amostra do balcão');
+  t.por('duvida', '');
   t.por('conferir', false);
   t.encher(GAXETA);
   for (const v of ['', '0', '-1', '1,5', '2e3', '1000000', 'abc']) {

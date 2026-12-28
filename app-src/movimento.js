@@ -235,12 +235,20 @@ window.Mov = (() => {
     pilha.append(el);
     el._desde = Date.now();
     el._acao = !!acao;
+    const origem = document.activeElement;
     void el.offsetWidth;
     el.classList.add('aberto');
+    desviar();
     let relogio;
     const fechar = () => {
       clearTimeout(relogio);
       el.classList.remove('aberto');
+      // Quem usou o aviso pelo teclado volta para onde estava, ou para o título da tela.
+      if (el.contains(document.activeElement)) {
+        const volta = origem?.isConnected && origem !== document.body && !pilha.contains(origem) ? origem : [...document.querySelectorAll('main h1, main h2[tabindex]')].find((x) => x.getClientRects().length);
+        if (volta?.matches('h1, h2')) volta.tabIndex = -1;
+        volta?.focus({ preventScroll: true });
+      }
       setTimeout(() => el.remove(), 260);
     };
     const contar = () => {
@@ -278,9 +286,27 @@ window.Mov = (() => {
     return fechar;
   }
 
+  // O aviso nunca cobre o campo ou o botão em uso: se cobriria, vai para o alto da tela.
+  function desviar() {
+    if (!pilha?.children.length) return;
+    pilha.classList.remove('no-alto');
+    const a = document.activeElement;
+    if (!a || a === document.body || pilha.contains(a)) return;
+    const c = (a.closest('.campo, .qtd-step') || a).getBoundingClientRect(),
+      p = pilha.getBoundingClientRect();
+    if (c.height < innerHeight / 2 && c.bottom > p.top - 24 && c.top < p.bottom + 12 && c.right > p.left && c.left < p.right) pilha.classList.add('no-alto');
+  }
+  let desvio = 0;
+  const desviarJa = () => {
+    if (window.requestAnimationFrame && pilha?.children.length && !desvio) desvio = requestAnimationFrame(() => ((desvio = 0), desviar()));
+  };
+  document.addEventListener('focusin', desviarJa);
+  document.addEventListener('scroll', desviarJa, { passive: true, capture: true });
+  addEventListener('resize', desviarJa);
+
   // Ao trocar de tela, tira os avisos da tarefa anterior. Fica o que acabou de sair e o que tem ação.
-  function arrumar() {
-    for (const el of pilha?.children || []) if (!el._acao && Date.now() - el._desde > 1200) el._fechar?.();
+  function arrumar(tudo) {
+    for (const el of [...(pilha?.children || [])]) if (tudo || (!el._acao && Date.now() - el._desde > 1200)) el._fechar?.();
   }
 
   /* ---------- pergunta ---------- */

@@ -57,6 +57,18 @@ def arvore():
     return r.hexdigest()
 
 
+def maior_codigo():
+    """Maior versionCode já publicado, também nos manifestos antigos: um recuo pode ter voltado o arquivo."""
+    nome = "dist/atualizacao/android.json"
+    codigos = [json.load(open(os.path.join(RAIZ, nome), encoding="utf-8"))["codigo"]]
+    for c in subprocess.run(["git", "log", "--format=%H", "--", nome], cwd=RAIZ, capture_output=True, text=True).stdout.split():
+        try:
+            codigos.append(json.loads(subprocess.run(["git", "show", f"{c}:{nome}"], cwd=RAIZ, capture_output=True, text=True).stdout)["codigo"])
+        except (ValueError, KeyError):
+            pass  # versão do arquivo que não dá para ler
+    return max(codigos)
+
+
 def resumo(arquivo):
     return hashlib.sha256(open(arquivo, "rb").read()).hexdigest()
 
@@ -97,10 +109,9 @@ def publicar_prontos(v, notas, publicada):
         sys.exit(f"Falta {e.filename}. Rode antes com --teste.")
     if ficha["codigo_fonte"] != arvore():
         sys.exit("O código mudou desde o --teste. Gere e teste de novo antes de publicar.")
-    if (ficha["exe"], ficha["apk"]) != (resumo(exe), resumo(apk)):
+    if (ficha["exe"], ficha["apk"], ficha["sig"]) != (resumo(exe), resumo(apk), resumo(exe + ".sig")):
         sys.exit("Os pacotes em dist-teste/ não são os que o --teste gerou.")
-    publicado = json.load(open(os.path.join(RAIZ, "dist/atualizacao/android.json"), encoding="utf-8"))
-    if ficha["versionCode"] <= publicado["codigo"]:
+    if ficha["versionCode"] <= maior_codigo():
         sys.exit("O versionCode precisa ser maior que o publicado, senão o Android recusa.")
     publicar(v, ficha["versionCode"], notas, publicada, exe, assinatura, apk)
 
@@ -145,6 +156,8 @@ def main():
     codigo = int(re.search(r"versionCode (\d+)", open(gradle).read()).group(1))
     if v != atual:  # versão nova: o Android exige versionCode maior
         codigo += 1
+    # Nunca menor que o publicado, mesmo que o código venha de uma versão antiga.
+    codigo = max(codigo, maior_codigo() + 1)
     # ?v= nos arquivos da interface: o WebView nunca usa CSS/JS antigo depois de atualizar
     idx = os.path.join(RAIZ, "app-src/index.html")
     h = open(idx, encoding="utf-8").read()
@@ -181,7 +194,7 @@ def main():
         shutil.copy(exe, os.path.join(pasta, f"Pedidos-Dorneles-{v}-instalador.exe"))
         shutil.copy(exe + ".sig", os.path.join(pasta, f"Pedidos-Dorneles-{v}-instalador.exe.sig"))
         shutil.copy(apk, os.path.join(pasta, f"Pedidos-Dorneles-{v}.apk"))
-        json.dump({"versao": v, "versionCode": codigo, "codigo_fonte": arvore(), "exe": resumo(exe), "apk": resumo(apk)},
+        json.dump({"versao": v, "versionCode": codigo, "codigo_fonte": arvore(), "exe": resumo(exe), "apk": resumo(apk), "sig": resumo(exe + ".sig")},
                   open(os.path.join(pasta, f"{v}.json"), "w", encoding="utf-8"), indent=2)
         print(f"\nTeste pronto em dist-teste/ (versão {v}, Android versionCode {codigo}). Nada foi publicado.")
         return

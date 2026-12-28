@@ -52,15 +52,10 @@ window.Mesa = (A, ids) => {
   }
   const completa = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const itensDe = (o) => (Array.isArray(o.itens) ? o.itens : []);
-  function curto(cat, i) {
-    if (cat === 'mangueiras' && i.esp?.comp_mm)
-      return i.qtd + ' × ' + Itens.metros(i.esp.comp_mm) + ' de ' + Itens.nome(cat, i).replace(/^Mangueira/, 'mangueira');
-    return i.qtd + ' × ' + (cat === 'engates' ? i.desc || i.forn : Itens.nome(cat, i));
-  }
   function resumo(cat, itens) {
     const mais = itens.length - 1;
     return (
-      `<b class="mesa-cat">${esc(Itens.nomeCategoria(cat))}</b> <span class="mesa-item1">${itens.length ? Itens.tela(curto(cat, itens[0])) : 'sem itens'}</span>` +
+      `<b class="mesa-cat">${esc(Itens.nomeCategoria(cat))}</b> <span class="mesa-item1">${itens.length ? Itens.tela(Itens.curto(cat, itens[0])) : 'sem itens'}</span>` +
       (mais > 0 ? ` <span class="mesa-mais">e mais ${mais} ${mais === 1 ? 'item' : 'itens'}</span>` : '')
     );
   }
@@ -80,18 +75,18 @@ window.Mesa = (A, ids) => {
     </button></li>`;
   }
   const ESPERA = { guardado: 'Aguardando envio', falha: 'Aguardando envio', enviando: 'Enviando', recusado: 'Não enviado' };
-  // Envio que ficou sem resposta e já aparece na lista do servidor: é o mesmo pedido, só falta a confirmação.
+  /* Envio sem resposta e, na lista do servidor, um pedido igual feito agora há pouco. Pode ser ele ou outro
+     igual: só a chave do envio diz, e ela fica no servidor. Então a tela não afirma nada; pede a confirmação já. */
   const mesmos = (cat, a, b) => JSON.stringify(a.map((i) => [Itens.chave(cat, i), Number(i.qtd)])) === JSON.stringify(b.map((i) => [Itens.chave(cat, i), Number(i.qtd)]));
-  const chegou = (p) =>
+  const talvezChegou = (p) =>
     p.tentado &&
     pedidos.find((o) => o.user_id === A.conta()?.uid && o.categoria === p.p_categoria && +new Date(o.criado_em) > (p.em || 0) - 600000 && (o.obs || '') === (p.p_obs || '') && mesmos(o.categoria, itensDe(o), p.p_itens));
   function linhaEspera(p) {
-    const o = chegou(p);
     return `<li class="mesa-item pendente${p.p_chave === aberto ? ' aberto' : ''}" data-id="${esc(p.p_chave)}">
       <button type="button" class="mesa-abrir" data-abrir="${esc(p.p_chave)}" aria-current="${p.p_chave === aberto}">
       <span class="mesa-num">Neste aparelho</span>
       <span class="mesa-resumo">${resumo(p.p_categoria, p.p_itens)}</span>
-      <span class="mesa-marcas"><span class="estado ${p.estado === 'recusado' ? 'recusado' : 'pendente'}">${o ? 'Já chegou, nº ' + esc(numero(o.id)) + '. Confirmando' : ESPERA[p.estado] || ESPERA.guardado}</span></span>
+      <span class="mesa-marcas"><span class="estado ${p.estado === 'recusado' ? 'recusado' : 'pendente'}">${p.incerto && p.estado !== 'recusado' && p.estado !== 'enviando' ? 'Aguardando envio, sem confirmação' : ESPERA[p.estado] || ESPERA.guardado}</span></span>
     </button></li>`;
   }
   const botoes = () => [...lista.querySelectorAll('.mesa-abrir')];
@@ -119,7 +114,7 @@ window.Mesa = (A, ids) => {
         : vazio(f));
     if (antes) botao(antes)?.focus({ preventScroll: true });
     A.marcar?.();
-    if (espera.some(chegou)) A.confirmar?.();
+    if (espera.some(talvezChegou)) A.confirmar?.();
   }
   function navegacao() {
     const ultima = Math.max(1, Math.ceil(total / POR_PAGINA));
@@ -241,7 +236,7 @@ window.Mesa = (A, ids) => {
     return `<button type="button" class="ficha-voltar">Voltar à lista</button>
       <header class="ficha-topo"><h2 id="${ids.ficha}Tit" tabindex="-1">Pedido ${esc(numero(o.id))}</h2>
         <p class="ficha-quem">${ids.admin ? esc(o.autor_nome) + ', ' : ''}${esc(completa(o.criado_em))}${
-          o.editado_em ? `<small>Alterado em ${esc(completa(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</small>` : ''
+          o.editado_em ? ` <small>Alterado em ${esc(completa(o.editado_em))}${o.editado_por ? ' por ' + esc(o.editado_por) : ''}</small>` : ''
         }</p></header>
       <div data-etapas>${etapas(o)}</div>
       ${d ? `<p class="ficha-aviso">${d === 1 ? '1 item a conferir' : d + ' itens a conferir'} antes de comprar.</p>` : ''}
@@ -390,10 +385,50 @@ window.Mesa = (A, ids) => {
       if (p) await A.acoes[acao]?.(p, b);
       return;
     }
-    if (acao === 'copiar') return copiar(o, b);
-    if (acao === 'wa') return A.acoes.wa(o, b);
-    await A.acoes[acao]?.(o, b);
+    if (acao === 'excluir') return A.acoes.excluir(o, b);
+    // O que sai daqui (texto, cópia, edição) parte do pedido como está no servidor, não da tela.
+    Mov.ocupado(b, true);
+    const novo = await releitura(o);
+    if (b.isConnected) Mov.ocupado(b, false);
+    if (!novo) return;
+    const botaoAgora = b.isConnected ? b : ficha.querySelector(`[data-acao="${acao}"]`);
+    if (acao === 'copiar') return copiar(novo, botaoAgora);
+    await A.acoes[acao]?.(novo, botaoAgora);
   });
+  // Pedido atual do servidor. null: foi excluído. Sem resposta: o da tela, com aviso.
+  async function releitura(o) {
+    const conta = A.conta(),
+      { data, error } = await A.reler(o.id);
+    if (conta !== A.conta()) return null;
+    if (error) {
+      Mov.aviso(`Sem resposta do servidor. Usei o pedido como estava às ${hora(lidoEm)}; ele pode ter mudado.`, 'warn');
+      return o;
+    }
+    if (!data) {
+      Mov.aviso(`O pedido ${numero(o.id)} foi excluído.`, 'warn');
+      if (naFicha()) voltarLista();
+      carregar({ pagina: n, discreto: true });
+      return null;
+    }
+    const mudouItens = JSON.stringify([data.itens, data.obs || '']) !== JSON.stringify([o.itens, o.obs || '']);
+    if (JSON.stringify(data) !== JSON.stringify(o)) {
+      const pos = pedidos.findIndex((x) => x.id === o.id);
+      if (pos >= 0) {
+        const foco = ficha.contains(document.activeElement) && document.activeElement.dataset.acao;
+        pedidos[pos] = data;
+        const li = lista.querySelector(`.mesa-item[data-id="${CSS.escape(o.id)}"]`);
+        if (li) {
+          li.outerHTML = linha(data, 1);
+          A.marcar?.();
+        }
+        if (aberto === o.id) mostrarFicha(o.id);
+        if (li && botao(o.id)) pousar(botao(o.id));
+        if (foco) ficha.querySelector(`[data-acao="${foco}"]`)?.focus({ preventScroll: true });
+      }
+    }
+    if (mudouItens) Mov.aviso('Este pedido tinha mudado. Agora vale a versão atual, que está na ficha.', 'warn');
+    return data;
+  }
   async function copiar(o, b) {
     try {
       await navigator.clipboard.writeText(A.texto(o));
@@ -459,6 +494,20 @@ window.Mesa = (A, ids) => {
       else for (const b of cx.querySelectorAll('[data-para]')) b.setAttribute('aria-pressed', String(Number(b.dataset.para) === o.etapa));
     }
   }
+  function refazerEspera() {
+    if (secao.classList.contains('hide')) return;
+    const espera = A.espera?.() || [],
+      bloco = lista.querySelector('.mesa-espera'),
+      html = espera.map(linhaEspera).join('');
+    if (!espera.length) bloco?.remove();
+    else if (bloco) bloco.dataset.v !== html && ((bloco.dataset.v = html), (bloco.innerHTML = html));
+    else lista.insertAdjacentHTML('afterbegin', `<ol class="mesa-lista mesa-espera" aria-label="Pedidos guardados neste aparelho">${html}</ol>`);
+    if (aberto && !pedidoAberto()) {
+      if (emEspera(aberto)) mostrarFicha(aberto);
+      else if (naFicha()) fechar();
+      else mostrarFicha(pedidos[0]?.id);
+    }
+  }
   function fechar() {
     if (naFicha()) voltarLista();
   }
@@ -468,22 +517,10 @@ window.Mesa = (A, ids) => {
     fechar,
     pedidos: () => pedidos,
     // A fila deste aparelho mudou: refaz só o bloco de pedidos guardados.
-    esperaMudou() {
-      if (secao.classList.contains('hide')) return;
-      const espera = A.espera?.() || [],
-        bloco = lista.querySelector('.mesa-espera'),
-        html = espera.map(linhaEspera).join('');
-      if (!espera.length) bloco?.remove();
-      else if (bloco) bloco.innerHTML = html;
-      else lista.insertAdjacentHTML('afterbegin', `<ol class="mesa-lista mesa-espera" aria-label="Pedidos guardados neste aparelho">${html}</ol>`);
-      if (aberto && !pedidoAberto()) {
-        if (emEspera(aberto)) mostrarFicha(aberto);
-        else if (naFicha()) fechar();
-        else mostrarFicha(pedidos[0]?.id);
-      }
-    },
+    esperaMudou: refazerEspera,
     // Quem voltou para a tela vê a lista como deixou; se passou tempo, ela se atualiza sem piscar.
     conferir(limite = 20000) {
+      refazerEspera(); // sem internet a lista não recarrega, mas o que está guardado aqui aparece
       if (lidoEm && (velha || Date.now() - lidoEm > limite)) carregar({ pagina: n, discreto: true });
     },
     recarregar: () => carregar({ pagina: n, discreto: true }),

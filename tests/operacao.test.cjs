@@ -215,7 +215,7 @@ test('histórico em frases, com especificação e observação', () => {
   const r = h({ itens: [g(2)], obs: 'a' }, { itens: [g(5), g(1, { di: '51' })], obs: '', etapa: 2 });
   assert.match(r[0], /de Solicitado para Enviado ao fornecedor/);
   assert.match(r.join('\n'), /Entrou: Gaxeta, perfil U.*51 mm/);
-  assert.match(r.join('\n'), /Quantidade: Gaxeta, perfil U, de 2 peças para 5 peças/);
+  assert.match(r.join('\n'), /Quantidade: Gaxeta, perfil U, interno 50 mm × externo 60 mm × altura 10 mm.*, de 2 peças para 5 peças/);
   assert.match(r.join('\n'), /Observação: de "a" para "vazia"/);
   assert.equal(h({ itens: [g(2)], user_id: 'x' }, { itens: [g(2)], user_id: null })[0], 'A conta de quem pediu foi removida');
   assert.equal(h({ itens: [g(2)] }, { itens: [g(2)] })[0], 'Salvo sem mudança');

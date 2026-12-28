@@ -231,7 +231,7 @@ body:has(#pillNav > button:only-of-type) #pill { display: none; }
   #topoConta { border: 0; background: none; padding: 0 4px; min-width: 44px; color: inherit; position: relative; }
   #topoConta .nav-badge { position: absolute; top: 2px; right: 0; min-width: 19px; height: 19px; padding: 0 5px; }
   #pill { display: block; position: fixed; z-index: 20; inset: auto 0 0; padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
-  #pillNav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 60px; padding: 4px; }
+  #pillNav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); height: 60px; padding: 4px; }
   #pillNav button { flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 0; border: 0; background: none; color: var(--mute); font-size: 12px; line-height: 16px; font-weight: 520; letter-spacing: -0.01em; white-space: nowrap; }
   #pillNav button svg { width: 22px; height: 22px; }
   #pillNav button.on { color: var(--accTexto); font-weight: 640; }
@@ -247,7 +247,9 @@ body:has(#pillNav > button:only-of-type) #pill { display: none; }
   html[data-teclado] body { --menuH: 0px; }
   html[data-teclado] #pill { display: none; }
 }
-@media (max-width: 345px) { #rede.calma #conexao { font-size: 0; gap: 0; } #rede.calma { top: calc(24px + env(safe-area-inset-top)); } #pillNav button { letter-spacing: -0.035em; } #pillNav { padding-inline: 0; } }
+/* No celular só o ponto verde: com a letra aumentada, "Conectado" encostava no nome do app. Os outros estados têm faixa própria. */
+@media (max-width: 430px) { #rede.calma #conexao { font-size: 0; gap: 0; } #rede.calma { top: calc(24px + env(safe-area-inset-top)); } }
+@media (max-width: 345px) { #pillNav button { letter-spacing: -0.035em; } #pillNav { padding-inline: 0; } }
 @media (display-mode: standalone) and (min-width: 900px) { #side { padding-top: max(20px, env(safe-area-inset-top)); } }
 
 /* ---------- movimento comum (transitions.dev; ver LICENCAS-DESIGN.md) ---------- */
