@@ -1,15 +1,18 @@
 /* Movimento e avisos do app.
    Adaptado para JavaScript puro a partir de duas bibliotecas (licenças em LICENCAS-DESIGN.md):
-   - transitions.dev: abas deslizantes, número que muda, janela, aviso, confirmação de sucesso
+   - transitions.dev: abas deslizantes, número que muda, janela, aviso, confirmação de sucesso,
+     botão ocupado, copiar, item que entra e sai da lista
    - React Bits: aviso que sai arrastando (SwipeToast), lista que entra em sequência (AnimatedList),
-     etapas (Stepper)
-   Tudo respeita "reduzir movimento" do sistema (ver movimento.css). */
+     etapas (Stepper), estado do envio (StatusMark), escolha que desliza (GlideSelect),
+     lente na foto (FocusLens, sem distorção)
+   Tudo pode ser interrompido e respeita "reduzir movimento" do sistema (ver base.css). */
 'use strict';
 window.Mov = (() => {
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   /* ---------- marcador que desliza até o item ativo ---------- */
+  const parado = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const marcadores = new WeakMap();
   const aoMudarTamanho =
     typeof ResizeObserver === 'function' ? new ResizeObserver((l) => l.forEach((e) => posicionar(e.target, false))) : null;
@@ -90,11 +93,118 @@ window.Mov = (() => {
   const esqueleto = (n = 4) =>
     '<div class="esqueleto" role="status" aria-label="Carregando pedidos">' + '<div><i></i><i></i><i></i></div>'.repeat(n) + '</div>';
 
-  /* ---------- botão ocupado ---------- */
-  function ocupado(botao, sim) {
+  /* Linha nova: abre o espaço e aparece. Linha tirada: apaga e depois fecha o espaço.
+     Linha somada: brilha uma vez para mostrar onde a quantidade mudou. */
+  function entrou(li) {
+    if (!li?.animate || parado()) return;
+    const h = li.offsetHeight;
+    li.animate([{ height: 0, opacity: 0, overflow: 'hidden', paddingBlock: 0 }, { height: h + 'px', opacity: 0.4, overflow: 'hidden' }, { height: h + 'px', opacity: 1, overflow: 'hidden' }], {
+      duration: 260,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
+    li.scrollIntoView?.({ block: 'nearest' });
+  }
+  function saiu(li, depois = () => li.remove()) {
+    if (!li?.animate || parado() || !li.offsetHeight) return depois();
+    li.inert = true;
+    const a = li.animate(
+      [
+        { height: li.offsetHeight + 'px', opacity: 1, overflow: 'hidden' },
+        { height: li.offsetHeight + 'px', opacity: 0, overflow: 'hidden', offset: 0.35 },
+        { height: 0, opacity: 0, overflow: 'hidden', paddingBlock: 0 },
+      ],
+      { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+    );
+    a.onfinish = a.oncancel = () => {
+      a.onfinish = a.oncancel = null;
+      depois();
+    };
+  }
+  function somou(li) {
+    if (!li) return;
+    li.classList.remove('mov-brilha');
+    void li.offsetWidth;
+    li.classList.add('mov-brilha');
+    li.addEventListener('animationend', () => li.classList.remove('mov-brilha'), { once: true });
+    li.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  /* ---------- botão ocupado: trava na hora, gira só se passar de 300 ms ---------- */
+  const esperas = new WeakMap();
+  function ocupado(botao, sim, texto) {
     if (!botao) return;
-    if (sim) botao.setAttribute('aria-busy', 'true');
-    else botao.removeAttribute('aria-busy');
+    const antes = esperas.get(botao);
+    if (sim) {
+      if (antes) return;
+      const e = { filhos: null, relogio: 0 };
+      esperas.set(botao, e);
+      botao.setAttribute('aria-busy', 'true');
+      e.relogio = setTimeout(() => {
+        botao.style.minWidth = botao.offsetWidth + 'px';
+        if (texto) {
+          e.filhos = [...botao.childNodes];
+          botao.replaceChildren(texto);
+          botao.dataset.ocupado = '';
+        }
+        botao.dataset.gira = '';
+      }, 300);
+      return;
+    }
+    botao.removeAttribute('aria-busy');
+    if (!antes) return;
+    clearTimeout(antes.relogio);
+    esperas.delete(botao);
+    if (antes.filhos && botao.dataset.ocupado === '') botao.replaceChildren(...antes.filhos);
+    delete botao.dataset.ocupado;
+    delete botao.dataset.gira;
+    botao.style.minWidth = '';
+  }
+  // O leitor de tela ouve; quem enxerga vê no próprio botão.
+  let voz;
+  function falar(texto) {
+    if (!voz) {
+      voz = document.createElement('p');
+      voz.className = 'so-leitor';
+      voz.setAttribute('role', 'status');
+      document.body.append(voz);
+    }
+    voz.textContent = '';
+    setTimeout(() => (voz.textContent = texto), 30);
+  }
+  const copias = new WeakMap();
+  function copiado(botao, texto = 'Copiado') {
+    if (!botao) return;
+    const antes = copias.get(botao);
+    clearTimeout(antes?.relogio);
+    const c = antes || { filhos: [...botao.childNodes] };
+    if (!antes) botao.style.minWidth = botao.offsetWidth + 'px';
+    botao.replaceChildren(texto);
+    botao.dataset.copiado = '';
+    c.relogio = setTimeout(() => {
+      copias.delete(botao);
+      delete botao.dataset.copiado;
+      botao.replaceChildren(...c.filhos);
+      botao.style.minWidth = '';
+    }, 1800);
+    copias.set(botao, c);
+    falar(texto);
+  }
+
+  /* ---------- estado do envio: um só desenho que muda de forma ----------
+     guardado (tracejado), enviando (arco girando), recebido (fecha e marca), falha (fecha e cruza). */
+  const marca = (estado) =>
+    `<svg class="marca-sinal" data-estado="${esc(estado)}" viewBox="0 0 24 24" aria-hidden="true"><circle class="ms-anel" cx="12" cy="12" r="9"/><path class="ms-certo" pathLength="1" d="M7.5 12.25L10.5 15.25L16.75 8.75"/><path class="ms-erro" pathLength="1" d="M8.5 8.5L15.5 15.5M15.5 8.5L8.5 15.5"/></svg>`;
+  function sinal(el, estado, texto) {
+    if (!el) return;
+    let svg = el.querySelector(':scope > .marca-sinal');
+    if (!svg) {
+      el.innerHTML = marca(estado) + '<span></span>';
+      svg = el.firstElementChild;
+    }
+    svg.setAttribute('data-estado', estado);
+    const t = el.querySelector(':scope > span');
+    if (t.textContent !== texto) t.textContent = texto;
+    el.dataset.estado = estado;
   }
 
   /* ---------- avisos ---------- */
@@ -121,6 +231,8 @@ window.Mov = (() => {
       (acao ? `<button type="button" data-acao>${esc(rotulo)}</button>` : '') +
       '<button type="button" data-fechar aria-label="Fechar aviso">✕</button>';
     pilha.append(el);
+    el._desde = Date.now();
+    el._acao = !!acao;
     void el.offsetWidth;
     el.classList.add('aberto');
     let relogio;
@@ -140,6 +252,7 @@ window.Mov = (() => {
       if (e.target.closest('[data-acao]')) acao();
       if (e.target.closest('button')) fechar();
     };
+    el._fechar = fechar;
     let x0 = null;
     el.onpointerdown = (e) => {
       if (e.target.closest('button')) return;
@@ -161,6 +274,11 @@ window.Mov = (() => {
       } else el.style.translate = '';
     };
     return fechar;
+  }
+
+  // Ao trocar de tela, tira os avisos da tarefa anterior. Fica o que acabou de sair e o que tem ação.
+  function arrumar() {
+    for (const el of pilha?.children || []) if (!el._acao && Date.now() - el._desde > 1200) el._fechar?.();
   }
 
   /* ---------- pergunta ---------- */
@@ -222,12 +340,92 @@ window.Mov = (() => {
   const feito =
     '<span class="feito" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="22"/><path d="M15 25l6.5 6.5L34 18"/></svg></span>';
 
-  /* ---------- controles segmentados: o marcador acompanha aria-selected ---------- */
-  document.querySelectorAll('.tabs').forEach((t) => {
-    const ligar = () => marcador(t, '[aria-selected="true"]');
-    new MutationObserver(ligar).observe(t, { subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
+  /* ---------- controles segmentados ---------- */
+  function ligarAbas(t) {
+    if (marcadores.has(t)) return;
+    const ligar = () => marcador(t, '[aria-selected="true"], [aria-checked="true"]');
+    new MutationObserver(ligar).observe(t, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-checked'] });
     ligar();
+  }
+  document.querySelectorAll('.tabs').forEach(ligarAbas);
+
+  /* Seletor com rádio nativo: o CSS já pinta a opção marcada; aqui só o deslize entre a antiga e a nova.
+     Se a pessoa mudar de novo no meio, o marcador segue de onde está. */
+  const escolhas = new WeakMap();
+  const marcada = (caixa) => caixa.querySelector('input:checked')?.closest('label');
+  const lembrar = (e) => {
+    const caixa = e.target.closest?.('.seletor');
+    if (caixa) escolhas.set(caixa, { ...escolhas.get(caixa), antes: marcada(caixa) });
+  };
+  document.addEventListener('pointerdown', lembrar, true);
+  document.addEventListener('keydown', lembrar, true);
+  document.addEventListener('change', (e) => {
+    const caixa = e.target.type === 'radio' && e.target.closest('.seletor');
+    if (!caixa || parado()) return;
+    const c = escolhas.get(caixa),
+      para = marcada(caixa),
+      de = c?.antes;
+    if (!para?.offsetWidth || !de || de === para) return;
+    const por = (el, alvo) => {
+      el.style.transform = `translate(${alvo.offsetLeft}px, ${alvo.offsetTop}px)`;
+      el.style.width = alvo.offsetWidth + 'px';
+      el.style.height = alvo.offsetHeight + 'px';
+    };
+    let el = c.el;
+    if (!el?.isConnected) {
+      el = document.createElement('span');
+      el.className = 'mov-marca';
+      el.setAttribute('aria-hidden', 'true');
+      el.style.transition = 'none';
+      por(el, de);
+      caixa.append(el);
+      void el.offsetWidth;
+      el.style.transition = '';
+    }
+    caixa.classList.add('desliza');
+    por(el, para);
+    clearTimeout(c.relogio);
+    escolhas.set(caixa, {
+      antes: para,
+      el,
+      relogio: setTimeout(() => {
+        caixa.classList.remove('desliza');
+        el.remove();
+      }, 230),
+    });
   });
 
-  return { marcador, numero, entrada, esqueleto, ocupado, aviso, confirmar, fecharTudo, trilha, feito };
+  /* ---------- lente na foto ampliada: mostra o código da etiqueta de perto, sem deformar ---------- */
+  let lente;
+  const AUMENTO = 2.4;
+  function verLente(e) {
+    const img = e.target.closest?.('img.ampliada');
+    if (!img || (e.pointerType !== 'mouse' && e.type === 'pointermove' && !e.buttons)) return lente?.remove();
+    const r = img.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom || !img.naturalWidth) return lente?.remove();
+    if (!lente) {
+      lente = document.createElement('span');
+      lente.className = 'lente';
+      lente.setAttribute('aria-hidden', 'true');
+    }
+    if (!lente.isConnected) img.closest('dialog, body').append(lente);
+    // A imagem cabe inteira na caixa (contain): desconta a sobra dos lados.
+    const f = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight),
+      w = img.naturalWidth * f,
+      h = img.naturalHeight * f,
+      x = e.clientX - r.left - (r.width - w) / 2,
+      y = e.clientY - r.top - (r.height - h) / 2,
+      raio = 95,
+      acima = e.pointerType === 'mouse' ? 0 : 120; // no toque, sai de baixo do dedo
+    lente.style.backgroundImage = `url("${img.currentSrc || img.src}")`;
+    lente.style.backgroundSize = `${w * AUMENTO}px ${h * AUMENTO}px`;
+    lente.style.backgroundPosition = `${raio - x * AUMENTO}px ${raio - y * AUMENTO}px`;
+    lente.style.left = e.clientX - raio + 'px';
+    lente.style.top = Math.max(8, e.clientY - raio - acima) + 'px';
+  }
+  document.addEventListener('pointermove', verLente);
+  document.addEventListener('pointerdown', verLente);
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => e.pointerType !== 'mouse' && lente?.remove());
+
+  return { marcador, numero, entrada, entrou, saiu, somou, esqueleto, ocupado, copiado, falar, marca, sinal, aviso, arrumar, confirmar, fecharTudo, trilha, feito, ligarAbas };
 })();
