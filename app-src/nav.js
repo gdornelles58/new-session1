@@ -161,8 +161,8 @@
     e.preventDefault();
     const todos = [...b.closest('.tabs').querySelectorAll('[role="tab"], [role="radio"]')];
     const novo = todos[(todos.indexOf(b) + passo + todos.length) % todos.length];
-    novo.focus();
     novo.click();
+    novo.focus(); // depois do clique: a tela de entrada leva o foco ao primeiro campo
   });
 
   /* ---------- teclado do celular aberto: a barra de baixo sai para não cobrir o campo ---------- */

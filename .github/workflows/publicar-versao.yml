@@ -203,7 +203,7 @@ jobs:
           [ "$(campo "$NOVO" versionCode)" = "$CODIGO" ] || erro "O APK traz o versionCode $(campo "$NOVO" versionCode), esperado $CODIGO."
           [ "$(campo "$NOVO" versionCode)" -gt "$(campo "$ANTERIOR" versionCode)" ] || erro "O versionCode não é maior que o do APK publicado."
           [ "$(campo "$NOVO" name)" = "$(campo "$ANTERIOR" name)" ] || erro "O identificador do APK mudou."
-          if "$FERRAMENTAS/aapt" dump badging "$NOVO" | grep -q application-debuggable; then erro "O APK está em modo de depuração."; fi
+          [ "$("$FERRAMENTAS/aapt" dump badging "$NOVO" | grep -c application-debuggable || true)" = 0 ] || erro "O APK está em modo de depuração."
           CERT_NOVO=$(certificado "$NOVO"); CERT_ANT=$(certificado "$ANTERIOR")
           echo "Certificado novo:     $CERT_NOVO"
           echo "Certificado anterior: $CERT_ANT ($ANTERIOR)"

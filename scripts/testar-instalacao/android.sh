@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Atualiza o app no emulador e confere versão, certificado e dados. bash android.sh por-cima|pelo-app
+# Usado por .github/workflows/testar-instalacao.yml. O emulador é descartável e o app não faz login.
+set -euo pipefail
+MODO=$1
+PACOTE=com.dornelesmango.pedidos
+PORTA=9333
+FERRAMENTAS="$ANDROID_HOME/build-tools/37.0.0"
+AQUI=$(cd "$(dirname "$0")" && pwd)
+erro() { echo "::error::$1"; exit 1; }
+campo() { "$FERRAMENTAS/aapt" dump badging "$1" | sed -n "s/^package:.* $2='\([^']*\)'.*/\1/p" | head -n1; }
+certificado() { "$FERRAMENTAS/apksigner" verify --print-certs "$1" | grep -i 'SHA-256 digest:' | head -n1 | awk '{print tolower($NF)}'; }
+instalado() { adb shell dumpsys package "$PACOTE" | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2; }
+condutor() { node "$AQUI/webview.mjs" "$PORTA" "$@"; }
+abrir() {
+  adb shell am start -W -n "$PACOTE/.MainActivity" > /dev/null
+  local pid=''
+  for _ in $(seq 30); do pid=$(adb shell pidof "$PACOTE" | tr -d '\r') && [ -n "$pid" ] && adb shell cat /proc/net/unix | grep -q "webview_devtools_remote_$pid" && break; sleep 1; done
+  # As imagens google_apis são de desenvolvimento: nelas o WebView abre a porta mesmo num app de loja.
+  adb forward "tcp:$PORTA" "localabstract:webview_devtools_remote_$pid"
+}
+
+ANTIGO=$(ls -1 dist/android/*.apk | sort -V | tail -n1)
+NOVO=$(ls -1 candidata/*.apk)
+[ "$(echo "$NOVO" | wc -l)" = 1 ] || erro 'Coloque um APK, e só um, na pasta candidata.'
+VERSAO=$(campo "$NOVO" versionName); CODIGO=$(campo "$NOVO" versionCode)
+[ "$(campo "$NOVO" name)" = "$PACOTE" ] || erro 'O APK candidato é de outro app.'
+[ "$CODIGO" -gt "$(campo "$ANTIGO" versionCode)" ] || erro 'O versionCode da candidata não é maior que o publicado.'
+[ "$(certificado "$NOVO")" = "$(certificado "$ANTIGO")" ] || erro 'Os certificados são diferentes.'
+
+adb install "$ANTIGO"
+abrir
+condutor conferir-versao "$(campo "$ANTIGO" versionName)"
+condutor gravar
+
+if [ "$MODO" = pelo-app ]; then
+  # O manifesto é trocado dentro do WebView; o APK vem deste ramo, pelo endereço que o app já aceita.
+  cat > "$RUNNER_TEMP/android.json" <<JSON
+{"versao":"$VERSAO","codigo":$CODIGO,"notas":"Teste de instalação","url":"https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/$NOVO","sha256":"$(sha256sum "$NOVO" | cut -d' ' -f1)"}
+JSON
+  adb shell appops set "$PACOTE" REQUEST_INSTALL_PACKAGES allow
+  condutor avisar "$RUNNER_TEMP/android.json"
+  # A confirmação é do Android: toca no botão positivo do instalador.
+  for _ in $(seq 40); do
+    [ "$(instalado)" = "$CODIGO" ] && break
+    adb shell uiautomator dump /sdcard/tela.xml > /dev/null 2>&1 || true
+    ponto=$(adb shell cat /sdcard/tela.xml 2>/dev/null | tr '>' '\n' | grep 'resource-id="android:id/button1"' | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | paste -sd' ' || true)
+    if [ -n "$ponto" ]; then read -r x1 y1 x2 y2 <<< "$ponto"; adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); fi
+    sleep 3
+  done
+else
+  adb shell am force-stop "$PACOTE"
+  adb install -r "$NOVO"
+fi
+
+[ "$(instalado)" = "$CODIGO" ] || erro "Instalado o versionCode $(instalado), esperado $CODIGO."
+adb pull "$(adb shell pm path "$PACOTE" | head -n1 | tr -d '\r' | cut -d: -f2)" "$RUNNER_TEMP/instalado.apk" > /dev/null
+cmp "$RUNNER_TEMP/instalado.apk" "$NOVO" || erro 'O pacote instalado não é o candidato.'
+echo "versionCode $CODIGO, certificado $(certificado "$RUNNER_TEMP/instalado.apk")"
+adb shell am force-stop "$PACOTE"
+abrir
+condutor conferir "$VERSAO"

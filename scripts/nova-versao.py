@@ -15,7 +15,7 @@ O que faz:
   2. Gera o instalador do Windows assinado para atualização (precisa das variáveis
      TAURI_SIGNING_PRIVATE_KEY e TAURI_SIGNING_PRIVATE_KEY_PASSWORD).
   3. Gera o .apk release assinado (precisa de apps/android/keystore.properties).
-  4. Copia para dist/, apaga os da versão anterior e escreve
+  4. Copia para dist/, apaga os mais antigos que a versão publicada e escreve
      dist/atualizacao/windows.json e android.json.
 Depois é só: git add -A dist apps app-src && git add -f dist/*.zip && git commit && git push.
 Os apps instalados veem a versão nova em até alguns minutos (ao abrir ou a cada 6 horas).
@@ -118,7 +118,9 @@ def main():
 
     # 4. dist/
     for f in glob.glob(os.path.join(RAIZ, "dist/windows/*.exe")) + glob.glob(os.path.join(RAIZ, "dist/android/*.apk")):
-        os.remove(f)
+        # Os da versão publicada ficam: por alguns minutos ainda há aparelhos com o manifesto antigo na mão.
+        if os.path.basename(f) not in (f"Pedidos-Dorneles-{publicada}-instalador.exe", f"Pedidos-Dorneles-{publicada}.apk"):
+            os.remove(f)
     nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
     nome_apk = f"Pedidos-Dorneles-{v}.apk"
     shutil.copy(exe, os.path.join(RAIZ, "dist/windows", nome_exe))

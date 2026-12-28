@@ -1,0 +1,52 @@
+# Passos do teste de instalação no Windows. Usado por .github/workflows/testar-instalacao.yml, em máquina descartável.
+$Porta = 9333
+function Registro { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Pedidos Dorneles' -ErrorAction SilentlyContinue }
+function Programa {
+  $pasta = (Registro).InstallLocation -replace '"', ''
+  (Get-ChildItem "$pasta\*.exe" | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1).FullName
+}
+function EsperarVersao($versao) {
+  foreach ($i in 1..90) { if ((Registro).DisplayVersion -eq $versao) { Write-Host "Instalada a versão $versao."; return }; Start-Sleep 2 }
+  throw "A versão instalada é $((Registro).DisplayVersion), esperada $versao."
+}
+function Instalar($arquivo, $versao) {
+  $p = Start-Process $arquivo -ArgumentList '/S' -Wait -PassThru
+  if ($p.ExitCode) { throw "O instalador saiu com o código $($p.ExitCode)." }
+  EsperarVersao $versao
+}
+function Abrir {
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Porta"
+  Start-Process (Programa)
+}
+function Fechar {
+  $app = Get-Process | Where-Object Path -eq (Programa)
+  if (!$app) { return }
+  # Fecha como a pessoa fecharia, para o WebView gravar tudo em disco.
+  $app | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+  if (!($app | Wait-Process -Timeout 20 -PassThru -ErrorAction SilentlyContinue)) { $app | Stop-Process -Force -ErrorAction SilentlyContinue }
+  Start-Sleep 3
+}
+function Condutor($acao, $arg) {
+  node scripts/testar-instalacao/webview.mjs $Porta $acao $arg
+  if ($LASTEXITCODE) { throw "Falhou: $acao" }
+}
+# Responde pelo endereço oficial do atualizador dentro desta máquina, com um certificado que só ela aceita.
+function ServirLocal {
+  $t = $env:RUNNER_TEMP
+  $env:MSYS_NO_PATHCONV = '1'
+  $ssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+  'basicConstraints=critical,CA:FALSE', 'subjectAltName=DNS:raw.githubusercontent.com', 'extendedKeyUsage=serverAuth', 'keyUsage=digitalSignature' | Set-Content "$t\folha.txt" -Encoding ascii
+  & $ssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=Teste de instalacao' -keyout "$t\ac.key" -out "$t\ac.pem" -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign'
+  & $ssl req -newkey rsa:2048 -nodes -subj '/CN=raw.githubusercontent.com' -keyout "$t\folha.key" -out "$t\folha.csr"
+  & $ssl x509 -req -in "$t\folha.csr" -CA "$t\ac.pem" -CAkey "$t\ac.key" -CAcreateserial -days 2 -extfile "$t\folha.txt" -out "$t\folha.pem"
+  if ($LASTEXITCODE) { throw 'Não deu para criar o certificado de teste.' }
+  Import-Certificate -FilePath "$t\ac.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+  $nome = Split-Path $env:NOVO -Leaf
+  @{ version = $env:VERSAO; notes = 'Teste de instalação'; pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    platforms = @{ 'windows-x86_64' = @{ signature = (Get-Content "$($env:NOVO).sig" -Raw).Trim(); url = "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/windows/$nome" } } } |
+    ConvertTo-Json -Depth 5 | Set-Content "$t\windows.json" -Encoding utf8NoBOM
+  Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 raw.githubusercontent.com"
+  Start-Process node -ArgumentList 'scripts/testar-instalacao/servidor.mjs', "$t\folha.pem", "$t\folha.key", "$t\windows.json", "`"$($env:NOVO)`"" -RedirectStandardOutput "$t\servidor.txt" -RedirectStandardError "$t\servidor-erros.txt"
+  foreach ($i in 1..20) { if ((Test-NetConnection 127.0.0.1 -Port 443 -WarningAction SilentlyContinue).TcpTestSucceeded) { return }; Start-Sleep 1 }
+  throw "O servidor local não abriu: $(Get-Content "$t\servidor-erros.txt" -Raw)"
+}

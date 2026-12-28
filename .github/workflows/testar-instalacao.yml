@@ -1,0 +1,140 @@
+# Instala a versão publicada, grava dados de exemplo e atualiza para a candidata, no Windows e no Android.
+# Não usa segredos, não compila, não assina e não publica: os pacotes já assinados vêm no próprio ramo.
+#
+# No ramo teste-instalacao, coloque:
+#   candidata/Pedidos-Dorneles-<versão>-instalador.exe   e o .exe.sig ao lado
+#   candidata/Pedidos-Dorneles-<versão>.apk
+# A versão de partida é a que estiver em dist/ (hoje, a 1.3.0).
+name: Testar instalação por cima
+on:
+  workflow_dispatch:
+  push:
+    branches: [teste-instalacao]
+permissions:
+  contents: read
+concurrency:
+  group: testar-instalacao
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Windows (${{ matrix.modo }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # por-cima: a pessoa abre o instalador novo. pelo-app: o aviso do próprio aplicativo baixa e instala.
+        modo: [por-cima, pelo-app]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      MODO: ${{ matrix.modo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Conferir os pacotes e isolar a máquina
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $antigo = @(Get-ChildItem dist/windows/*.exe | Sort-Object { [version]($_.Name -replace '.*-(\d+\.\d+\.\d+)-.*', '$1') })[-1]
+          $novo = Get-Item candidata/*-instalador.exe
+          if (@($novo).Count -ne 1) { throw 'Coloque um instalador, e só um, na pasta candidata.' }
+          node scripts/conferir-assinatura.cjs $novo.FullName "$($novo.FullName).sig"
+          if ($LASTEXITCODE) { throw 'Assinatura recusada.' }
+          "ANTIGO=$($antigo.FullName)", "NOVO=$($novo.FullName)", "VERSAO_ANTIGA=$($antigo.VersionInfo.ProductVersion)", "VERSAO=$($novo.VersionInfo.ProductVersion)" | Add-Content $env:GITHUB_ENV
+          # O app de teste não fala com o servidor da empresa.
+          $servidor = [regex]::Match((Get-Content app-src/config.js -Raw), "SUPABASE_URL: 'https://([^']+)'").Groups[1].Value
+          if (!$servidor) { throw 'Endereço do servidor não encontrado em config.js.' }
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 $servidor"
+          # O instalador não traz o WebView2 (webviewInstallMode: skip): sem ele o app não abre.
+          $id = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $tem = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$id", "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$id" | Where-Object { Test-Path $_ }
+          if (!$tem) {
+            Write-Host '::warning::A máquina não tinha o WebView2; instalando para poder testar.'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\webview2.exe"
+            Start-Process "$env:RUNNER_TEMP\webview2.exe" -ArgumentList '/silent', '/install' -Wait
+          }
+      - name: Instalar a versão publicada e gravar dados
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/testar-instalacao/windows.ps1
+          Instalar $env:ANTIGO $env:VERSAO_ANTIGA
+          Abrir
+          Condutor conferir-versao $env:VERSAO_ANTIGA
+          Condutor gravar
+          Fechar
+      - name: Instalar a candidata por cima
+        if: matrix.modo == 'por-cima'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/testar-instalacao/windows.ps1
+          Instalar $env:NOVO $env:VERSAO
+          Abrir
+      - name: Atualizar pelo aviso do aplicativo, com o endereço oficial servido aqui dentro
+        if: matrix.modo == 'pelo-app'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/testar-instalacao/windows.ps1
+          ServirLocal
+          Abrir
+          Condutor atualizar $env:VERSAO
+          EsperarVersao $env:VERSAO
+          Get-Content "$env:RUNNER_TEMP\servidor.txt"
+          # O app deve reabrir sozinho. Fecha e abre de novo só para ligar a porta de teste.
+          if (!(Get-Process | Where-Object Path -eq (Programa))) { Write-Host '::warning::O app não reabriu sozinho depois de atualizar.' }
+          Fechar
+          Abrir
+      - name: Conferir versão e dados
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/testar-instalacao/windows.ps1
+          Condutor conferir $env:VERSAO
+          Fechar
+
+  android:
+    name: Android (${{ matrix.modo }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [por-cima, pelo-app]
+    env:
+      MODO: ${{ matrix.modo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Ligar o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          IMAGEM='system-images;android-34;google_apis;x86_64'
+          yes | "$SDK/sdkmanager" --install "$IMAGEM" emulator platform-tools 'build-tools;37.0.0' > /dev/null || true
+          echo no | "$SDK/avdmanager" create avd --force --name teste --package "$IMAGEM" --device pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulador.txt" 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+      - name: Atualizar e conferir
+        run: bash scripts/testar-instalacao/android.sh "$MODO"
+      - name: Guardar o que se viu na tela
+        if: always()
+        run: |
+          mkdir -p saida
+          adb exec-out screencap -p > saida/tela.png || true
+          adb logcat -d -t 3000 > saida/logcat.txt || true
+          cp "$RUNNER_TEMP/emulador.txt" saida/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ matrix.modo }}
+          path: saida
