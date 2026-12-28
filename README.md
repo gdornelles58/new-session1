@@ -1,6 +1,6 @@
 # Pedidos Dorneles
 
-**Versão 1.3.0** · Pacote 2: correções no leitor de código de barras, correção da IA e fila offline; filtros por etapa, categoria e busca; etapa em lote; melhorias no estoque e modo escuro. O arquivo `app-src/design.css` é compartilhado entre Windows e Android. O banco mantém os [requisitos da versão 1.1](VERSAO-1.1.md) e adiciona [004_melhorias_operacao.sql](supabase/migrations/004_melhorias_operacao.sql) (exclusão de itens no estoque e índices para filtros).
+**Versão 1.3.0** · Pacote 2: correções no leitor de código de barras, correção da IA e fila offline; filtros por etapa, categoria e busca; etapa em lote; melhorias no estoque e modo escuro. Os arquivos `app-src/base.css`, `componentes.css` e `telas.css` são compartilhados entre Windows e Android. O banco mantém os [requisitos da versão 1.1](VERSAO-1.1.md) e adiciona [004_melhorias_operacao.sql](supabase/migrations/004_melhorias_operacao.sql) (exclusão de itens no estoque e índices para filtros).
 
 Para publicar uma versão oficial com atualização automática pelo GitHub Actions, execute o workflow manual `.github/workflows/publicar-versao.yml` com os Secrets `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e `ANDROID_KEYSTORE_BASE64` configurados em *Settings → Secrets and variables → Actions*.
 
@@ -15,7 +15,7 @@ Aplicativo interno de pedidos de terminais da **Dorneles Mango Hidráulica**. O 
 
 | Pasta | O que é |
 |---|---|
-| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `estilo.css` (visual), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `imagens/` (fotos das categorias), `engates.js` + `engates-catalogo.json` + `imagens/engates/` (aba Engates / Pinos, catálogo Hidrauservice), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
+| `app-src/` | **A interface (HTML/CSS/JS), comum aos dois apps. É aqui que se edita.** `catalogo.js` (tabela de conversão), `lote.js` (fotos e quantidades), `app.js` (telas e regras), `mesa.js` (lista e ficha dos pedidos), `bancada.js` + `mangueiras.js` + `vedacoes.js` (pedidos de mangueiras, gaxetas e raspadores), `itens.js` (nome, soma e conferência de cada item), `pedidos.js` (fila de envio), `operacao.js` (compras, estoque e histórico), `base.css` + `componentes.css` + `telas.css` (visual), `movimento.js` (transições e avisos), `nav.js` (menu), `olho.js` (mostrar senha), `tema.js` (claro/escuro), `nativo.js` (links no app), `atualizacao.js` (aviso de versão nova), `imagens/` (fotos das categorias), `engates.js` + `engates-catalogo.json` + `imagens/engates/` (aba Engates / Pinos, catálogo Hidrauservice), `config.js` (endereço do Supabase), `vendor/supabase.js` (biblioteca do Supabase, local) |
 | `apps/desktop/` | App **Windows** (Tauri). Configuração em `apps/desktop/src-tauri/tauri.conf.json` |
 | `apps/android/` | App **Android** (Capacitor). Projeto Android Studio normal |
 | `dist/atualizacao/` | Arquivos que os apps leem para saber se há versão nova |

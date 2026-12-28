@@ -7,7 +7,7 @@ const src = (p) => fs.readFileSync(p, 'utf8');
 const app = (p) => src('app-src/' + p);
 const dom = () => new JSDOM(app('index.html'), { runScripts: 'outside-only', url: 'https://localhost' });
 const w = dom().window;
-for (const p of ['catalogo', 'pedidos']) w.eval(app(p + '.js'));
+for (const p of ['catalogo', 'itens', 'pedidos']) w.eval(app(p + '.js'));
 const { Pedidos: P, CATALOGO: C } = w;
 test('todos os códigos do catálogo', () => {
   for (const [k, medidas] of Object.entries(C.CODES))
@@ -240,8 +240,8 @@ test('interface com Supabase simulado', async (t) => {
     e.value = v;
     e.dispatchEvent(new win.Event('input', { bubbles: true }));
   };
-  assert.equal(win.document.querySelectorAll('#pillNav button').length, 4);
-  click('#pillNav [data-mais]');
+  assert.equal(win.document.querySelectorAll('#pillNav button').length, 5);
+  click('#topo [data-mais]');
   assert.ok(win.document.querySelector('#extras [data-k="admin"]'));
   click('#extras [data-k="politica"]');
   assert.equal($('v-politica').classList.contains('hide'), false);

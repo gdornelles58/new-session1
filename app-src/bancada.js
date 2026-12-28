@@ -206,7 +206,8 @@ window.Bancada = (() => {
     function falar(t) {
       const el = q('[data-fala]');
       el.textContent = '';
-      setTimeout(() => (el.textContent = t), 30);
+      clearTimeout(relogioFala);
+      relogioFala = setTimeout(() => (el.textContent = t), 30);
     }
     // Ficha pronta para outro item. Com `manter`, a aba decide o que fica preenchido e devolve o campo do foco.
     function fichaNova(manter) {
@@ -666,6 +667,29 @@ window.Bancada = (() => {
     }
 
     /* ---------- eventos ---------- */
+    // Mensagem que surge ao sair do campo empurra a tela: espera o clique em curso terminar no lugar certo.
+    let apertado = false,
+      relogioClique = 0,
+      guardadas = [];
+    function semMover(fn) {
+      if (apertado) guardadas.push(fn);
+      else fn();
+    }
+    function soltar() {
+      clearTimeout(relogioClique);
+      apertado = false;
+      for (const fn of guardadas.splice(0)) fn();
+    }
+    sec.addEventListener('pointerdown', () => {
+      clearTimeout(relogioClique);
+      apertado = true;
+    }, true);
+    // No toque o campo perde o foco depois do pointerup; se não houver clique, solta sozinho.
+    document.addEventListener('pointerup', () => {
+      if (apertado) relogioClique = setTimeout(soltar, 350);
+    });
+    document.addEventListener('pointercancel', soltar);
+    document.addEventListener('click', soltar);
     const acoes = {
       'sair-edicao': cancelarPedido,
       'cancelar-item': cancelarItem,
@@ -725,7 +749,7 @@ window.Bancada = (() => {
       e.target.removeAttribute('aria-invalid');
       if (!x) return;
       e.target.value = x.item.qtd;
-      dizerPedido('Quantidade inválida. Voltou para ' + x.item.qtd + '.', 'warn');
+      semMover(() => itens.includes(x) && dizerPedido('Quantidade inválida. Voltou para ' + x.item.qtd + '.', 'warn'));
     });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -735,8 +759,10 @@ window.Bancada = (() => {
     form.addEventListener('change', mudou);
     form.addEventListener('focusout', (e) => {
       if (!e.target.name || !String(e.target.value ?? '').trim() || tocados.has(e.target.name)) return;
-      tocados.add(e.target.name);
-      mostrar(ler());
+      semMover(() => {
+        tocados.add(e.target.name);
+        mostrar(ler());
+      });
     });
     form.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.isComposing || !e.target.name || !texto(e.target)) return;
@@ -799,20 +825,27 @@ window.Bancada = (() => {
         fichaNova();
         desenhar();
       },
+      // Devolve true só quando os itens entraram no pedido em montagem.
       async restaurar(lista, texto = '', { modo: m = 'rascunho', pedido: ped } = {}) {
         const s = sessao;
         lista = Array.isArray(lista) ? lista : [];
-        if (m === 'rascunho') return carregar({ itens: lista, obs: texto, ficha: A.ler(cat, null)?.ficha });
-        if (ocupado) return;
+        if (m === 'rascunho') {
+          carregar({ itens: lista, obs: texto, ficha: A.ler(cat, null)?.ficha });
+          return itens.length === lista.length;
+        }
+        if (ocupado) return false;
         mudo = false;
         if (modo === 'editar') {
-          if (m === 'editar' && ped?.id === pedido.id && (mudouPedido() || pendente())) return this.abrir();
-          if (!(await podeDescartar()) || s !== sessao) return;
+          if (m === 'editar' && ped?.id === pedido.id && (mudouPedido() || pendente())) {
+            this.abrir(); // a alteração em andamento deste mesmo pedido continua
+            return true;
+          }
+          if (!(await podeDescartar()) || s !== sessao) return false;
           sairEdicao();
         }
         const boas = structuredClone(lista.filter((i) => !Itens.erroItem(cat, i)));
         if (m === 'editar') {
-          if (!boas.length || boas.length !== lista.length) return Mov.aviso('Este pedido tem itens que esta versão não sabe alterar. Atualize o app.', 'err');
+          if (!boas.length || boas.length !== lista.length) return Mov.aviso('Este pedido tem itens que esta versão não sabe alterar. Atualize o app.', 'err'), false;
           proprio = instantaneo();
           modo = 'editar';
           pedido = ped;
@@ -821,12 +854,12 @@ window.Bancada = (() => {
           desenhar();
           this.abrir();
           tela('pedido');
-          return;
+          return true;
         }
-        if (!boas.length) return Mov.aviso('Os itens deste pedido não podem ser repetidos. Preencha a ficha.', 'err');
+        if (!boas.length) return Mov.aviso('Os itens deste pedido não podem ser repetidos. Preencha a ficha.', 'err'), false;
         if (itens.length || obs.trim()) {
           const oQue = itens.length ? plural(itens.length, 'item do rascunho sai', 'itens do rascunho saem') : 'A observação do rascunho sai';
-          if (!(await Mov.confirmar('Trocar o pedido em montagem?\n' + oQue + ' e os itens do pedido repetido entram no lugar.', { ok: 'Trocar pedido' })) || s !== sessao) return;
+          if (!(await Mov.confirmar('Trocar o pedido em montagem?\n' + oQue + ' e os itens do pedido repetido entram no lugar.', { ok: 'Trocar pedido' })) || s !== sessao) return false;
         }
         // O que estava digitado na ficha continua lá.
         const f = editando ? espera : instantaneo().ficha;
@@ -834,6 +867,7 @@ window.Bancada = (() => {
         this.abrir();
         tela('pedido');
         dizerPedido(boas.length === lista.length ? 'Itens copiados do pedido anterior. Confira antes de enviar.' : lista.length - boas.length + ' de ' + lista.length + ' itens não puderam ser copiados. Confira antes de enviar.', 'warn');
+        return boas.length === lista.length;
       },
       vazio: () => modo !== 'editar' && !itens.length && !obs.trim() && !pendente(),
       editando: () => modo === 'editar',

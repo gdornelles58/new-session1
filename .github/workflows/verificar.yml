@@ -43,7 +43,7 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
           version=$(node -p "require('./package.json').version")
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep '^package:' | grep -F 'com.dornelesmango.pedidos.teste' | grep -F "versionName='$version'"
-          unzip -p "$apk" assets/public/design.css | cmp - app-src/design.css
+          unzip -p "$apk" assets/public/base.css | cmp - app-src/base.css
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:

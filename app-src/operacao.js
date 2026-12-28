@@ -1,10 +1,13 @@
 'use strict';
 window.Operacao = (() => {
+  // A mesma versão (?v=) deste arquivo vale para a biblioteca carregada sob demanda.
+  const VERSAO = document.currentScript?.src.match(/\?.*$/)?.[0] || '';
   const el = (id) => document.getElementById(id);
   function abrir(titulo, html) {
     el('titulo').textContent = titulo;
     el('conteudo').innerHTML = html;
     if (!el('painel').open) el('painel').showModal();
+    el('conteudo').scrollTop = 0;
   }
   function ampliar(src) {
     abrir('Conferir peça', '<img alt="Detalhe" class="ampliada">');
@@ -15,7 +18,7 @@ window.Operacao = (() => {
     if (!carregando)
       carregando = new Promise((ok, fail) => {
         const script = document.createElement('script');
-        script.src = 'vendor/recursos.js';
+        script.src = 'vendor/recursos.js' + VERSAO;
         script.onload = ok;
         script.onerror = () => {
           carregando = null;
@@ -43,7 +46,65 @@ window.Operacao = (() => {
   }
   addEventListener('error', () => erro('interface'));
   addEventListener('unhandledrejection', () => erro('operação assíncrona'));
-  function iniciar({ sb, esc, $, estado, orders, filtro, renderPedidos, renderAdmin, fmtDate }) {
+  const numero = (id) => String(id).slice(0, 8).toUpperCase();
+  const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+
+  /* ---------- compra: soma por especificação, separa por unidade e pelo que falta conferir ---------- */
+  const GRUPOS = [
+    ['terminais', 'Terminais', (c) => c === 'terminais'],
+    ['corte', 'Mangueiras, metro cortado', (c, i) => c === 'mangueiras' && i.esp?.forma !== 'montada'],
+    ['montada', 'Mangueiras montadas', (c, i) => c === 'mangueiras' && i.esp?.forma === 'montada'],
+    ['vedacoes', 'Gaxetas e raspadores', (c) => c === 'vedacoes'],
+    ['engates', 'Engates / Pinos', (c) => c === 'engates'],
+    ['outros', 'Outros', () => true],
+  ];
+  function agrupar(itens) {
+    const resto = [...itens],
+      grupos = [];
+    for (const [id, titulo, cabe] of GRUPOS) {
+      const linhas = resto.filter((i) => cabe(i.categoria, i));
+      for (const i of linhas) resto.splice(resto.indexOf(i), 1);
+      linhas.sort((a, b) => Itens.nome(a.categoria, a).localeCompare(Itens.nome(b.categoria, b), 'pt-BR', { numeric: true }));
+      if (linhas.length) grupos.push({ id, titulo, linhas, totais: Itens.totais(linhas.map((i) => [i.categoria, i])) });
+    }
+    return grupos;
+  }
+  function compra(pedidos) {
+    const itens = Pedidos.consolidar(pedidos);
+    return { pedidos: pedidos.length, grupos: agrupar(itens.filter((i) => !Itens.conferir(i))), conferir: agrupar(itens.filter((i) => Itens.conferir(i))) };
+  }
+  const listar = (grupos) => {
+    let n = 0;
+    return grupos
+      .map((g) => g.titulo.toUpperCase() + '\n' + g.linhas.map((i) => String(++n).padStart(2, '0') + '. ' + Itens.linha(i.categoria, i)).join('\n') + (g.linhas.length > 1 ? '\nTotal: ' + g.totais.texto : ''))
+      .join('\n\n');
+  };
+  // Texto do fornecedor: só o que está confirmado.
+  const textoCompra = (c) => 'Compra Dorneles Mango Hidráulica, ' + new Date().toLocaleDateString('pt-BR') + '\n\n' + listar(c.grupos);
+  const textoConferir = (c) => 'A conferir antes de comprar\n\n' + listar(c.conferir);
+
+  /* ---------- histórico: o que mudou, em frases ---------- */
+  function mudancas(h) {
+    const antes = h.antes,
+      depois = h.depois,
+      linhas = (o, rotulo) => (o?.itens || []).map((i) => rotulo + Itens.linha(o.categoria, i));
+    if (h.acao === 'INSERT') return linhas(depois, '').concat(depois?.obs ? 'Observação: ' + depois.obs : []);
+    if (h.acao === 'DELETE') return linhas(antes, '').concat(antes?.obs ? 'Observação: ' + antes.obs : []);
+    const r = [];
+    if (antes.etapa !== depois.etapa) r.push('Etapa: de ' + Pedidos.estados[antes.etapa] + ' para ' + Pedidos.estados[depois.etapa]);
+    const mapa = (o) => new Map(Pedidos.consolidar([{ categoria: o.categoria, itens: o.itens }]).map((i) => [Itens.chave(o.categoria, i), i]));
+    const a = mapa(antes),
+      d = mapa(depois);
+    for (const [k, i] of a) if (!d.has(k)) r.push('Saiu: ' + Itens.linha(antes.categoria, i));
+    for (const [k, i] of d)
+      if (!a.has(k)) r.push('Entrou: ' + Itens.linha(depois.categoria, i));
+      else if (a.get(k).qtd !== i.qtd) r.push('Quantidade: ' + Itens.nome(depois.categoria, i) + ', de ' + Itens.quantidade(antes.categoria, a.get(k)) + ' para ' + Itens.quantidade(depois.categoria, i));
+    if ((antes.obs || '') !== (depois.obs || '')) r.push('Observação: de "' + (antes.obs || 'vazia') + '" para "' + (depois.obs || 'vazia') + '"');
+    if (antes.user_id && !depois.user_id) r.push('A conta de quem pediu foi removida');
+    return r.length ? r : ['Salvo sem mudança'];
+  }
+
+  function iniciar({ sb, esc, $, estado, orders, filtro, renderPedidos, renderAdmin, fmtDate, aoMudarEtapa }) {
     let ultima,
       token = 0;
     const selecao = new Map();
@@ -53,19 +114,6 @@ window.Operacao = (() => {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
     $('fecharPainel').onclick = () => $('painel').close();
-    const texto = (itens) =>
-      itens
-        .map(
-          (i, n) =>
-            String(n + 1).padStart(2, '0') +
-            '. ' +
-            (i.categoria === 'engates' || i.cod ? 'Ref.: ' + (i.ref || i.forn || '—') + ' | Cód.: ' + (i.cod || '—') : i.forn) +
-            (i.desc ? ' — ' + i.desc : '') +
-            ' (' +
-            i.qtd +
-            (Number(i.qtd) === 1 ? ' unidade)' : ' unidades)')
-        )
-        .join('\n');
     function consulta(f) {
       let q = sb
         .from('pedidos')
@@ -87,9 +135,26 @@ window.Operacao = (() => {
       return q;
     }
     // Todos os pedidos do filtro, lidos em blocos (a busca por texto acontece aqui no aparelho).
+    // O resultado sem a busca fica 60 s na memória: digitar ou trocar de página não baixa tudo de novo.
     const BLOCO = 500,
       MAX_BLOCOS = 40;
-    async function todos(f) {
+    let memoria = null;
+    const invalidar = () => (memoria = null);
+    const alvos = new WeakMap(); // pedido -> texto de busca
+    function alvo(o) {
+      if (!alvos.has(o))
+        alvos.set(
+          o,
+          norm(
+            [o.id, o.autor_nome, o.obs, Itens.nomeCategoria(o.categoria)]
+              .concat((o.itens || []).flatMap((i) => [Itens.linha(o.categoria, i), i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca, ...Object.values(i.esp || {}).filter((v) => typeof v !== 'boolean')]))
+              .filter((v) => v != null && v !== '')
+              .join(' ')
+          )
+        );
+      return alvos.get(o);
+    }
+    async function baixar(f) {
       const mapa = new Map();
       for (let b = 0; b < MAX_BLOCOS; b++) {
         const res = await consulta(f).range(b * BLOCO, b * BLOCO + BLOCO - 1);
@@ -100,23 +165,20 @@ window.Operacao = (() => {
         for (const o of res.data || []) mapa.set(o.id, o);
         if ((res.data || []).length < BLOCO) break;
       }
-      const termos = norm(f.busca).trim().split(/\s+/).filter(Boolean);
-      const data = [...mapa.values()].filter((o) => {
-        if (!termos.length) return true;
-        const alvo = norm(
-          [
-            o.id,
-            o.autor_nome,
-            o.obs,
-            o.categoria,
-            ...(o.itens || []).flatMap((i) => [i.forn, i.nosso, i.cod, i.ref, i.desc, i.marca]),
-          ]
-            .filter(Boolean)
-            .join(' ')
-        );
-        return termos.every((t) => alvo.includes(t.replace(/^#/, '')));
-      });
-      return { data, error: null };
+      return { data: [...mapa.values()], error: null };
+    }
+    async function todos(f) {
+      const { busca, ...resto } = f,
+        chave = JSON.stringify([estado()?.uid, resto]);
+      if (memoria?.chave !== chave || Date.now() - memoria.quando > 60000) {
+        const nova = { chave, quando: Date.now(), leitura: baixar(resto) };
+        memoria = nova;
+        nova.leitura.then((r) => r.error && memoria === nova && invalidar());
+      }
+      const res = await memoria.leitura;
+      if (res.error) return res;
+      const termos = norm(busca).trim().split(/\s+/).filter(Boolean);
+      return { data: res.data.filter((o) => termos.every((t) => alvo(o).includes(t.replace(/^#/, '')))), error: null };
     }
     async function pagina(f, n) {
       if (f.busca && f.busca.trim()) {
@@ -128,23 +190,39 @@ window.Operacao = (() => {
       if (res.error) erro('histórico de pedidos');
       return res;
     }
+    // Lê de novo os pedidos marcados: quem marcou há uma hora não compra com quantidade velha.
+    async function reler(lista) {
+      const ids = lista.map((o) => o.id),
+        lidos = new Map();
+      for (let n = 0; n < ids.length; n += 100) {
+        const { data, error } = await consulta({}).in('id', ids.slice(n, n + 100));
+        if (error) return { data: lista, error };
+        for (const o of data || []) lidos.set(o.id, o);
+      }
+      const igual = (a, b) => JSON.stringify([a.itens, a.obs, a.etapa]) === JSON.stringify([b.itens, b.obs, b.etapa]);
+      const data = lista.filter((o) => lidos.has(o.id)).map((o) => lidos.get(o.id));
+      for (const o of lista) if (lidos.has(o.id)) selecao.has(o.id) && selecao.set(o.id, lidos.get(o.id));
+      return { data, error: null, sumiram: lista.length - data.length, mudaram: lista.filter((o) => lidos.has(o.id) && !igual(o, lidos.get(o.id))).length };
+    }
     // Seleção marcada ou, sem seleção, tudo o que está no filtro.
     async function escolhidos() {
-      if (selecao.size) return [...selecao.values()];
-      const atual = estado();
-      const { data, error } = await todos(filtro());
+      const atual = estado(),
+        marcados = selecao.size > 0;
+      const { data, error, sumiram } = marcados ? await reler([...selecao.values()]) : await todos(filtro());
       if (estado() !== atual) return null; // saiu da conta no meio da leitura
-      if (error) {
+      if (error && !marcados) {
         Mov.aviso('Não foi possível consultar os pedidos. Verifique a conexão.', 'err');
         return null;
       }
+      if (error) Mov.aviso('Sem conexão para conferir a seleção. Usei os dados que estavam na tela.', 'warn');
+      if (sumiram) Mov.aviso(plural(sumiram, 'pedido marcado foi excluído', 'pedidos marcados foram excluídos') + ' e não entrou.', 'warn');
       return data;
     }
     const caixa = (o) =>
       '<input type="checkbox" class="sel" data-sel="' +
       esc(o.id) +
       '" aria-label="Selecionar pedido ' +
-      esc(o.id.slice(0, 8).toUpperCase()) +
+      esc(numero(o.id)) +
       '"' +
       (selecao.has(o.id) ? ' checked' : '') +
       '>';
@@ -183,7 +261,7 @@ window.Operacao = (() => {
       $('selPagina').disabled = !cx.length;
       $('selPagina').checked = !!n && n === cx.length;
       $('selPagina').indeterminate = !!n && n < cx.length;
-      for (const c of cx) c.closest('tr').classList.toggle('marcado', c.checked);
+      for (const c of cx) c.closest('tr, .mesa-item')?.classList.toggle('marcado', c.checked);
     }
     $('selPagina').onchange = () => {
       for (const c of $('pdLista').querySelectorAll('[data-sel]')) {
@@ -201,56 +279,110 @@ window.Operacao = (() => {
     function atualizar() {
       $('barraSel').hidden = !selecao.size;
       marcarPagina();
+      const pagina = new Set(orders().map((o) => o.id)),
+        fora = [...selecao.keys()].filter((id) => !pagina.has(id)).length;
       $('selecionados').textContent = selecao.size
-        ? selecao.size + (selecao.size === 1 ? ' selecionado' : ' selecionados')
+        ? plural(selecao.size, 'selecionado', 'selecionados') + (fora ? ', ' + fora + ' fora desta página' : '')
         : '';
       $('agrupar').disabled = !selecao.size;
       if ($('loteEtapa')) $('loteEtapa').disabled = !selecao.size;
       if ($('aplicarEtapa')) $('aplicarEtapa').disabled = !selecao.size;
     }
-    if ($('aplicarEtapa')) {
-      $('aplicarEtapa').onclick = async () => {
-        const ids = [...selecao.keys()];
-        if (!ids.length) return;
-        const nova = Number($('loteEtapa').value);
-        const nomeEtapa = Pedidos.estados[nova];
-        const atual = estado();
-        if (
-          !(await Mov.confirmar(`Mudar ${ids.length} ${ids.length === 1 ? 'pedido' : 'pedidos'} para "${nomeEtapa}"?`, {
-            ok: 'Mudar etapa',
-          })) ||
-          estado() !== atual
-        )
-          return;
-        Mov.ocupado($('aplicarEtapa'), true);
-        $('aplicarEtapa').disabled = true;
-        const { error, data } = await sb.from('pedidos').update({ etapa: nova }).in('id', ids).select('id');
-        Mov.ocupado($('aplicarEtapa'), false);
-        if (estado() !== atual) return;
-        if (error || !data?.length) {
-          atualizar();
-          $('pdMsg').className = 'msg err';
-          $('pdMsg').textContent = 'Não foi possível atualizar a etapa dos pedidos selecionados.';
-          return;
-        }
-        const atualizados = new Set(data.map((x) => x.id));
-        for (const o of orders()) {
-          if (!atualizados.has(o.id)) continue;
-          o.etapa = nova;
-          const sel = $('pdLista').querySelector(`select[data-etapa="${CSS.escape(o.id)}"]`);
-          if (sel) {
-            sel.value = String(nova);
-            sel.className = 'fase-' + nova;
+    /* ---------- etapa ----------
+       Só grava se o pedido ainda está na etapa que a tela mostrava. */
+    const CAMPOS_ETAPA = 'id,etapa,editado_em,editado_por';
+    function gravou(o, linha, nova) {
+      Object.assign(o, { etapa: nova, editado_em: linha.editado_em, editado_por: linha.editado_por });
+      if (selecao.has(o.id)) selecao.set(o.id, { ...selecao.get(o.id), etapa: nova, editado_em: linha.editado_em, editado_por: linha.editado_por });
+      ultima?.set(o.id, nova); // a própria mudança não volta como novidade
+    }
+    // '' quando gravou; senão o motivo. Se outra pessoa mudou antes, o pedido recebido fica com a etapa atual.
+    async function mudarEtapa(o, nova) {
+      const { data, error } = await sb.from('pedidos').update({ etapa: nova }).eq('id', o.id).eq('etapa', o.etapa).select(CAMPOS_ETAPA);
+      if (error) return 'Não foi possível mudar a etapa. Verifique a conexão.';
+      invalidar();
+      if (data?.length) {
+        gravou(o, data[0], nova);
+        dashboard();
+        return '';
+      }
+      const atual = await sb.from('pedidos').select(CAMPOS_ETAPA).eq('id', o.id);
+      if (atual.error) return 'Não foi possível mudar a etapa. Atualize os pedidos.';
+      if (!atual.data?.length) return 'Este pedido foi excluído.';
+      gravou(o, atual.data[0], atual.data[0].etapa);
+      return 'Outra pessoa já tinha mudado este pedido. Agora ele está em "' + Pedidos.estados[o.etapa] + '".';
+    }
+    // Muda vários de uma vez. Devolve os que mudaram e a etapa anterior de cada um.
+    async function mudarVarios(lista, nova) {
+      const feitos = new Map();
+      let falha = false;
+      for (const antiga of new Set(lista.map((o) => o.etapa))) {
+        if (antiga === nova) continue;
+        const grupo = lista.filter((o) => o.etapa === antiga);
+        for (let n = 0; n < grupo.length; n += 100) {
+          const { data, error } = await sb
+            .from('pedidos')
+            .update({ etapa: nova })
+            .in('id', grupo.slice(n, n + 100).map((o) => o.id))
+            .eq('etapa', antiga)
+            .select(CAMPOS_ETAPA);
+          if (error) falha = true;
+          for (const linha of data || []) {
+            feitos.set(linha.id, antiga);
+            const na = orders().find((o) => o.id === linha.id) || selecao.get(linha.id);
+            if (na) gravou(na, linha, nova);
           }
         }
-        $('pdLista').querySelectorAll('input[data-sel]').forEach((chk) => {
-          chk.checked = false;
-        });
-        limparSelecao();
-        $('pdMsg').textContent = '';
-        Mov.aviso(`${data.length} ${data.length === 1 ? 'pedido atualizado' : 'pedidos atualizados'} para "${nomeEtapa}".`);
+      }
+      if (feitos.size) {
+        invalidar();
+        aoMudarEtapa?.([...feitos.keys()], nova);
+        for (const id of feitos.keys()) {
+          const sel = $('pdLista').querySelector(`select[data-etapa="${CSS.escape(id)}"]`);
+          if (sel) Object.assign(sel, { value: String(nova), className: 'fase-' + nova });
+        }
         dashboard();
+      }
+      return { feitos, falha };
+    }
+    $('aplicarEtapa').onclick = async () => {
+      const lista = [...selecao.values()],
+        nova = Number($('loteEtapa').value),
+        nomeEtapa = Pedidos.estados[nova],
+        atual = estado();
+      const mudam = lista.filter((o) => o.etapa !== nova),
+        voltam = mudam.filter((o) => o.etapa > nova).length;
+      if (!mudam.length) return Mov.aviso('Os pedidos marcados já estão em "' + nomeEtapa + '".', 'warn');
+      if (
+        !(await Mov.confirmar(
+          `Mudar ${plural(mudam.length, 'pedido', 'pedidos')} para "${nomeEtapa}"?` + (voltam ? `\n${plural(voltam, 'pedido volta', 'pedidos voltam')} para uma etapa anterior.` : ''),
+          { ok: 'Mudar etapa' }
+        )) ||
+        estado() !== atual
+      )
+        return;
+      Mov.ocupado($('aplicarEtapa'), true);
+      const { feitos, falha } = await mudarVarios(mudam, nova);
+      Mov.ocupado($('aplicarEtapa'), false);
+      if (estado() !== atual) return;
+      const ficaram = mudam.length - feitos.size;
+      if (feitos.size) {
+        for (const c of $('pdLista').querySelectorAll('input[data-sel]')) c.checked = false;
+        limparSelecao();
+      } else atualizar();
+      const resto = !ficaram ? '' : ficaram === mudam.length ? 'Nenhum pedido mudou. ' : plural(ficaram, 'pedido não mudou. ', 'pedidos não mudaram. ');
+      const texto = (feitos.size ? `${plural(feitos.size, 'pedido', 'pedidos')} em "${nomeEtapa}". ` : '') + resto + (!ficaram ? '' : falha ? 'Verifique a conexão.' : 'Outra pessoa alterou antes. Atualize a lista.');
+      const desfazer = async () => {
+        for (const antiga of new Set(feitos.values())) await mudarVarios([...feitos].filter(([, e]) => e === antiga).map(([id]) => ({ id, etapa: nova })), antiga);
+        Mov.aviso('Etapa anterior de volta.');
       };
+      Mov.aviso(texto.trim(), ficaram ? 'warn' : 'ok', feitos.size ? { acao: desfazer, rotulo: 'Desfazer' } : {});
+    };
+    // Pedido excluído ou que saiu da lista: deixa de contar na seleção.
+    function tirar(id) {
+      selecao.delete(id);
+      invalidar();
+      atualizar();
     }
     function limparSelecao() {
       selecao.clear();
@@ -269,24 +401,12 @@ window.Operacao = (() => {
       }
       const atual = estado();
       b.disabled = true;
-      const { error, data } = await sb
-        .from('pedidos')
-        .update({ etapa: Number(b.value) })
-        .eq('id', etapa)
-        .eq('etapa', o.etapa)
-        .select('id');
+      const falha = await mudarEtapa(o, Number(b.value));
       if (estado() !== atual) return;
-      if (error || !data?.length) {
-        b.disabled = false;
-        b.value = o.etapa;
-        Mov.aviso('Não foi possível mudar a etapa. Atualize os pedidos.', 'err');
-        return;
-      }
-      o.etapa = Number(b.value);
-      b.className = 'fase-' + o.etapa;
       b.disabled = false;
-      Mov.aviso('Pedido #' + o.id.slice(0, 8).toUpperCase() + ' agora está em "' + Pedidos.estados[o.etapa] + '".');
-      dashboard();
+      b.value = o.etapa;
+      b.className = 'fase-' + o.etapa;
+      Mov.aviso(falha || 'Pedido ' + numero(o.id) + ' agora está em "' + Pedidos.estados[o.etapa] + '".', falha ? 'err' : 'ok');
     };
     function marcarPeriodo(dias) {
       $('rapidos')
@@ -314,61 +434,65 @@ window.Operacao = (() => {
         $('metricas').textContent = 'Indicadores indisponíveis.';
         return;
       }
+      // Servidor antigo não informa metros nem itens a conferir: a linha não aparece.
       const cards = [
         [d.hoje, 'Pedidos hoje', 'hoje'],
-        [d.pecas, 'Peças em 30 dias', ''],
         [d.pendentes, 'Em aberto', 'abertos'],
-        [
-          users?.filter((p) => p.ativo && !p.voce && p.tipo === 'pessoa').length ?? '—',
-          'Funcionários ativos',
-          'pessoas',
-        ],
+        d.a_conferir > 0 && [d.a_conferir, 'Itens a conferir', 'conferir'],
         [estado().aguardando, 'Cadastros aguardando', 'aguardando'],
-      ];
-      const grafico = (titulo, lista = []) =>
-        '<section><h3>' +
-        titulo +
-        '</h3>' +
-        ((lista || [])
-          .map(
-            (x) =>
-              '<div>' +
-              esc(x.nome) +
-              ' · ' +
-              x.valor +
-              '<progress value="' +
-              x.valor +
-              '" max="' +
-              Math.max(...lista.map((y) => y.valor)) +
-              '"></progress></div>'
-          )
-          .join('') || 'Sem pedidos') +
-        '</section>';
+      ].filter(Boolean);
+      const inteiro = (n) => Number(n || 0).toLocaleString('pt-BR');
+      const grafico = (titulo, lista, valor, mostra) => {
+        const max = Math.max(1, ...(lista || []).map(valor));
+        return (
+          '<section><h3>' +
+          titulo +
+          '</h3>' +
+          ((lista || [])
+            .map((x) => '<div>' + esc(String(x.nome || 'Sem nome').replace(/ ~[0-9a-z]{4}$/, '')) + ' · ' + mostra(x) + '<progress value="' + valor(x) + '" max="' + max + '"></progress></div>')
+            .join('') || '<p class="mute">Nada neste período.</p>') +
+          '</section>'
+        );
+      };
+      const ativos = users?.filter((p) => p.ativo && !p.voce && p.tipo === 'pessoa').length;
+      const celula = (v, un) => '<td class="n">' + (Number(v) ? (un === 'm' ? esc(Itens.metros(v)) : inteiro(v)) : '<span class="mute">0</span>') + '</td>';
+      const categorias = d.categorias
+        ? '<section class="razao-grupo"><div class="razao-cab"><h3>Por categoria, 30 dias</h3></div><div class="rolagem"><table class="razao"><thead><tr><th scope="col">Categoria</th><th scope="col" class="n">Pedidos</th><th scope="col" class="n">Peças</th><th scope="col" class="n">Cortes</th><th scope="col" class="n">Metros</th></tr></thead><tbody>' +
+          d.categorias.map((c) => '<tr><th scope="row">' + esc(Itens.nomeCategoria(c.categoria)) + '</th>' + celula(c.pedidos) + celula(c.pecas) + celula(c.cortes) + celula(c.mm, 'm') + '</tr>').join('') +
+          '</tbody></table></div></section>'
+        : '';
       const consumoAberto = $('metricas').querySelector('details')?.open;
       $('metricas').innerHTML =
         '<div class="numeros">' +
-        cards
-          .map(([v, k, a]) =>
-            a
-              ? '<button type="button" data-kpi="' + a + '"><b data-n="' + v + '"></b>' + k + '</button>'
-              : '<div><b data-n="' + v + '"></b>' + k + '</div>'
-          )
-          .join('') +
-        '</div><details class="consumo"' + (consumoAberto ? ' open' : '') + '><summary>Consumo e pedidos por mês</summary><div class="graficos">' +
-        grafico('Mais solicitados · 30 dias', d.produtos) +
-        grafico('Peças solicitadas por mês', d.meses) +
-        grafico('Pedidos por funcionário · 30 dias', d.pessoas) +
-        '</div></details>';
-      $('metricas').querySelectorAll('[data-n]').forEach((b, i) => Mov.numero(b, b.dataset.n, 'kpi' + i));
+        cards.map(([v, k, a]) => '<button type="button" data-kpi="' + a + '"><b data-n="' + esc(v) + '"></b>' + k + '</button>').join('') +
+        '</div><details class="consumo"' +
+        (consumoAberto ? ' open' : '') +
+        '><summary>Consumo: ' +
+        inteiro(d.pecas) +
+        ' peças' +
+        (d.mm ? ' e ' + Itens.metros(d.mm) + ' de mangueira' : '') +
+        ' em 30 dias</summary>' +
+        categorias +
+        '<div class="graficos">' +
+        grafico('Peças mais pedidas, 30 dias', d.produtos, (x) => x.valor, (x) => inteiro(x.valor) + (x.categoria ? ' <small class="mute">' + esc(Itens.nomeCategoria(x.categoria)) + '</small>' : '')) +
+        (d.mangueiras ? grafico('Mangueira mais pedida, 30 dias', d.mangueiras, (x) => x.mm, (x) => Itens.metros(x.mm) + ' em ' + plural(x.cortes, 'corte', 'cortes')) : '') +
+        grafico('Peças por mês', d.meses, (x) => x.valor, (x) => inteiro(x.valor)) +
+        (d.mangueiras ? grafico('Metros de mangueira por mês', d.meses?.filter((x) => x.mm), (x) => x.mm, (x) => Itens.metros(x.mm)) : '') +
+        grafico('Pedidos por funcionário, 30 dias', d.pessoas, (x) => x.valor, (x) => inteiro(x.valor)) +
+        '</div>' +
+        (ativos == null ? '' : '<p class="mute">' + plural(ativos, 'funcionário ativo', 'funcionários ativos') + '.</p>') +
+        '</details>';
+      $('metricas').querySelectorAll('[data-n]').forEach((b) => Mov.numero(b, b.dataset.n, 'kpi' + b.parentNode.dataset.kpi));
       contarEtapas(t);
       $('metricas').onclick = (e) => {
         const k = e.target.closest('[data-kpi]')?.dataset.kpi;
         if (!k) return;
         if (k === 'hoje') $('rapidos').querySelector('[data-dias="0"]')?.click();
-        else if (k === 'abertos') {
-          if ($('pdEtapa')) $('pdEtapa').value = 'abertos';
+        else if (k === 'abertos' || k === 'conferir') {
+          $('pdEtapa').value = 'abertos';
+          if (k === 'conferir') $('pdBusca').value = 'a conferir';
           renderPedidos(false);
-        } else if (k === 'aguardando' || k === 'pessoas') {
+        } else if (k === 'aguardando') {
           if (renderAdmin) renderAdmin();
           else document.querySelector('[data-ir-admin]')?.click();
         }
@@ -378,12 +502,16 @@ window.Operacao = (() => {
     async function contarEtapas(t) {
       const { data, error } = await sb.from('pedidos').select('etapa').lt('etapa', 4).limit(1000);
       if (t !== token) return;
-      const ok = !error && data && data.length < 1000;
+      const ok = !error && data;
+      // Acima de 1000 abertos a lista vem cortada: pede só a contagem de cada etapa.
+      const contas = !ok || data.length < 1000 ? null : await Promise.all([0, 1, 2, 3].map((e) => sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('etapa', e)));
+      if (t !== token) return;
+      const na = (e) => (contas ? contas[e].count || 0 : data.filter((o) => o.etapa === e).length);
       for (const b of $('pdEtapas').querySelectorAll('[data-et]')) {
         const v = b.dataset.et,
           s = b.querySelector('small');
         if (v === '' || v === '4') continue;
-        if (ok) Mov.numero(s, v === 'abertos' ? data.length : data.filter((o) => o.etapa === Number(v)).length, 'aba' + v);
+        if (ok) Mov.numero(s, v === 'abertos' ? [0, 1, 2, 3].reduce((soma, e) => soma + na(e), 0) : na(Number(v)), 'aba' + v);
         else s.textContent = '';
       }
       Mov.marcador($('pdEtapas'), '[aria-pressed="true"]');
@@ -408,269 +536,332 @@ window.Operacao = (() => {
         const avisos = [];
         for (const [id, v] of mapa) {
           if (ultima.has(id) && ultima.get(id) !== v)
-            avisos.push('Pedido #' + id.slice(0, 8).toUpperCase() + ': ' + Pedidos.estados[v]);
-          else if (!ultima.has(id) && atual.admin) avisos.push('Novo pedido #' + id.slice(0, 8).toUpperCase());
+            avisos.push('Pedido ' + numero(id) + ': ' + Pedidos.estados[v]);
+          else if (!ultima.has(id) && atual.admin) avisos.push('Novo pedido ' + numero(id));
         }
-        if (avisos.length)
-          Mov.aviso(avisos.slice(0, 3).join(' | ') + (avisos.length > 3 ? ' e mais ' + (avisos.length - 3) : ''));
+        if (avisos.length) {
+          invalidar();
+          Mov.aviso(avisos.slice(0, 3).join('. ') + (avisos.length > 3 ? '. E mais ' + (avisos.length - 3) + '.' : '.'));
+        }
       }
       ultima = mapa;
     }
-    async function exportar(tipo, lista) {
+    async function exportar(tipo, dados) {
       const atual = estado();
       try {
-        if (!lista.length) throw Error('Selecione pedidos.');
         await biblioteca();
         if (atual !== estado()) return;
-        await Recursos.salvar(tipo, lista);
+        const nome = await Recursos.salvar(tipo, dados);
+        Mov.aviso(nome ? 'Arquivo salvo em Downloads: ' + nome + '.' : tipo === 'excel' ? 'Planilha pronta.' : 'PDF pronto.');
       } catch (e) {
-        Mov.aviso('Falha na exportação. ' + e.message, 'err');
+        erro('exportação');
+        Mov.aviso('Não foi possível gerar o arquivo. Tente de novo.', 'err');
+      }
+    }
+    async function copiar(botao, texto) {
+      try {
+        await navigator.clipboard.writeText(texto);
+        Mov.copiado(botao);
+        return true;
+      } catch {
+        return false;
       }
     }
     for (const tipo of ['excel', 'pdf'])
       $(tipo).onclick = async () => {
         Mov.ocupado($(tipo), true);
         const lista = await escolhidos();
-        if (lista) await exportar(tipo, lista);
+        if (lista && !lista.length) Mov.aviso('Nenhum pedido no filtro.', 'warn');
+        else if (lista) await exportar(tipo, lista);
         Mov.ocupado($(tipo), false);
       };
-    $('agrupar').onclick = () => {
-      const itens = Pedidos.consolidar([...selecao.values()]);
-      abrir(
-        'Compra consolidada',
-        '<p>' +
-          selecao.size +
-          (selecao.size === 1 ? ' pedido · ' : ' pedidos · ') +
-          itens.length +
-          (itens.length === 1 ? ' item' : ' itens') +
-          '. Quantidades iguais já somadas.</p><pre>' +
-          esc(texto(itens)) +
-          '</pre><div class="row"><button class="pri" id="copiarGrupo">Copiar lista</button><button id="xlsxGrupo">Excel</button><button id="pdfGrupo">PDF</button></div>'
-      );
-      $('copiarGrupo').onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(texto(itens));
-          $('copiarGrupo').textContent = 'Copiado';
-        } catch {
-          Mov.aviso('Selecione o texto e copie.', 'warn');
-        }
+    /* ---------- compra consolidada ---------- */
+    const numeros = (ids = []) => ids.slice(0, 3).map(numero).join(', ') + (ids.length > 3 ? ' e mais ' + (ids.length - 3) : '');
+    function tabela(g) {
+      const metros = g.id === 'corte',
+        un = (n) => (metros ? (n === 1 ? 'corte' : 'cortes') : ['montada', 'vedacoes'].includes(g.id) ? (n === 1 ? 'peça' : 'peças') : 'un.');
+      const celulas = (qtd, mm) => '<td class="n">' + qtd + ' <span class="un">' + un(qtd) + '</span></td>' + (metros ? '<td class="n">' + esc(Itens.metros(mm)).replace(' m', ' <span class="un">m</span>') + '</td>' : '');
+      const linha = (i) => {
+        const c = i.categoria,
+          eng = c === 'engates' || (!i.esp && i.cod);
+        const nome = eng ? (i.ref ? 'Ref. ' + i.ref : 'Cód. ' + (i.cod || i.forn)) : Itens.nome(c, i);
+        const det = [
+          eng && i.ref && i.cod && 'Cód. ' + i.cod,
+          metros && i.esp?.comp_mm && 'corte de ' + Itens.metros(i.esp.comp_mm),
+          g.id === 'montada' && 'comprimento ' + Itens.metros(i.esp.comp_mm),
+          Itens.detalhe(c, i),
+          i.esp?.duvida && 'dúvida: ' + i.esp.duvida,
+        ].filter(Boolean);
+        return '<tr><th scope="row"><b class="cod">' + esc(nome) + '</b><small>' + esc(det.join(' · ')) + '</small></th>' + celulas(i.qtd, metros ? i.qtd * (i.esp?.comp_mm || 0) : 0) + '<td>' + esc(numeros(i.pedidos)) + '</td></tr>';
       };
-      $('xlsxGrupo').onclick = () => exportar('excel', [{ itens }]);
-      $('pdfGrupo').onclick = () => exportar('pdf', [{ itens }]);
+      const total = metros ? celulas(g.totais.cortes, g.totais.mm) : celulas(g.totais.pecas);
+      return (
+        '<div class="razao-cab"><h3>' +
+        g.titulo +
+        '</h3><p>' +
+        plural(g.linhas.length, 'linha', 'linhas') +
+        ' · ' +
+        g.totais.texto +
+        '</p></div><div class="rolagem"><table class="razao"><thead><tr><th scope="col">Item</th><th scope="col" class="n">Quantidade</th>' +
+        (metros ? '<th scope="col" class="n">Metros</th>' : '') +
+        '<th scope="col">Pedidos</th></tr></thead><tbody>' +
+        g.linhas.map(linha).join('') +
+        '</tbody><tfoot><tr><th scope="row">Total</th>' +
+        total +
+        '<td></td></tr></tfoot></table></div>'
+      );
+    }
+    function mostrarCompra(lista, aviso = '') {
+      const c = compra(lista),
+        adiantados = lista.filter((o) => o.etapa >= 2).length,
+        vazio = !c.grupos.length;
+      abrir(
+        'Compra de ' + plural(c.pedidos, 'pedido', 'pedidos'),
+        (aviso ? '<p class="msg warn" role="status">' + esc(aviso) + '</p>' : '') +
+          (adiantados ? '<p class="msg warn">' + plural(adiantados, 'pedido já passou', 'pedidos já passaram') + ' de "Em análise". Confira para não comprar duas vezes.</p>' : '') +
+          (vazio ? '<div class="vazio"><b>Nada confirmado para comprar</b><p>Todos os itens marcados estão a conferir.</p></div>' : c.grupos.map((g) => '<section class="razao-grupo">' + tabela(g) + '</section>').join('')) +
+          (c.conferir.length
+            ? '<section class="razao-grupo conferir"><h3>A conferir antes de comprar</h3><p>Estes itens não entram no texto, na mensagem nem no PDF do fornecedor.</p>' +
+              c.conferir.map(tabela).join('') +
+              '<button type="button" id="copiarConferir">Copiar lista a conferir</button></section>'
+            : '') +
+          (vazio ? '' : '<details id="textoGrupo"><summary>Texto para o fornecedor</summary><pre>' + esc(textoCompra(c)) + '</pre></details>') +
+          '<div class="painel-acoes"><button class="pri" id="copiarGrupo"' +
+          (vazio ? ' disabled' : '') +
+          '>Copiar compra</button><button id="waGrupo"' +
+          (vazio ? ' disabled' : '') +
+          '>WhatsApp</button><button id="xlsxGrupo">Excel</button><button id="pdfGrupo"' +
+          (vazio ? ' disabled' : '') +
+          '>PDF</button></div>'
+      );
+      const manual = () => {
+        $('textoGrupo').open = true;
+        Mov.aviso('Não foi possível copiar sozinho. Selecione o texto e copie.', 'warn');
+      };
+      $('copiarGrupo').onclick = async () => (await copiar($('copiarGrupo'), textoCompra(c))) || manual();
+      if (c.conferir.length) $('copiarConferir').onclick = async () => (await copiar($('copiarConferir'), textoConferir(c))) || Mov.aviso('Não foi possível copiar.', 'err');
+      $('waGrupo').onclick = () => {
+        const t = textoCompra(c);
+        if (t.length > 6000) return Mov.aviso('A compra não cabe em uma mensagem do WhatsApp. Copie o texto ou envie o PDF.', 'warn');
+        window.abrirExterno('https://wa.me/?text=' + encodeURIComponent(t));
+      };
+      $('xlsxGrupo').onclick = () => exportar('excel', c);
+      $('pdfGrupo').onclick = () => exportar('pdf', c);
+    }
+    // Abre na hora com o que está marcado e confere no servidor se algum pedido mudou depois.
+    $('agrupar').onclick = async () => {
+      const lista = [...selecao.values()],
+        atual = estado();
+      if (!lista.length) return;
+      mostrarCompra(lista);
+      const titulo = $('titulo').textContent;
+      const { data, error, sumiram, mudaram } = await reler(lista);
+      if (estado() !== atual || !$('painel').open || $('titulo').textContent !== titulo) return;
+      if (error) return mostrarCompra(lista, 'Sem conexão para conferir se os pedidos mudaram depois de marcados.');
+      if (!sumiram && !mudaram) return;
+      if (!data.length) return abrir('Compra', '<div class="vazio"><b>Os pedidos marcados foram excluídos</b><p>Atualize a lista e marque de novo.</p></div>');
+      mostrarCompra(data, [mudaram && plural(mudaram, 'pedido mudou', 'pedidos mudaram') + ' depois de marcado. As quantidades já são as atuais.', sumiram && plural(sumiram, 'pedido foi excluído', 'pedidos foram excluídos') + ' e saiu da compra.'].filter(Boolean).join(' '));
     };
 
-    $('estoque').onclick = async () => {
+    /* ---------- estoque ----------
+       Peças em "estoque"; mangueira em "estoque_mangueiras", sempre em milímetros inteiros. */
+    const CAT_ESTOQUE = [
+      ['terminais', 'Terminais'],
+      ['mangueiras', 'Mangueiras'],
+      ['vedacoes', 'Gaxetas e raspadores'],
+      ['engates', 'Engates / Pinos'],
+    ];
+    async function abrirEstoque(aviso = '') {
       const atual = estado();
-      const { data, error } = await sb.from('estoque').select('*').order('fornecedor').order('codigo');
+      const [a, b] = await Promise.all([
+        sb.from('estoque').select('*').order('fornecedor').order('codigo'),
+        sb.from('estoque_mangueiras').select('*').order('fornecedor').order('codigo'),
+      ]);
       if (estado() !== atual) return;
-      if (error) return Mov.aviso('Falha ao carregar o estoque.', 'err');
+      if (a.error) return Mov.aviso('Não foi possível carregar o estoque. Verifique a conexão.', 'err');
+      const itens = [
+        ...a.data,
+        ...(b.error ? [] : b.data).filter((p) => Number.isInteger(p.saldo_mm)).map((p) => ({ categoria: 'mangueiras', codigo: p.codigo, fornecedor: p.fornecedor, saldo: p.saldo_mm, minimo: p.minimo_mm })),
+      ].map((p) => ({ ...p, repor: Math.max(0, p.minimo - p.saldo) }));
+      const emMetros = (cat) => cat === 'mangueiras';
+      const mostra = (cat, n) => (emMetros(cat) ? Itens.metros(n) : n + ' un.');
+      const cats = CAT_ESTOQUE.filter(([c]) => !(emMetros(c) && b.error));
       abrir(
         'Estoque e reposição',
-        `<details id="saldoCaixa"${data.length ? '' : ' open'}><summary>Adicionar item ou mudar saldo</summary>
-      <p class="mute">Informe o saldo físico depois de cada entrada ou saída. O aplicativo sugere repor até o mínimo.</p>
-      <form id="saldoForm">
-      <label>Categoria<select name="categoria"><option value="terminais">Terminais</option><option value="engates">Engates / Pinos</option></select></label>
-      <label>Código do fornecedor<input name="codigo" required maxlength="40"></label>
-      <label>Fornecedor<input name="fornecedor" required maxlength="100"></label>
-      <div class="row"><label>Saldo<input name="saldo" type="number" min="0" required></label><label>Mínimo<input name="minimo" type="number" min="0" required></label></div>
+        `<details id="saldoCaixa"${itens.length ? '' : ' open'}><summary>Adicionar item ou mudar saldo</summary>
+      <p class="mute">Informe o que há na prateleira depois de cada entrada ou saída. Os pedidos não descontam o estoque sozinhos.</p>
+      <form id="saldoForm" novalidate>
+      <label>Categoria<select name="categoria">${cats.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></label>
+      <label>Código ou referência<input name="codigo" required maxlength="40" autocomplete="off" autocapitalize="characters"></label>
+      <label>Fornecedor<input name="fornecedor" required maxlength="100" autocomplete="off"></label>
+      <div class="row"><label><span data-un="Saldo">Saldo</span><input name="saldo" required autocomplete="off"></label><label><span data-un="Mínimo">Mínimo</span><input name="minimo" required autocomplete="off"></label></div>
+      <div id="saldoMsg" class="msg" role="alert"></div>
       <button class="pri">Salvar saldo</button></form></details>
       <div class="est-filtros">
-        <input id="estBusca" type="search" placeholder="Filtrar por código ou fornecedor" aria-label="Filtrar estoque">
-        <label class="chk"><input type="checkbox" id="estRepor"> Somente itens para repor</label>
+        <input id="estBusca" type="search" placeholder="Código ou fornecedor" aria-label="Buscar no estoque">
+        <label class="chk"><input type="checkbox" id="estRepor"> Só o que falta repor</label>
         <button type="button" id="estCopiar">Copiar reposição</button>
       </div>
       <div id="estMsg" class="msg" aria-live="polite"></div>
       <div id="estLista"></div>`
       );
-      const form = $('saldoForm');
-      const estLista = $('estLista');
-      const estMsg = $('estMsg');
-      const desenharEstoque = () => {
+      const form = $('saldoForm'),
+        campo = (n) => form.elements.namedItem(n),
+        dizer = (id, t, k = 'err') => {
+          $(id).className = 'msg ' + k;
+          $(id).textContent = t;
+        };
+      if (aviso) dizer('estMsg', aviso, 'ok');
+      const unidade = () => {
+        const m = emMetros(campo('categoria').value);
+        for (const x of form.querySelectorAll('[data-un]')) x.textContent = x.dataset.un + (m ? ' em metros' : ' em peças');
+        for (const n of ['saldo', 'minimo']) campo(n).inputMode = m ? 'decimal' : 'numeric';
+      };
+      campo('categoria').onchange = unidade;
+      unidade();
+      const visiveis = () => {
         const termos = norm($('estBusca').value).trim().split(/\s+/).filter(Boolean);
-        const soRepor = $('estRepor').checked;
-        const filtrados = data
-          .map((p, i) => ({ p, i, repor: Math.max(0, p.minimo - p.saldo) }))
-          .filter(({ p, repor }) => {
-            if (soRepor && repor <= 0) return false;
-            if (!termos.length) return true;
-            const alvo = norm([p.fornecedor, p.codigo, p.categoria].join(' '));
-            return termos.every((t) => alvo.includes(t));
-          });
-        estLista.innerHTML = filtrados.length
-          ? filtrados
-              .map(
-                ({ p, i, repor }) =>
-                  '<div class="est-item' +
-                  (repor > 0 ? ' falta' : '') +
-                  '"><button type="button" class="link" data-saldo="' +
-                  i +
-                  '" title="Mudar saldo"><b>' +
-                  esc(p.codigo) +
-                  '</b><small>' +
-                  esc(p.fornecedor) +
-                  '</small></button><span class="est-saldo"><meter min="0" max="' +
-                  Math.max(p.minimo, p.saldo, 1) +
-                  '" low="' +
-                  p.minimo +
-                  '" optimum="' +
-                  Math.max(p.minimo, p.saldo, 1) +
-                  '" value="' +
-                  p.saldo +
-                  '"></meter><small>' +
-                  p.saldo +
-                  ' em estoque, mínimo ' +
-                  p.minimo +
-                  '</small></span><b class="est-repor">' +
-                  (repor > 0 ? 'Repor ' + repor : 'OK') +
-                  '</b><button type="button" class="mini perigo" data-del-est="' +
-                  i +
-                  '">Remover</button></div>'
-              )
-              .join('')
-          : '<p class="mute">Nenhum item encontrado.</p>';
+        return itens.filter((p) => (!$('estRepor').checked || p.repor > 0) && termos.every((t) => norm([p.fornecedor, p.codigo, Itens.nomeCategoria(p.categoria)].join(' ')).includes(t)));
       };
-      desenharEstoque();
-      $('estBusca').oninput = desenharEstoque;
-      $('estRepor').onchange = desenharEstoque;
+      const desenhar = () => {
+        const lista = visiveis();
+        $('estLista').innerHTML =
+          CAT_ESTOQUE.map(([c, nome]) => {
+            const l = lista.filter((p) => p.categoria === c),
+              falta = l.filter((p) => p.repor > 0).length;
+            if (!l.length) return '';
+            return (
+              `<section class="razao-grupo"><div class="razao-cab"><h3>${nome}</h3><p>${plural(l.length, 'item', 'itens')}${falta ? ', ' + falta + ' para repor' : ''}</p></div>
+            <div class="rolagem"><table class="razao"><thead><tr><th scope="col">Item</th><th scope="col" class="n">Saldo</th><th scope="col" class="n">Mínimo</th><th scope="col" class="n">Repor</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead><tbody>` +
+              l
+                .map((p) => {
+                  const n = itens.indexOf(p);
+                  return `<tr class="${p.repor ? 'falta' : ''}"><th scope="row"><b class="cod">${esc(p.codigo)}</b><small>${esc(p.fornecedor)}</small></th><td class="n">${mostra(c, p.saldo)}</td><td class="n">${mostra(c, p.minimo)}</td><td class="n">${p.repor ? mostra(c, p.repor) : 'nada'}</td><td><button type="button" class="mini" data-saldo="${n}" aria-label="Mudar saldo de ${esc(p.codigo)}">Mudar saldo</button> <button type="button" class="mini perigo" data-del-est="${n}" aria-label="Remover ${esc(p.codigo)} do estoque">Remover</button></td></tr>`;
+                })
+                .join('') +
+              '</tbody></table></div></section>'
+            );
+          }).join('') || `<div class="vazio"><b>Nenhum item encontrado</b><p>${itens.length ? 'Mude a busca ou o filtro.' : 'Adicione o primeiro item acima.'}</p></div>`;
+      };
+      desenhar();
+      $('estBusca').oninput = desenhar;
+      $('estRepor').onchange = desenhar;
+      // Copia o que está na tela: a busca e o filtro valem.
       $('estCopiar').onclick = async () => {
-        const repor = data.filter((p) => p.minimo > p.saldo);
-        if (!repor.length) {
-          estMsg.className = 'msg ok';
-          estMsg.textContent = 'Nenhum item precisa de reposição.';
-          return;
-        }
-        const txt =
-          'LISTA DE REPOSIÇÃO DE ESTOQUE\n\n' +
-          repor
-            .map(
-              (p) =>
-                `${p.fornecedor} · ${p.codigo} (${p.categoria}): repor ${p.minimo - p.saldo} un. (saldo ${p.saldo}/${p.minimo})`
-            )
-            .join('\n');
-        try {
-          await navigator.clipboard.writeText(txt);
-          estMsg.className = 'msg ok';
-          estMsg.textContent = `Lista de reposição copiada (${repor.length} ${repor.length === 1 ? 'item' : 'itens'}).`;
-        } catch {
-          estMsg.className = 'msg err';
-          estMsg.textContent = 'Não foi possível copiar a lista.';
-        }
+        const repor = visiveis().filter((p) => p.repor > 0);
+        if (!repor.length) return dizer('estMsg', 'Nenhum item da lista precisa de reposição.', 'ok');
+        const txt = 'Reposição de estoque, ' + new Date().toLocaleDateString('pt-BR') + '\n\n' + repor.map((p) => `${p.fornecedor}, ${p.codigo} (${Itens.nomeCategoria(p.categoria)}): repor ${mostra(p.categoria, p.repor)}`).join('\n');
+        if (await copiar($('estCopiar'), txt)) dizer('estMsg', plural(repor.length, 'item copiado', 'itens copiados') + '.', 'ok');
+        else dizer('estMsg', 'Não foi possível copiar a lista.');
       };
-      estLista.onclick = async (e) => {
-        const editBtn = e.target.closest('[data-saldo]');
-        if (editBtn) {
-          const item = data[editBtn.dataset.saldo];
-          if (item) {
-            for (const [k, v] of Object.entries(item)) {
-              const c = form.elements.namedItem(k);
-              if (c) c.value = v;
-            }
-            $('saldoCaixa').open = true;
-            form.scrollIntoView({ block: 'nearest' });
-            form.elements.namedItem('saldo').select();
-          }
+      const tabelaDe = (cat) => (emMetros(cat) ? 'estoque_mangueiras' : 'estoque');
+      const linhaDe = (p) => (emMetros(p.categoria) ? { codigo: p.codigo, fornecedor: p.fornecedor, saldo_mm: p.saldo, minimo_mm: p.minimo } : { categoria: p.categoria, codigo: p.codigo, fornecedor: p.fornecedor, saldo: p.saldo, minimo: p.minimo });
+      const onde = (q, p) => (emMetros(p.categoria) ? q.eq('codigo', p.codigo) : q.eq('categoria', p.categoria).eq('codigo', p.codigo));
+      $('estLista').onclick = async (e) => {
+        const muda = itens[e.target.closest('[data-saldo]')?.dataset.saldo];
+        if (muda) {
+          campo('categoria').value = muda.categoria;
+          unidade();
+          for (const k of ['codigo', 'fornecedor']) campo(k).value = muda[k];
+          for (const k of ['saldo', 'minimo']) campo(k).value = emMetros(muda.categoria) ? Itens.metros(muda[k]).replace(' m', '') : muda[k];
+          form.dataset.editando = muda.categoria + ' ' + muda.codigo;
+          $('saldoCaixa').open = true;
+          form.scrollIntoView({ block: 'nearest' });
+          campo('saldo').select();
           return;
         }
-        const delBtn = e.target.closest('[data-del-est]');
-        if (!delBtn) return;
-        const p = data[delBtn.dataset.delEst];
-        if (
-          !p ||
-          !(await Mov.confirmar(`Remover ${p.codigo} do estoque?\n${p.fornecedor}, saldo ${p.saldo}.`, { ok: 'Remover', perigo: true })) ||
-          estado() !== atual
-        )
-          return;
-        delBtn.disabled = true;
-        const { error: delErr } = await sb
-          .from('estoque')
-          .delete()
-          .eq('categoria', p.categoria)
-          .eq('codigo', p.codigo);
+        const botao = e.target.closest('[data-del-est]'),
+          p = itens[botao?.dataset.delEst];
+        if (!p || !(await Mov.confirmar(`Remover ${p.codigo} do estoque?\n${p.fornecedor}, saldo ${mostra(p.categoria, p.saldo)}.`, { ok: 'Remover', perigo: true })) || estado() !== atual) return;
+        botao.disabled = true;
+        const { error } = await onde(sb.from(tabelaDe(p.categoria)).delete(), p);
         if (estado() !== atual) return;
-        if (delErr) {
-          delBtn.disabled = false;
-          estMsg.className = 'msg err';
-          estMsg.textContent =
-            delErr.code === '42501' || /permission|policy/i.test(delErr.message || '')
-              ? 'Servidor precisa da migração 004 (supabase/migrations/004_melhorias_operacao.sql) para excluir itens do estoque.'
-              : 'Não foi possível remover o item.';
-          return;
+        if (error) {
+          botao.disabled = false;
+          return dizer('estMsg', error.code === '42501' ? 'O servidor ainda não permite remover itens do estoque. Avise quem cuida do servidor.' : 'Não foi possível remover o item. Verifique a conexão.');
         }
-        $('estoque').click();
+        abrirEstoque(p.codigo + ' removido do estoque.');
+      };
+      const ler = (cat, txt) => {
+        if (!emMetros(cat)) return /^\d{1,9}$/.test(txt.trim()) ? Number(txt) : null;
+        return /^0+([.,]0+)?$/.test(txt.trim()) ? 0 : (Itens.lerComprimento(txt).mm ?? null);
       };
       form.onsubmit = async (e) => {
         e.preventDefault();
-        const p = Object.fromEntries(new FormData(form));
-        p.codigo = p.codigo.trim().toUpperCase();
-        p.fornecedor = p.fornecedor.trim();
-        const { error } = await sb.from('estoque').upsert(p, { onConflict: 'categoria,codigo' });
+        const p = { categoria: campo('categoria').value, codigo: Itens.limpo(campo('codigo').value, 40).toUpperCase(), fornecedor: Itens.limpo(campo('fornecedor').value, 100) };
+        const falta = !p.codigo ? ['codigo', 'Informe o código ou a referência.'] : !p.fornecedor ? ['fornecedor', 'Informe o fornecedor.'] : null;
+        for (const k of ['saldo', 'minimo']) p[k] = ler(p.categoria, campo(k).value);
+        const ruim = falta || (p.saldo == null ? ['saldo'] : p.minimo == null ? ['minimo'] : null);
+        if (ruim) {
+          dizer('saldoMsg', ruim[1] || (ruim[0] === 'saldo' ? 'Confira o saldo: ' : 'Confira o mínimo: ') + (emMetros(p.categoria) ? 'use metros, por exemplo 12,50.' : 'use um número inteiro de peças.'));
+          return campo(ruim[0]).focus();
+        }
+        const existe = itens.find((x) => x.categoria === p.categoria && x.codigo === p.codigo);
+        // Digitou como novo um código que já existe: mostra o saldo atual antes de trocar.
+        if (existe && form.dataset.editando !== p.categoria + ' ' + p.codigo && !(await Mov.confirmar(`${p.codigo} já está no estoque.\n${existe.fornecedor}, saldo ${mostra(p.categoria, existe.saldo)}. Trocar para ${mostra(p.categoria, p.saldo)}?`, { ok: 'Trocar saldo' }))) return;
         if (estado() !== atual) return;
-        if (error) Mov.aviso('Não foi possível atualizar o saldo.', 'err');
-        else $('estoque').click();
+        const tab = sb.from(tabelaDe(p.categoria)),
+          botao = form.querySelector('.pri');
+        Mov.ocupado(botao, true);
+        // Só troca se o saldo ainda é o que estava na tela.
+        const { data, error } = await (existe ? onde(tab.update(linhaDe(p)), p).eq(emMetros(p.categoria) ? 'saldo_mm' : 'saldo', existe.saldo).select('codigo') : tab.insert(linhaDe(p)).select('codigo'));
+        Mov.ocupado(botao, false);
+        if (estado() !== atual) return;
+        if (error?.code === '23505' || (!error && !data?.length)) {
+          await abrirEstoque();
+          return dizer('estMsg', 'Outra pessoa mudou ' + p.codigo + ' agora há pouco. Nada foi trocado. Veja o saldo atual.', 'warn');
+        }
+        if (error) return dizer('saldoMsg', error.code === '23514' ? 'O servidor ainda não aceita esta categoria no estoque.' : 'Não foi possível salvar o saldo. Verifique a conexão.');
+        abrirEstoque(p.codigo + ': saldo ' + mostra(p.categoria, p.saldo) + '.');
       };
-    };
+    }
+    $('estoque').onclick = () => abrirEstoque();
+
+    const historico = (id) => sb.from('historico_pedido').select('*').eq('pedido', id).order('seq', { ascending: false }).limit(50);
     $('eventos').onclick = async () => {
       const atual = estado();
-      const { data, error } = await sb
-        .from('historico_pedido')
-        .select('*')
-        .order('seq', { ascending: false })
-        .limit(100);
-      if (estado() !== atual) return;
-      if (error) return Mov.aviso('Histórico indisponível.', 'err');
-      const resumo = (o) =>
-        o ? Pedidos.estados[o.etapa] + '\n' + texto(o.itens) + '\n' + (o.obs || '') : '—';
-      abrir(
-        'Últimas 100 alterações',
-        data
-          .map(
-            (h) =>
-              '<details><summary>' +
-              esc(
-                fmtDate(h.momento) +
-                  ' · ' +
-                  h.autor +
-                  ' · ' +
-                  h.pedido.slice(0, 8) +
-                  ' · ' +
-                  { INSERT: 'Criação', UPDATE: 'Alteração', DELETE: 'Exclusão' }[h.acao]
-              ) +
-              '</summary><b>Antes</b><pre>' +
-              esc(resumo(h.antes)) +
-              '</pre><b>Depois</b><pre>' +
-              esc(resumo(h.depois)) +
-              '</pre></details>'
-          )
-          .join('') || 'Sem alterações.'
-      );
+      let ultimo = null;
+      const ler = () => {
+        let q = sb.from('historico_pedido').select('*').order('seq', { ascending: false }).limit(50);
+        return ultimo ? q.lt('seq', ultimo) : q;
+      };
+      const bloco = (h) =>
+        '<details><summary>' +
+        esc(fmtDate(h.momento) + ' · pedido ' + numero(h.pedido) + ' · ' + ({ INSERT: 'criado', UPDATE: 'alterado', DELETE: 'excluído' }[h.acao] || h.acao) + (h.autor ? ' por ' + h.autor : '')) +
+        '</summary><ul>' +
+        mudancas(h).map((t) => '<li>' + esc(t) + '</li>').join('') +
+        '</ul></details>';
+      const mais = async (botao) => {
+        Mov.ocupado(botao, true);
+        const { data, error } = await ler();
+        Mov.ocupado(botao, false);
+        if (estado() !== atual) return;
+        if (error) return Mov.aviso('Não foi possível carregar o histórico. Verifique a conexão.', 'err');
+        if (!ultimo) abrir('Histórico de alterações', data.length ? '<div id="evLista"></div><button type="button" id="evMais">Ver mais antigas</button>' : '<div class="vazio"><b>Nenhuma alteração ainda</b></div>');
+        if (!data.length) return ultimo && ($('evMais').hidden = true);
+        ultimo = data.at(-1).seq;
+        $('evLista').insertAdjacentHTML('beforeend', data.map(bloco).join(''));
+        $('evMais').hidden = data.length < 50;
+        $('evMais').onclick = () => mais($('evMais'));
+      };
+      mais($('eventos'));
     };
     $('qualidade').onclick = async () => {
       const atual = estado();
-      const { data, error } = await sb
-        .from('correcoes_leitura')
-        .select('*')
-        .order('seq', { ascending: false })
-        .limit(50);
+      const { data, error } = await sb.from('correcoes_leitura').select('*').order('seq', { ascending: false }).limit(50);
       if (estado() !== atual) return;
+      let falhas = [];
+      try {
+        falhas = JSON.parse(localStorage.getItem('falhas') || '[]');
+      } catch {}
       abrir(
         'Diagnóstico',
-        '<h3>Correções de leitura recentes</h3>' +
+        '<h3>Leituras de foto corrigidas</h3>' +
           (error
-            ? 'Indisponíveis'
-            : data
-                .map(
-                  (i) =>
-                    '<p>' +
-                    esc(i.sugerido) +
-                    ' → ' +
-                    esc(i.corrigido) +
-                    ' · ' +
-                    Math.round(i.confianca * 100) +
-                    '%</p>'
-                )
-                .join('') || 'Sem correções') +
+            ? '<p>Não foi possível carregar.</p>'
+            : data.map((i) => '<p>' + esc(i.sugerido) + ' foi corrigido para ' + esc(i.corrigido) + (i.confianca == null ? '' : ' (certeza de ' + Math.round(i.confianca * 100) + '%)') + '</p>').join('') || '<p>Nenhuma correção.</p>') +
           '<h3>Falhas neste aparelho</h3><pre>' +
-          esc(JSON.parse(localStorage.getItem('falhas') || '[]').join('\n') || 'Sem falhas registradas') +
+          esc(Array.isArray(falhas) && falhas.length ? falhas.join('\n') : 'Nenhuma falha registrada') +
           '</pre>'
       );
     };
@@ -682,15 +873,21 @@ window.Operacao = (() => {
       marcarPagina,
       escolhidos,
       limparSelecao,
+      tirar,
       dashboard,
       notificar,
+      mudarEtapa,
+      historico,
+      mudancas,
+      invalidar,
       reset() {
         token++;
         pessoas = null;
         ultima = null;
+        invalidar();
         limparSelecao();
       },
     };
   }
-  return { iniciar, abrir, ampliar, barras, erro };
+  return { iniciar, abrir, ampliar, barras, erro, compra, textoCompra, textoConferir, mudancas };
 })();

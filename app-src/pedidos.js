@@ -12,7 +12,7 @@ window.Pedidos = (() => {
           chave = Itens.chave(categoria, i);
         if (!mapa.has(chave)) mapa.set(chave, { ...i, categoria, qtd: 0, ...(o.id ? { pedidos: [] } : {}) });
         const linha = mapa.get(chave);
-        linha.qtd += Number(i.qtd);
+        linha.qtd += qtd(i.qtd); // quantidade inválida de versão antiga aparece como 0, nunca como NaN
         if (o.id && !linha.pedidos?.includes(o.id)) (linha.pedidos ??= []).push(o.id);
       }
     return [...mapa.values()];

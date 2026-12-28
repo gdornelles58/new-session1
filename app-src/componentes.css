@@ -41,11 +41,10 @@
   .bancada-lado { background: none; }
   .barra-pedido { position: fixed; z-index: 19; inset: auto 0 var(--menuH); padding: 6px 12px 6px 8px; background: var(--bg); border-top: 1px solid var(--line); }
   .bancada[data-tela='pedido'] .barra-total { pointer-events: none; }
-  section:not(.hide) > .bancada { padding-bottom: 72px; }
 }
 
 /* ---------- campo ---------- */
-.campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 var(--e4); }
+.campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(200px, 50% - var(--e4))), 1fr)); gap: 0 var(--e4); }
 .campos.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--e3); }
 .campo { margin-top: var(--e4); }
 .campo.largo { grid-column: 1 / -1; }
@@ -58,7 +57,7 @@
 .campo-caixa:has([aria-invalid='true']) { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
 .campo-caixa > input[aria-invalid='true'] { box-shadow: none; }
 .campo-caixa > .un { flex: none; align-self: center; padding: 0 12px 0 4px; color: var(--mute); }
-.campo-caixa > select.un { width: auto; align-self: stretch; min-height: 46px; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; padding-left: 10px; color: var(--ink); }
+.campo-caixa > select.un { width: auto; align-self: stretch; min-height: 46px; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; padding: 0 32px 0 12px; background-position: right 10px center; color: var(--ink); }
 .campo-ajuda, .campo-erro, .campo-aviso { margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--mute); }
 .campo-erro { color: var(--bad); font-weight: 560; }
 .campo-aviso { color: var(--warn); font-weight: 560; }
@@ -176,16 +175,16 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .mesa { display: grid; grid-template-columns: minmax(0, 1fr); }
 .mesa-item { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
 .mesa-caixa { display: grid; place-items: center; flex: none; width: 44px; cursor: pointer; }
-.mesa-abrir { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 10px; align-items: baseline; min-height: 60px; padding: 9px 12px 9px 4px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; font-size: 14px; }
+.mesa-abrir { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(158px, auto); gap: 1px 10px; align-items: baseline; min-height: 60px; padding: 9px 12px 9px 4px; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; font-size: 14px; }
 .mesa-item:not(:has(.mesa-caixa)) .mesa-abrir { padding-left: 12px; }
 .mesa-num { font-weight: 640; font-size: 15px; }
 .mesa-quem { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mesa-quando { color: var(--mute); font-size: 13px; line-height: 18px; white-space: nowrap; grid-column: 3; }
+.mesa-quando { color: var(--mute); font-size: 13px; line-height: 18px; white-space: nowrap; grid-column: 3; justify-self: end; }
 .mesa-resumo { grid-column: 1 / 3; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mesa-cat { color: var(--ink); font-weight: 560; }
 .mesa-marcas { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .mesa-etapa { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 560; white-space: nowrap; }
-.mesa-etapa::before, .ficha-etapas [aria-pressed='true']::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; background: conic-gradient(currentColor calc(var(--fase, 0) * 25%), transparent 0); }
+.mesa-etapa::before { content: ''; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; background: conic-gradient(currentColor calc(var(--fase, 0) * 25%), transparent 0); }
 .fase-0 { --fase: 0; } .fase-1 { --fase: 1; } .fase-2 { --fase: 2; } .fase-3 { --fase: 3; } .fase-4 { --fase: 4; }
 .mesa-etapa.fase-0 { color: var(--warn); }
 .mesa-etapa.fase-1, .mesa-etapa.fase-2, .mesa-etapa.fase-3 { color: var(--info); }
@@ -227,6 +226,8 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .trilha i:last-child { border-radius: 2px 4px 4px 2px; }
 .trilha i.feita { background: var(--acc); }
 .etapa-nome { display: block; font-weight: 620; }
+.etapa-nome small { font-weight: 400; color: var(--mute); }
+.ficha-cat { margin-top: var(--e5); padding-bottom: 6px; }
 .paginas, #pdPag, #homePag { display: flex; align-items: center; justify-content: center; gap: var(--e3); padding: var(--e4) 0; font-size: 14px; color: var(--mute); }
 #pdPag:empty, #homePag:empty { display: none; }
 @media (max-width: 899px) {
@@ -239,6 +240,7 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
   .na-ficha .mesa-ficha.vazia { display: grid; }
   .ficha-etapas { grid-template-columns: 1fr; gap: 2px; }
   .ficha-etapas button { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 44px; padding: 6px 12px; font-size: 15px; line-height: 20px; }
+  .ficha-etapas [aria-pressed='true']::after { content: ''; width: 7px; height: 12px; margin: -4px 6px 0 auto; border: solid currentColor; border-width: 0 2.5px 2.5px 0; rotate: 42deg; }
   .ficha-etapas button:first-child { border-radius: var(--r1) var(--r1) 3px 3px; }
   .ficha-etapas button:last-child { border-radius: 3px 3px var(--r1) var(--r1); }
   .ficha-acoes > button, .ficha-acoes > a, .ficha-acoes > details { flex: 1 1 40%; }

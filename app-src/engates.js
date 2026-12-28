@@ -4,19 +4,12 @@
    O app.js chama window.Engates({...}) passando só o que a aba precisa (nada do app
    fica em window) e recebe { open }. */
 window.Engates = function (A) {
-  const { $, esc, msg, show, view, sb, tr, loadOrders, showDone, route } = A;
+  const { $, esc, msg, show, view, sb } = A;
   const CATS_EG = ['Engates Rápidos', 'Entalhados', 'Luvas Adaptadoras', 'Eixos de Tração', 'Engrenagens', 'Flanges', 'Acessórios para Comando', 'Adaptadores TRW', 'Cilindros'];
   let CAT = null;          // catálogo carregado
+  const VERSAO = new URL(document.querySelector('script[src*="engates.js"]')?.src || location.href).search; // a mesma ?v= dos outros arquivos
   let filtro = 'Todos';
-  let leitura=0,removido;
-  function undo(valor){
-    removido=valor;
-    $('egDesfazer').hidden=$('egRevDesfazer').hidden=!valor;
-  }
-  $('egDesfazer').onclick=$('egRevDesfazer').onclick=()=>{
-    if(!removido)return;
-    const [id,q]=removido;undo(null);mudar(id,q);desenharRevisao();
-  };
+  let leitura = 0, removido = null; // removido: { id, q, pos }
   const sel = new Map();   // id -> qtd
 
   // termos que o pessoal usa no balcão -> o que aparece no catálogo
@@ -61,15 +54,17 @@ window.Engates = function (A) {
       if (img.complete && !img.naturalWidth) volta(); else img.addEventListener('error', volta, { once: true });
     });
   }
+  // O nome e o código vão no rótulo: há produtos diferentes com a mesma Ref.
+  const chama = p => esc(p.nome + (p.codigo ? ', cód. ' + p.codigo : ''));
   function stepper(p) {
     const q = sel.get(p.id) || 0;
-    return sel.has(p.id) ? `<div class="qtd-step eg-step"><button type="button" data-m="${esc(p.id)}" aria-label="Diminuir">−</button><input type="number" min="0" inputmode="numeric" value="${q}" data-v="${esc(p.id)}" aria-label="Quantidade"><button type="button" data-p="${esc(p.id)}" aria-label="Aumentar">+</button></div>`
-      : `<button type="button" class="eg-add" data-p="${esc(p.id)}">+ Adicionar</button>`;
+    return sel.has(p.id) ? `<div class="qtd-step eg-step"><button type="button" data-m="${esc(p.id)}" aria-label="Diminuir quantidade de ${chama(p)}">−</button><input type="number" min="1" max="999999" inputmode="numeric" value="${q}" data-v="${esc(p.id)}" aria-label="Quantidade de ${chama(p)}"><button type="button" data-p="${esc(p.id)}" aria-label="Aumentar quantidade de ${chama(p)}">+</button></div>`
+      : `<button type="button" class="eg-add" data-p="${esc(p.id)}" aria-label="Adicionar ${chama(p)}">Adicionar</button>`;
   }
   function card(p, extra = '') {
     return `<article class="eg-card${sel.has(p.id) ? ' no-pedido' : ''}" data-id="${esc(p.id)}">
       <div class="eg-foto">${foto(p)}</div>
-      <button type="button" class="eg-fav" data-fav="${esc(p.id)}" aria-pressed="${A.fav('eg:'+p.id)}" aria-label="Favorito: ${esc(p.nome)}">${ESTRELA}</button>
+      <button type="button" class="eg-fav" data-fav="${esc(p.id)}" aria-pressed="${A.fav('eg:'+p.id)}" aria-label="Favorito: ${chama(p)}">${ESTRELA}</button>
       <div class="eg-info">
         ${extra}
         <h3>${esc(p.nome)}</h3>
@@ -85,7 +80,7 @@ window.Engates = function (A) {
     CAT.forEach(p => { cont[p.categoria] = (cont[p.categoria] || 0) + 1; });
     cont.Favoritos=CAT.filter(p=>A.fav('eg:'+p.id)).length;
     const cats = ['Todos','Favoritos', ...CATS_EG.filter(c => cont[c]), ...Object.keys(cont).filter(c => c !== 'Todos' && c!=='Favoritos' && !CATS_EG.includes(c))];
-    $('egCats').innerHTML = cats.map(c => `<button type="button" role="tab" aria-selected="${c === filtro}" class="${c === filtro ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} <small>${cont[c] || 0}</small></button>`).join('');
+    $('egCats').innerHTML = cats.map(c => `<button type="button" aria-pressed="${c === filtro}" class="${c === filtro ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} <small>${cont[c] || 0}</small></button>`).join('');
     Mov.marcador($('egCats'), '.on');
   }
   function desenharGrade() {
@@ -95,46 +90,57 @@ window.Engates = function (A) {
     $('egQtdRes').textContent = `${lista.length} ${lista.length === 1 ? 'produto' : 'produtos'}`;
     fotosComVolta($('egGrade'));
   }
+  const produto = id => CAT.find(x => x.id === id);
   function atualizarAcoes(id) {
-    const p = CAT.find(x => x.id === id); if (!p) return;
-    document.querySelectorAll(`#v-engates [data-acao="${CSS.escape(id)}"]`).forEach(el => {
-      const foco = el.contains(document.activeElement);
+    const p = produto(id); if (!p) return;
+    document.querySelectorAll(`#egGrade [data-acao="${CSS.escape(id)}"], #egIaLista [data-acao="${CSS.escape(id)}"]`).forEach(el => {
+      const foco = el.contains(document.activeElement) && document.activeElement.dataset;
+      el.closest('.eg-card').classList.toggle('no-pedido', sel.has(id));
+      const campo = el.querySelector('[data-v]');
+      if (campo && sel.has(id)) { if (campo !== document.activeElement) campo.value = sel.get(id); return; }
       el.innerHTML = stepper(p);
-      el.closest('.eg-card')?.classList.toggle('no-pedido', sel.has(id));
-      if (foco) el.querySelector('[data-p]')?.focus();
+      if (foco) (el.querySelector(foco.m ? '[data-p]' : '[data-v]') || el.querySelector('[data-p]')).focus();
     });
-    barra();
   }
   function totais() {
     let pecas = 0; sel.forEach(q => { pecas += q; });
     return { itens: sel.size, pecas };
   }
+  const invalida = () => [...sel.values()].some(q => !Pedidos.qtd(q));
   function barra() {
     const t = totais();
     A.salvar([...sel].filter(([, q]) => Pedidos.qtd(q)));
-    $('egVer').disabled=[...sel.values()].some(v=>!Pedidos.qtd(v));
-    show($('egBarra'), t.itens > 0);
+    for (const id of ['egVer', 'egEnviar']) if ($(id)) $(id).disabled = invalida() || !t.itens;
+    if ($('egBarra')) show($('egBarra'), t.itens > 0);
     $('egTot').innerHTML = `<span></span> ${t.pecas === 1 ? 'peça' : 'peças'}`;
     Mov.numero($('egTot').firstChild, t.pecas, 'egTot');
-    $('egTot2').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'} no pedido`;
+    $('egTot2').textContent = t.itens + (t.itens === 1 ? ' item' : ' itens');
   }
   function mudar(id, q) {
     q = Math.max(0, Math.min(999999, q | 0));
-    if (q){sel.set(id,q);if(removido?.[0]===id)undo(null)}
-    else {if(sel.get(id))undo([id,sel.get(id)]);sel.delete(id)}
+    const novo = !sel.has(id);
+    if (q) { sel.set(id, q); if (removido?.id === id) removido = null; }
+    else tirar(id);
     atualizarAcoes(id);
+    if (novo || !q) desenharPedido(); else mudarLinha(id);
+    barra();
+  }
+  function tirar(id) {
+    if (!sel.has(id)) return;
+    removido = { id, q: Pedidos.qtd(sel.get(id)) || 1, pos: [...sel.keys()].indexOf(id) };
+    sel.delete(id);
   }
 
   async function carregar() {
     if (CAT) return true;
     try {
-      const r = await fetch('engates-catalogo.json', { cache: 'no-cache' });
+      const r = await fetch('engates-catalogo.json' + VERSAO, { cache: 'no-cache' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       CAT = (Array.isArray(j) ? j : j.produtos || []).filter(p => p && p.id && p.nome).map(indexar);
       return true;
     } catch (e) {
-      msg($('egMsg'), 'Não foi possível abrir o catálogo de engates. Feche e abra o app de novo.');
+      msg($('egMsg'), 'Não foi possível abrir o catálogo de engates. Verifique a conexão e abra esta aba de novo.');
       return false;
     }
   }
@@ -143,7 +149,7 @@ window.Engates = function (A) {
     view('engates'); msg($('egMsg'), '');
     const token=leitura;
     if (!(await carregar())||token!==leitura||!A.ativo()) return;
-    desenharPilulas(); desenharGrade(); barra();
+    desenharPilulas(); desenharGrade(); desenharPedido(); barra();
   }
 
   /* ---------- eventos da grade ---------- */
@@ -169,20 +175,23 @@ window.Engates = function (A) {
   const digitarQtd = e => {
     const v = e.target.dataset.v; if (v == null) return;
     const n = Pedidos.qtd(e.target.value);
-    sel.set(v,n); e.target.setCustomValidity(n?'':'Use um inteiro de 1 a 999999 ou remova pelo botão −.');barra();
-    $('egEnviar').disabled=[...sel.values()].some(q=>!q);
-    if(!n)e.target.reportValidity();
+    e.target.toggleAttribute('aria-invalid', !n);
+    if (n) { sel.set(v, n); mudarLinha(v, e.target); atualizarAcoes(v); msg($('egRevMsg'), ''); barra(); return; }
+    msg($('egRevMsg'), 'Use uma quantidade inteira de 1 a 999999. Para tirar o item, use Remover.');
+    for (const id of ['egVer', 'egEnviar']) if ($(id)) $(id).disabled = true;
   };
+  // Quantidade inválida não fica no campo: volta a última que valia.
   const sairQtd = e => {
-    const v=e.target.dataset.v;if(v==null)return;
-    document.querySelectorAll('[data-v]').forEach(input=>{if(input.dataset.v===v&&input!==e.target)input.value=sel.get(v)});
+    const v = e.target.dataset?.v; if (v == null || !e.target.hasAttribute('aria-invalid')) return;
+    e.target.removeAttribute('aria-invalid'); e.target.value = sel.get(v) ?? '';
+    msg($('egRevMsg'), 'Quantidade inválida. Voltou para ' + sel.get(v) + '.', 'warn'); barra();
   };
   for (const id of ['egGrade', 'egIaLista']) {
     $(id).addEventListener('click', cliqueQtd);
     $(id).addEventListener('input', digitarQtd);
     $(id).addEventListener('focusout', sairQtd);
   }
-  $('egBack').onclick = () => route();
+  if ($('egBack')) $('egBack').onclick = () => A.voltar();
 
   /* ---------- identificar pela foto ---------- */
   $('egFotoCam').addEventListener('change', e => identificar(e.target));
@@ -211,60 +220,91 @@ window.Engates = function (A) {
   }
   $('egIaFechar').onclick = () => show($('egIa'), false);
 
-  /* ---------- revisar e enviar o pedido (sem imagens) ---------- */
+  /* ---------- pedido ao lado, revisão e envio ---------- */
   const itemPedido = (p, qtd) => ({ forn: String(p.ref || p.codigo).slice(0, 40), ref: p.ref || '', cod: p.codigo || '', desc: String(p.nome).slice(0, 200), marca: p.marca || '', qtd });
-  function desenharRevisao() {
-    const ids = [...sel.keys()];
-    if (!ids.length) { $('egRevTot').textContent='0 peças'; $('egRevLista').innerHTML = '<p class="mute">Nenhum item. Volte e escolha os produtos.</p>'; $('egEnviar').disabled = true; return; }
-    $('egEnviar').disabled = [...sel.values()].some(q=>!Pedidos.qtd(q));
-    $('egRevLista').innerHTML = `<ol class="eg-rev">${ids.map((id, n) => {
-      const p = CAT.find(x => x.id === id), q = sel.get(id);
-      return `<li><div class="eg-foto">${foto(p)}</div><div class="eg-rev-txt"><b>${String(n + 1).padStart(2, '0')}.</b> Ref.: ${esc(p.ref || '—')} | Cód.: ${esc(p.codigo || '—')}<br><span>${esc(p.nome)}</span> <b class="eg-un">(${q} ${q === 1 ? 'unidade' : 'unidades'})</b></div>
-        <div class="eg-acao" data-acao="${esc(id)}">${stepper(p)}</div></li>`;
-    }).join('')}</ol>`;
-    const t = totais(); $('egRevTot').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'} · ${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`;
-    fotosComVolta($('egRevLista'));
+  const bancada = $('v-engates').querySelector('.bancada'); // formato novo: lista e pedido na mesma tela
+  const codigos = p => ['Ref. ' + (p.ref || '-'), 'cód. ' + (p.codigo || '-'), p.marca].filter(Boolean).join(', ');
+  function desenharPedido() {
+    const linhas = [...sel].map(([id, q]) => { const p = produto(id); return `<li class="item-pedido" data-id="${esc(id)}"><div class="item-txt"><b class="item-nome">${esc(p.nome)}</b><span class="item-det">${esc(codigos(p))}</span></div>${stepper(p)}<div class="item-acoes"><button type="button" class="mini" data-tirar="${esc(id)}" aria-label="Remover ${chama(p)}">Remover</button></div></li>`; });
+    if (removido) linhas.splice(removido.pos, 0, `<li class="item-pedido removido"><span>${esc(produto(removido.id)?.nome)} removido.</span><button type="button" class="link" data-desfazer>Desfazer</button></li>`);
+    $('egRevLista').innerHTML = linhas.length ? `<ol class="itens-pedido">${linhas.join('')}</ol>` : '<div class="vazio"><b>Nenhum item ainda</b><p>Busque o produto e toque em Adicionar.</p></div>';
+    if ($('egRevTot')) { const t = totais(); $('egRevTot').textContent = `${t.itens} ${t.itens === 1 ? 'item' : 'itens'}, ${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}`; }
   }
-  $('egVer').onclick = () => { view('egpedido'); msg($('egRevMsg'), ''); desenharRevisao(); };
-  $('egRevVoltar').onclick = () => { view('engates'); desenharGrade(); barra(); };
-  $('egRevLista').addEventListener('click', e => { cliqueQtd(e); if (e.target.closest('[data-p],[data-m]')) desenharRevisao(); });
-  $('egRevLista').addEventListener('input', e => { digitarQtd(e); });
-  $('egRevLista').addEventListener('focusout',sairQtd);
-  $('egRevLista').addEventListener('input',e=>{
-    const t=totais();$('egRevTot').textContent=t.itens+(t.itens===1?' item · ':' itens · ')+t.pecas+(t.pecas===1?' peça':' peças');
-    const q=sel.get(e.target.dataset.v);
-    e.target.closest('li').querySelector('.eg-un').textContent=q?'('+q+(q===1?' unidade)':' unidades)'):'Quantidade inválida';
+  function mudarLinha(id, origem) {
+    const c = $('egRevLista').querySelector(`[data-v="${CSS.escape(id)}"]`);
+    if (c && c !== origem) c.value = sel.get(id);
+  }
+  const verPedido = () => bancada ? (window.Nav?.tela ? Nav.tela(bancada, 'pedido') : (bancada.dataset.tela = 'pedido')) : view('egpedido');
+  $('egRevLista').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const { p, m, tirar: x } = b.dataset;
+    if (p) mudar(p, (sel.get(p) || 0) + 1);
+    else if (m) mudar(m, Math.max(1, (sel.get(m) || 0) - 1));
+    else if (x) { mudar(x, 0); $('egRevLista').querySelector('[data-desfazer]')?.focus(); }
+    else if ('desfazer' in b.dataset && removido) {
+      const { id, q, pos } = removido, pares = [...sel]; removido = null;
+      pares.splice(pos, 0, [id, q]); sel.clear(); for (const [k, v] of pares) sel.set(k, v);
+      desenharPedido(); atualizarAcoes(id); barra(); $('egRevLista').querySelector(`[data-v="${CSS.escape(id)}"]`)?.focus();
+    }
   });
-  $('egEnviar').onclick = async () => {
-    if (!sel.size) return;
-    const itens = [...sel.entries()].map(([id, q]) => itemPedido(CAT.find(x => x.id === id), q));
-    if(A.enviar('engates',itens,$('egObs').value.trim(),$('egRevMsg'))){
-      const offline = !navigator.onLine;
-      undo(null);sel.clear(); $('egObs').value='';barra();show($('egIa'),false);
-      await openEngates();
-      if(offline) msg($('egMsg'), 'Sem internet: pedido salvo na fila deste aparelho. Será enviado quando a conexão voltar.', 'warn');
-    }
+  $('egRevLista').addEventListener('input', digitarQtd);
+  $('egRevLista').addEventListener('focusout', sairQtd);
+  function revisar() {
+    if (!sel.size || invalida()) return;
+    const t = totais(), obs = $('egObs').value.trim();
+    Operacao.abrir('Revisar pedido de engates e pinos', `<div class="revisao"><p class="revisao-resumo">${t.itens} ${t.itens === 1 ? 'item' : 'itens'}, ${t.pecas} ${t.pecas === 1 ? 'peça' : 'peças'}</p>
+      <ul class="itens">${[...sel].map(([id, q]) => { const p = produto(id); return `<li><span class="itens-txt"><b>${esc(p.nome)}</b><small>${esc(codigos(p))}</small></span><span class="itens-qtd"><b>${q}</b> un.</span></li>`; }).join('')}</ul>
+      ${obs ? `<p class="obs">Observação: ${esc(obs)}</p>` : ''}<p class="msg err" data-r-msg role="alert"></p>
+      <div class="painel-acoes"><button type="button" class="pri" data-t="enviar">Enviar pedido</button><button type="button" data-t="voltar">Voltar e corrigir</button></div></div>`);
+    const raiz = $('conteudo').firstElementChild, aberta = Date.now();
+    raiz.onclick = e => {
+      const a = e.target.closest('[data-t]')?.dataset.t;
+      if (a === 'voltar') $('painel').close();
+      if (a === 'enviar' && Date.now() - aberta > 350) enviarPedido(); // a tecla que abriu a revisão não envia
+    };
+    raiz.querySelector('[data-t="enviar"]').focus();
+  }
+  let ocupado = false;
+  async function enviarPedido() {
+    if (ocupado || !sel.size) return; ocupado = true;
+    const token = leitura, recado = document.createElement('p');
+    try {
+      $('painel').close();
+      const foi = await A.enviar('engates', [...sel].map(([id, q]) => itemPedido(produto(id), q)), $('egObs').value.trim(), recado);
+      if (token !== leitura) return;
+      if (!foi) { revisar(); const m = $('conteudo').querySelector('[data-r-msg]'); if (m) m.textContent = recado.textContent; return; }
+      const ids = [...sel.keys()]; removido = null; sel.clear(); $('egObs').value = '';
+      ids.forEach(atualizarAcoes); desenharPedido(); barra(); show($('egIa'), false);
+      if (bancada) bancada.dataset.tela = 'montar';
+    } finally { ocupado = false; }
+  }
+  $('egVer').onclick = () => bancada ? revisar() : (view('egpedido'), msg($('egRevMsg'), ''), desenharPedido());
+  if ($('egEnviar')) $('egEnviar').onclick = revisar;
+  if ($('egRevVoltar')) $('egRevVoltar').onclick = () => A.voltar();
+  $('egObs').oninput = barra;
+  return {
+    open: openEngates,
+    reset() {
+      leitura++; removido = null; sel.clear(); filtro = 'Todos';
+      for (const id of ['egObs', 'egBusca']) $(id).value = '';
+      for (const id of ['egIaLista', 'egIaFoto', 'egRevLista', 'egGrade', 'egIaMsg', 'egRevMsg', 'egTot', 'egTot2', 'egRevTot', 'egCats']) $(id)?.replaceChildren();
+      $('egIaFoto').onclick = null; show($('egIa'), false); if ($('egBarra')) show($('egBarra'), false);
+      if (bancada) bancada.dataset.tela = 'montar';
+    },
+    // Rascunho: linhas [id, qtd]. Repetir ou corrigir: itens de um pedido; devolve true quando entraram.
+    async restaurar(linhas, obs, repetir = false) {
+      const token = leitura;
+      if (!await carregar() || token !== leitura || !A.ativo()) return false;
+      const pares = repetir ? linhas.map(i => [CAT.find(p => String(p.ref || p.codigo) === i.forn && (!i.cod || p.codigo === i.cod) && (!i.desc || String(p.nome).slice(0, 200) === i.desc))?.id ?? CAT.find(p => String(p.ref || p.codigo) === i.forn && (!i.cod || p.codigo === i.cod))?.id, i.qtd]) : linhas.filter(Array.isArray);
+      if (repetir) {
+        if (pares.some(([id]) => !id)) { Mov.aviso('Um produto deste pedido não está mais no catálogo. Faça o pedido escolhendo os itens.', 'err'); return false; }
+        if (sel.size && (!await Mov.confirmar(`Trocar o pedido de engates em montagem?\n${sel.size === 1 ? '1 item do rascunho sai' : sel.size + ' itens do rascunho saem'} e os itens deste pedido entram no lugar.`, { ok: 'Trocar pedido' }) || token !== leitura || !A.ativo())) return false;
+      }
+      removido = null; sel.clear();
+      for (const [id, q] of pares) if (produto(id) && Pedidos.qtd(q)) sel.set(id, Pedidos.qtd(q) + (repetir ? sel.get(id) || 0 : 0));
+      $('egObs').value = obs || ''; desenharPedido(); barra();
+      if (repetir) { await openEngates(); verPedido(); msg($('egRevMsg'), 'Itens copiados. Confira antes de enviar.', 'warn'); }
+      return true;
+    },
   };
-  $('egObs').oninput=barra;
-  return {open:openEngates,reset(){
-    leitura++;undo(null);sel.clear();filtro='Todos';
-    for(const id of ['egObs','egBusca'])$(id).value='';
-    for(const id of ['egIaLista','egIaFoto','egRevLista','egGrade','egIaMsg','egRevMsg'])$(id).replaceChildren();
-    $('egIaFoto').onclick=null;show($('egIa'),false);show($('egBarra'),false);
-    for(const id of ['egTot','egTot2','egRevTot','egCats'])$(id).replaceChildren();
-  },async restaurar(linhas,obs,repetir=false){
-    const token=leitura;
-    if(!await carregar()||token!==leitura||!A.ativo())return;
-    const pares=repetir?linhas.map(i=>[CAT.find(p=>String(p.ref||p.codigo)===i.forn && (!i.cod||p.codigo===i.cod))?.id,i.qtd]):linhas;
-    if(repetir){
-      if(pares.some(([id])=>!CAT.some(p=>p.id===id)))return Mov.aviso('Um produto deste pedido não está mais no catálogo. Faça o pedido escolhendo os itens.','err');
-      if(sel.size&&(!await Mov.confirmar('Substituir o carrinho atual?\nOs engates que estão no carrinho serão trocados pelos deste pedido.',{ok:'Substituir'})||token!==leitura||!A.ativo()))return;
-      undo(null);sel.clear();for(const [id,q] of pares)sel.set(id,Pedidos.qtd(q));
-    } else {
-      const validas=pares.filter(([id,q])=>CAT.some(p=>p.id===id)&&Pedidos.qtd(q));
-      undo(null);sel.clear();for(const [id,q] of validas)sel.set(id,Pedidos.qtd(q));
-    }
-    $('egObs').value=obs||'';barra();desenharGrade();if(repetir)$('egVer').click();
-  }};
-
 };

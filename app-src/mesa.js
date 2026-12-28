@@ -33,6 +33,8 @@ window.Mesa = (A, ids) => {
     vez = 0, // só a resposta mais nova vale
     aberto = null, // id do pedido na ficha
     lidoEm = 0,
+    velha = false, // chegou pedido novo: atualizar na próxima oportunidade
+    fichaVista = '', // o que a ficha mostra agora
     chaveFiltro = '',
     largar = null, // cancela o passo do Voltar
     rolagem = 0;
@@ -77,13 +79,13 @@ window.Mesa = (A, ids) => {
       <span class="mesa-marcas">${temDuvida(o) ? '<span class="mesa-conferir">A conferir</span>' : ''}<span class="mesa-etapa fase-${esc(o.etapa)}">${esc(etapaTxt(o))}</span></span>
     </button></li>`;
   }
-  const ESPERA = { guardado: 'Aguardando envio', enviando: 'Enviando', falha: 'Não enviado' };
+  const ESPERA = { guardado: 'Aguardando envio', falha: 'Aguardando envio', enviando: 'Enviando', recusado: 'Não enviado' };
   function linhaEspera(p) {
     return `<li class="mesa-item pendente${p.p_chave === aberto ? ' aberto' : ''}" data-id="${esc(p.p_chave)}">
       <button type="button" class="mesa-abrir" data-abrir="${esc(p.p_chave)}" aria-current="${p.p_chave === aberto}">
       <span class="mesa-num">Neste aparelho</span>
       <span class="mesa-resumo">${resumo(p.p_categoria, p.p_itens)}</span>
-      <span class="mesa-marcas"><span class="estado ${p.estado === 'falha' ? 'recusado' : 'pendente'}">${ESPERA[p.estado] || ESPERA.guardado}</span></span>
+      <span class="mesa-marcas"><span class="estado ${p.estado === 'recusado' ? 'recusado' : 'pendente'}">${ESPERA[p.estado] || ESPERA.guardado}</span></span>
     </button></li>`;
   }
   const botoes = () => [...lista.querySelectorAll('.mesa-abrir')];
@@ -183,12 +185,15 @@ window.Mesa = (A, ids) => {
       return;
     }
     if (pagina && !data.length) return carregar({ pagina: pagina - 1 });
-    const outra = !mesmo;
+    const outra = !mesmo,
+      igual = discreto && mesmo && !lista.querySelector('.mesa-antigo') && JSON.stringify(data) === JSON.stringify(pedidos);
     pedidos = data;
     total = count ?? data.length;
     n = pagina;
     lidoEm = Date.now();
+    velha = false;
     chaveFiltro = chave;
+    if (igual) return A.aoCarregar?.({ total, filtro: f });
     if (!pedidos.some((o) => o.id === aberto) && !emEspera(aberto)) {
       // Na ficha aberta no celular o pedido continua na tela mesmo fora do filtro.
       if (!naFicha()) aberto = null;
@@ -248,24 +253,29 @@ window.Mesa = (A, ids) => {
       .map((e, i) => `<button type="button" class="fase-${i}" data-para="${i}" aria-pressed="${i === o.etapa}">${esc(e)}</button>`)
       .join('')}</div>`;
   }
-  const ESPERA_TXT = {
-    guardado: 'Guardado neste aparelho. É enviado sozinho quando a conexão voltar.',
-    enviando: 'Enviando agora.',
-  };
+  function situacao(p) {
+    if (p.estado === 'recusado') return 'O servidor não aceitou. ' + p.erro;
+    if (p.estado === 'enviando') return 'Enviando agora.';
+    return 'Guardado neste aparelho. O app envia sozinho quando houver conexão. ' + (p.erro || '');
+  }
   function fichaEspera(p) {
     return `<button type="button" class="ficha-voltar">Voltar à lista</button>
-      <header class="ficha-topo"><h2 id="${ids.ficha}Tit" tabindex="-1">${p.estado === 'falha' ? 'Pedido não enviado' : 'Pedido aguardando envio'}</h2>
-        <p class="ficha-quem">${esc(p.estado === 'falha' ? 'O servidor não aceitou: ' + p.erro : ESPERA_TXT[p.estado] || ESPERA_TXT.guardado)}</p></header>
+      <header class="ficha-topo"><h2 id="${ids.ficha}Tit" tabindex="-1">${p.estado === 'recusado' ? 'Pedido não enviado' : 'Pedido aguardando envio'}</h2>
+        <p class="ficha-quem">${esc(situacao(p))}</p></header>
       <h3 class="ficha-cat">${esc(Itens.nomeCategoria(p.p_categoria))}</h3>
       <ul class="itens ficha-itens">${p.p_itens.map((i) => itemHtml(p.p_categoria, i)).join('')}</ul>
       <p class="ficha-total">${esc(totalTxt(p.p_categoria, p.p_itens))}</p>
       ${p.p_obs ? `<p class="ficha-obs"><b>Observação</b> ${esc(p.p_obs)}</p>` : ''}
-      <div class="ficha-acoes"><button type="button" class="pri" data-acao="${p.estado === 'falha' ? 'corrigir' : 'enviar'}">${p.estado === 'falha' ? 'Corrigir pedido' : 'Enviar agora'}</button><button type="button" class="perigo" data-acao="descartar">Descartar</button></div>`;
+      <div class="ficha-acoes"><button type="button" class="pri" data-acao="${p.estado === 'recusado' ? 'corrigir' : 'enviar'}">${p.estado === 'recusado' ? 'Corrigir pedido' : 'Enviar agora'}</button><button type="button" class="perigo" data-acao="descartar">Descartar</button></div>`;
   }
   function mostrarFicha(id) {
     const o = pedidos.find((x) => x.id === id),
-      p = !o && emEspera(id);
+      p = !o && emEspera(id),
+      novo = JSON.stringify(o || p || null);
     aberto = o || p ? id : null;
+    // Atualização de fundo sem mudança não refaz a ficha: foco e histórico aberto ficam.
+    if (novo === fichaVista && ficha.firstChild) return;
+    fichaVista = novo;
     ficha.classList.toggle('vazia', !aberto);
     ficha.innerHTML = o
       ? fichaPedido(o)
@@ -394,17 +404,16 @@ window.Mesa = (A, ids) => {
     const erro = await A.mudarEtapa(o, nova);
     Mov.ocupado(b, false);
     if (conta !== A.conta()) return;
-    if (erro) return Mov.aviso(erro, 'err');
-    o.etapa = nova;
+    // Com outra pessoa mexendo, o pedido já volta com a etapa atual.
     mudou(o.id);
+    if (erro) return Mov.aviso(erro, 'err');
     Mov.aviso(`Pedido ${numero(o.id)}: ${Pedidos.estados[nova]}.`, 'ok', {
       rotulo: 'Desfazer',
       acao: async () => {
         if (conta !== A.conta()) return;
         const falha = await A.mudarEtapa(o, antes);
-        if (falha) return Mov.aviso(falha, 'err');
-        o.etapa = antes;
         mudou(o.id);
+        if (falha) Mov.aviso(falha, 'err');
       },
     });
   }
@@ -420,32 +429,11 @@ window.Mesa = (A, ids) => {
       if (!caixa.isConnected) return;
       caixa.innerHTML = error
         ? '<p role="alert">Não foi possível carregar o histórico. Feche e abra de novo para tentar.</p>'
-        : `<ol>${data.map((h) => `<li><time>${esc(completa(h.momento))}</time> <b>${esc(h.autor || 'Sem nome')}</b> ${mudancas(o.categoria, h)}</li>`).join('')}</ol>`;
+        : `<ol>${data.map((h) => `<li><time>${esc(completa(h.momento))}</time> <b>${esc(h.autor || 'Sem nome')}</b> ${FEITO[h.acao] || ''}${h.acao === 'UPDATE' ? `<ul>${Operacao.mudancas(h).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>`;
     },
     true
   );
-  // O que mudou entre as duas versões, em palavras.
-  function mudancas(cat, h) {
-    if (h.acao === 'INSERT') return 'fez o pedido.';
-    if (h.acao === 'DELETE') return 'excluiu o pedido.';
-    const a = h.antes || {},
-      d = h.depois || {},
-      partes = [];
-    if (a.etapa !== d.etapa) partes.push(`mudou de ${esc(Pedidos.estados[a.etapa])} para ${esc(Pedidos.estados[d.etapa])}.`);
-    const mapa = (v) => new Map(itensDe(v).map((i) => [Itens.chave(cat, i), i]));
-    const ia = mapa(a),
-      id = mapa(d),
-      itens = [];
-    for (const [k, i] of id) {
-      const v = ia.get(k);
-      if (!v) itens.push('Incluiu ' + esc(Itens.nome(cat, i)) + ', ' + esc(Itens.quantidade(cat, i)));
-      else if (Number(v.qtd) !== Number(i.qtd)) itens.push(esc(Itens.nome(cat, i)) + ': de ' + esc(v.qtd) + ' para ' + esc(i.qtd));
-    }
-    for (const [k, i] of ia) if (!id.has(k)) itens.push('Tirou ' + esc(Itens.nome(cat, i)) + ', ' + esc(Itens.quantidade(cat, i)));
-    if (itens.length) partes.push('alterou os itens.<ul>' + itens.map((t) => `<li>${t}</li>`).join('') + '</ul>');
-    if ((a.obs || '') !== (d.obs || '')) partes.push(d.obs ? 'mudou a observação para “' + esc(d.obs) + '”.' : 'apagou a observação.');
-    return partes.join(' ') || 'salvou sem mudar nada.';
-  }
+  const FEITO = { INSERT: 'fez o pedido', UPDATE: 'alterou', DELETE: 'excluiu' };
 
   /* ---------- para o resto do app ---------- */
   // Um pedido mudou (etapa): refaz só a linha dele e a etapa da ficha.
@@ -458,6 +446,7 @@ window.Mesa = (A, ids) => {
       e.className = 'mesa-etapa fase-' + o.etapa;
       e.textContent = etapaTxt(o);
       if (id !== aberto) continue;
+      fichaVista = JSON.stringify(o);
       const cx = ficha.querySelector('[data-etapas]');
       if (!ids.admin) cx.innerHTML = etapas(o);
       else for (const b of cx.querySelectorAll('[data-para]')) b.setAttribute('aria-pressed', String(Number(b.dataset.para) === o.etapa));
@@ -488,15 +477,18 @@ window.Mesa = (A, ids) => {
     },
     // Quem voltou para a tela vê a lista como deixou; se passou tempo, ela se atualiza sem piscar.
     conferir(limite = 20000) {
-      if (lidoEm && Date.now() - lidoEm > limite) carregar({ pagina: n, discreto: true });
+      if (lidoEm && (velha || Date.now() - lidoEm > limite)) carregar({ pagina: n, discreto: true });
     },
+    recarregar: () => carregar({ pagina: n, discreto: true }),
+    vencer: () => (velha = true),
     pronta: () => lidoEm > 0,
     reset() {
       vez++;
       pedidos = [];
       n = total = lidoEm = rolagem = 0;
       aberto = null;
-      chaveFiltro = '';
+      velha = false;
+      chaveFiltro = fichaVista = '';
       largar?.();
       largar = null;
       secao.classList.remove('na-ficha');

@@ -335,7 +335,7 @@ window.Mov = (() => {
   const trilha = (etapa, nomes) =>
     `<div class="trilha fase-${etapa}" role="img" aria-label="Etapa ${etapa + 1} de ${nomes.length}: ${esc(nomes[etapa])}">` +
     nomes.map((_, i) => `<i class="${i <= etapa ? 'feita' : ''}"></i>`).join('') +
-    `</div><strong class="etapa-nome">${esc(nomes[etapa])}</strong>`;
+    `</div><p class="etapa-nome">${esc(nomes[etapa])} <small>etapa ${etapa + 1} de ${nomes.length}</small></p>`;
 
   const feito =
     '<span class="feito" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="22"/><path d="M15 25l6.5 6.5L34 18"/></svg></span>';

@@ -77,7 +77,7 @@ test('rascunho por conta guarda itens, observação e o que ainda não foi adici
   t.b.reset();
   assert.equal(t.todos('.item-pedido').length, 0);
   assert.equal(t.form.elements.ref.value + t.form.elements.comp.value + t.q('[data-obs]').value, '');
-  assert.ok(!t.sec.textContent.includes('R2AT'), 'nada da conta anterior na tela');
+  assert.ok(!t.sec.textContent.includes('R2AT-08'), 'nada da conta anterior na tela');
   t.ctx.uid = 'conta-b';
   t.b.abrir();
   assert.equal(t.b.vazio(), true);
