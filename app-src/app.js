@@ -939,8 +939,10 @@ async function enviarTerminais() {
 const semAcento = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 // "fj0606", "FJ 6-6" e "FJ 06-06" viram a mesma sequência: fj 06 06.
 const medida = s => (semAcento(s).match(/[a-z]+|\d+/g) || []).flatMap(p => /^\d$/.test(p) ? ['0' + p] : /^\d{4}$/.test(p) ? [p.slice(0, 2), p.slice(2)] : [p]).join(' ');
+// Sem separador nenhum: "fj450404" e "100f30808" não dizem onde um número acaba, então o código é comparado inteiro.
+const junto = s => semAcento(s).replace(/[^a-z0-9]/g, '');
 const catalogo = Object.entries(CODES).flatMap(([k, medidas]) => medidas.map(m => convert(k + '-' + m))).filter(i => i && !i.err)
-  .map(i => ({ ...i, alvos: [medida(i.nosso), medida(i.forn), medida(i.forn).replace(/^\d{3} /, '')], palavras: semAcento([i.forn, i.nosso, i.desc, 'multi conexões'].join(' ')).replace(/-/g, ' ') }));
+  .map(i => ({ ...i, alvos: [medida(i.nosso), medida(i.forn), medida(i.forn).replace(/^\d{3} /, '')], juntos: [junto(i.nosso), junto(i.forn), junto(i.forn).replace(/^\d{3}/, '')], palavras: semAcento([i.forn, i.nosso, i.desc, 'multi conexões'].join(' ')).replace(/-/g, ' ') }));
 // "3x FJ 06-06" ou "FJ 06-06 x3" já traz a quantidade.
 function lerBusca() {
   const v = $('buscaTerm').value.trim(), antes = /^(\d{1,6})\s*x\s*(\S.*)$/i.exec(v), depois = /^(\S.*?)\s+x\s*(\d{1,6})$/i.exec(v);
@@ -948,9 +950,9 @@ function lerBusca() {
   return Pedidos.qtd(qtd) ? { texto, qtd: Pedidos.qtd(qtd) } : { texto: v, qtd: 0 };
 }
 function procurar(texto) {
-  const alvo = medida(texto), termos = semAcento(texto).replace(/-/g, ' ').split(/\s+/).filter(Boolean);
+  const alvo = medida(texto), tudo = junto(texto), termos = semAcento(texto).replace(/-/g, ' ').split(/\s+/).filter(Boolean);
   if (!termos.length) return [];
-  const nota = i => i.alvos.includes(alvo) ? 0 : !alvo ? 9 : i.alvos.some(a => a.startsWith(alvo)) ? 1 : i.alvos.some(a => (' ' + a + ' ').includes(' ' + alvo + ' ')) ? 2 : termos.every(t => i.palavras.includes(t)) ? 3 : 9;
+  const nota = i => i.alvos.includes(alvo) || i.juntos.includes(tudo) ? 0 : !alvo ? 9 : i.alvos.some(a => a.startsWith(alvo)) || (tudo.length > 3 && i.juntos.some(a => a.startsWith(tudo))) ? 1 : i.alvos.some(a => (' ' + a + ' ').includes(' ' + alvo + ' ')) ? 2 : termos.every(t => i.palavras.includes(t)) ? 3 : 9;
   return catalogo.map(i => [nota(i), i]).filter(([n]) => n < 9).sort((a, b) => a[0] - b[0]);
 }
 let mostrarAte = 30;

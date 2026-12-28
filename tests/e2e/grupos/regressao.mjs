@@ -35,6 +35,27 @@ export default {
     await p.fill('#egBusca', 'zzzz');
     assert.match(await p.innerText('#egGrade'), /Nada encontrado/);
   },
+  'busca acha todo código do catálogo em primeiro, com ou sem separador': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    await ir(p, 'term');
+    await esperarTela(p, 'v-term');
+    const r = await p.evaluate(() => {
+      const { CODES, convert } = window.CATALOGO, campo = document.getElementById('buscaTerm'), achados = document.getElementById('achados'), ruins = [];
+      const itens = Object.entries(CODES).flatMap(([k, m]) => m.map((x) => convert(k + '-' + x))).filter((i) => i && !i.err);
+      const junto = (t) => t.replace(/[^a-z0-9]/gi, '').toLowerCase();
+      // Terminais que só mudam no separador, se existirem, dividem o primeiro lugar.
+      const iguais = (forn) => itens.filter((i) => junto(i.forn) === junto(forn) || junto(i.nosso) === junto(itens.find((x) => x.forn === forn).nosso)).map((i) => i.forn);
+      for (const i of itens) for (const t of new Set([i.nosso, i.forn, i.nosso.toLowerCase(), junto(i.nosso), junto(i.forn)])) {
+        campo.value = t;
+        campo.oninput();
+        const primeiro = achados.querySelector('.resultado')?.dataset.forn;
+        if (primeiro !== i.forn && !iguais(i.forn).includes(primeiro)) ruins.push(`${t} → ${primeiro || 'nada'}`);
+      }
+      return { total: itens.length, ruins };
+    });
+    assert.ok(r.total > 500, 'catálogo inteiro');
+    assert.deepEqual(r.ruins.slice(0, 10), [], r.ruins.length + ' buscas erradas');
+  },
   'foto: leitura certa entra, leitura duvidosa só com confirmação e a correção é gravada': async (usar) => {
     const p = usar(await entrar('func.a'));
     await ir(p, 'term');
