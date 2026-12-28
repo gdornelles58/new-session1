@@ -27,7 +27,17 @@ function Fechar {
   # Fecha como a pessoa fecharia, para o WebView gravar tudo em disco.
   $app | ForEach-Object { $_.CloseMainWindow() | Out-Null }
   if (!($app | Wait-Process -Timeout 20 -PassThru -ErrorAction SilentlyContinue)) { $app | Stop-Process -Force -ErrorAction SilentlyContinue }
-  Start-Sleep 3
+  # O WebView2 ainda grava em disco depois que a janela some.
+  foreach ($i in 1..30) { if (!(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object CommandLine -match 'com\.dornelesmango\.pedidos')) { break }; Start-Sleep 1 }
+  Start-Sleep 1
+}
+# Depois de atualizar, o aplicativo novo abre sozinho, sem ninguém tocar em nada.
+function EsperarReabrir {
+  foreach ($i in 1..60) {
+    if (Get-Process | Where-Object Path -eq (Programa)) { Write-Host 'O aplicativo reabriu sozinho.'; return }
+    Start-Sleep 1
+  }
+  throw 'O aplicativo não reabriu depois de atualizar.'
 }
 function Condutor($acao, $arg) {
   node scripts/testar-instalacao/webview.mjs $Porta $acao $arg

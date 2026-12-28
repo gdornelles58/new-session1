@@ -84,14 +84,15 @@ jobs:
           Condutor atualizar $env:VERSAO
           EsperarVersao $env:VERSAO
           Get-Content "$env:RUNNER_TEMP\servidor.txt"
-          # O app deve reabrir sozinho. Fecha e abre de novo só para ligar a porta de teste.
-          if (!(Get-Process | Where-Object Path -eq (Programa))) { Write-Host '::warning::O app não reabriu sozinho depois de atualizar.' }
-          Fechar
-          Abrir
+          EsperarReabrir
       - name: Conferir versão e dados
         run: |
           $ErrorActionPreference = 'Stop'
           . ./scripts/testar-instalacao/windows.ps1
+          Condutor conferir $env:VERSAO
+          # Fechar e abrir de novo: a versão e os dados continuam lá.
+          Fechar
+          Abrir
           Condutor conferir $env:VERSAO
           Fechar
       - name: Mostrar o estado da máquina quando falha
@@ -139,6 +140,8 @@ jobs:
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           IMAGEM='system-images;android-34;google_apis;x86_64'
           yes | "$SDK/sdkmanager" --install "$IMAGEM" emulator platform-tools 'build-tools;37.0.0' > /dev/null || true
+          # A pasta dos aparelhos virtuais muda conforme a versão das ferramentas: fixa uma só para criar e abrir.
+          echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd" >> "$GITHUB_ENV"; export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd --force --name teste --package "$IMAGEM" --device pixel_6
           df -h / | tail -1; free -m | sed -n 2p; "$ANDROID_HOME/emulator/emulator" -accel-check || true
           setsid nohup "$ANDROID_HOME/emulator/emulator" -avd teste -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -partition-size 4096 -gpu swiftshader_indirect > "$RUNNER_TEMP/emulador.txt" 2>&1 < /dev/null &
