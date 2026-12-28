@@ -94,4 +94,5 @@ if (acao === 'gravar') {
   }
   if (/Não deu|não passou/.test(ultimo)) process.exitCode = 1;
 } else throw new Error('Ação desconhecida: ' + acao);
-ws.close();
+// Sai de vez: uma pergunta ainda pendente poderia reconectar ao app já reaberto e segurar o teste.
+process.exit();
