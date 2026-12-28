@@ -8,7 +8,7 @@ window.Mangueiras = (A) => {
   const { campo, escolha } = Bancada;
   const esc = A.esc;
   // Traços de mangueira que aparecem na tabela de terminais da empresa (catalogo.js).
-  const BITOLAS = [4, 5, 6, 8, 10, 12, 16, 20, 24, 32];
+  const BITOLAS = [4, 6, 8, 10, 12, 16, 20, 24, 32];
   const NORMAS = ['SAE 100R1AT', 'SAE 100R2AT', 'SAE 100R12', 'SAE 100R13', 'SAE 100R15', 'EN 853 1SN', 'EN 853 2SN', 'EN 856 4SP', 'EN 856 4SH', 'EN 857 1SC', 'EN 857 2SC'];
   const mdc = (a, b) => (b ? mdc(b, a % b) : a);
   const doisDig = (n) => String(n).padStart(2, '0');
@@ -72,7 +72,7 @@ window.Mangueiras = (A) => {
   const el = (form, n) => form.elements[n];
   const val = (form, n, max = 60) => Itens.limpo(el(form, n).value, max);
   const montada = (form) => el(form, 'forma').value === 'montada';
-  const marcarForma = (form, v) => form.querySelectorAll('[name="forma"]').forEach((r) => (r.checked = r.value === v));
+  const marcar = (form, nome, v) => form.querySelectorAll(`[name="${nome}"]`).forEach((r) => (r.checked = r.value === v));
 
   return Bancada(A, {
     categoria: 'mangueiras',
@@ -87,26 +87,27 @@ window.Mangueiras = (A) => {
     formulario: () => `
       ${escolha({ nome: 'forma', rotulo: 'O que você precisa?', id: 'mg-forma', opcoes: [['corte', 'Metro cortado', 'Só a mangueira'], ['montada', 'Mangueira montada', 'Com terminais A e B']] })}
       <div class="campos">
-        ${campo({ nome: 'ref', id: 'mg-ref', rotulo: 'Referência', max: 40, lista: true, ajuda: 'O código escrito na mangueira ou o do fornecedor.' })}
-        ${campo({ nome: 'familia', id: 'mg-familia', rotulo: 'Norma ou família', max: 40, lista: true, ajuda: 'Exemplo: SAE 100R2AT. Basta a referência ou a norma.' })}
+        ${campo({ nome: 'ref', id: 'mg-ref', rotulo: 'Referência', max: 40, lista: true, ajuda: 'Código da mangueira ou do fornecedor.' })}
+        ${campo({ nome: 'familia', id: 'mg-familia', rotulo: 'Norma ou família', max: 40, lista: true, ajuda: 'Exemplo: SAE 100R2AT. Basta um dos dois.' })}
         <div class="campo largo" data-campo="bitola"><label for="mg-bitola">Bitola</label>
-          <input id="mg-bitola" name="bitola" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="campo-linha"><input id="mg-bitola" name="bitola" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="chips atalhos" role="group" aria-label="Bitolas comuns">${BITOLAS.map((t) => `<button type="button" data-bitola="${esc(polegada(t))}" aria-pressed="false">${esc(polegada(t))}</button>`).join('')}</div></div>
           <p class="campo-ajuda" id="mg-bitola-ajuda">Em polegada (1/2) ou em traço (-08).</p>
-          <div class="chips atalhos" role="group" aria-label="Bitolas comuns">${BITOLAS.map((t) => `<button type="button" data-bitola="${esc(polegada(t))}" aria-pressed="false">${esc(polegada(t))}</button>`).join('')}</div>
           <p class="campo-aviso" data-aviso="bitola" hidden></p><p class="campo-erro" data-erro="bitola" hidden></p></div>
         <div class="campo" data-campo="comp"><label for="mg-comp" data-rotulo-comp>Comprimento de cada corte</label>
-          <div class="campo-caixa"><input id="mg-comp" name="comp" type="text" inputmode="decimal" maxlength="12" autocomplete="off"><select class="un" name="un" id="mg-un" aria-label="Unidade do comprimento"><option value="m">m</option><option value="mm">mm</option></select></div>
+          <div class="campo-caixa"><input id="mg-comp" name="comp" type="text" inputmode="decimal" maxlength="12" autocomplete="off"><div class="seletor compacto un" role="radiogroup" aria-label="Unidade do comprimento"><label><input type="radio" name="un" id="mg-un-m" value="m" checked><span>m</span></label><label><input type="radio" name="un" id="mg-un-mm" value="mm"><span>mm</span></label></div></div>
           <p class="campo-ajuda" id="mg-comp-ajuda"></p><p class="campo-aviso" data-aviso="comp" hidden></p><p class="campo-erro" data-erro="comp" hidden></p></div>
-        ${campo({ nome: 'qtd', id: 'mg-qtd', rotulo: 'Quantidade', max: 6, modo: 'numeric', valor: '1', un: '<span class="un" data-un-qtd>cortes</span>' })}
+        ${campo({ nome: 'qtd', id: 'mg-qtd', rotulo: 'Quantidade', max: 6, modo: 'numeric', valor: '1', passo: true })}
       </div>
-      <output class="efeito vazio" data-efeito for="mg-comp mg-qtd"></output>
       <div class="campos" data-so-montada hidden>
         ${campo({ nome: 'lado_a', id: 'mg-lado-a', rotulo: 'Terminal do lado A', max: 60, ajuda: 'Código da caixinha. Exemplo: FJ 08-08' })}
         ${campo({ nome: 'lado_b', id: 'mg-lado-b', rotulo: 'Terminal do lado B', max: 60, ajuda: 'Se não souber o código, descreva o terminal.' })}
         ${campo({ nome: 'angulo', id: 'mg-angulo', rotulo: 'Orientação entre as curvas', opcional: true, max: 3, modo: 'numeric', classe: 'largo', un: '<span class="un">graus</span>', ajuda: 'De 0 a 359, no sentido horário, olhando pelo lado A.' })}
       </div>
-      ${campo({ nome: 'aplicacao', id: 'mg-aplicacao', rotulo: 'Aplicação', opcional: true, max: 60, lista: true, ajuda: 'Máquina ou ponto de uso.' })}
-      <label class="marcar"><input type="checkbox" name="conferir" id="mg-conferir"><span><b>A conferir</b><small>O pedido segue, mas esta mangueira não vai ao fornecedor como confirmada.</small></span></label>
+      <div class="campos">
+        ${campo({ nome: 'aplicacao', id: 'mg-aplicacao', rotulo: 'Máquina ou aplicação', opcional: true, max: 60, lista: true })}
+        <label class="marcar"><input type="checkbox" name="conferir" id="mg-conferir"><span><b>A conferir</b><small>Falta confirmar algo antes da compra.</small></span></label>
+      </div>
       <div data-so-conferir hidden>${campo({ nome: 'duvida', id: 'mg-duvida', rotulo: 'O que falta conferir', max: 120 })}</div>`,
 
     ligar(form, api) {
@@ -129,7 +130,7 @@ window.Mangueiras = (A) => {
       form.querySelector('[data-rotulo-comp]').textContent = m ? 'Comprimento total' : 'Comprimento de cada corte';
       form.querySelector('#mg-comp-ajuda').textContent = (m ? 'De ponta a ponta, com os terminais. ' : '') + (mm ? 'Número inteiro. Exemplo: 1500' : 'Use vírgula. Exemplo: 1,50');
       el(form, 'comp').inputMode = mm ? 'numeric' : 'decimal';
-      form.querySelector('[data-un-qtd]').textContent = m ? 'peças' : 'cortes';
+      form.querySelector('[for="mg-qtd"]').textContent = m ? 'Quantidade de peças' : 'Quantidade de cortes';
       form.querySelectorAll('[data-bitola]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bitola === bit)));
     },
     ler(form) {
@@ -190,9 +191,9 @@ window.Mangueiras = (A) => {
     },
     preencher(form, item) {
       const e = item.esp;
-      marcarForma(form, e.forma);
+      marcar(form, 'forma', e.forma);
       for (const k of ['ref', 'familia', 'bitola', 'lado_a', 'lado_b', 'aplicacao']) el(form, k).value = e[k] || '';
-      el(form, 'un').value = 'm';
+      marcar(form, 'un', 'm');
       el(form, 'comp').value = Itens.metros(e.comp_mm).replace(' m', '');
       el(form, 'qtd').value = item.qtd;
       el(form, 'angulo').value = e.angulo ?? '';
@@ -200,9 +201,9 @@ window.Mangueiras = (A) => {
       el(form, 'duvida').value = semFaltas(e.duvida);
     },
     limpar(form) {
-      marcarForma(form, 'corte');
+      marcar(form, 'forma', 'corte');
       for (const k of ['ref', 'familia', 'bitola', 'comp', 'lado_a', 'lado_b', 'angulo', 'aplicacao', 'duvida']) el(form, k).value = '';
-      el(form, 'un').value = 'm';
+      marcar(form, 'un', 'm');
       el(form, 'qtd').value = '1';
       el(form, 'conferir').checked = false;
     },

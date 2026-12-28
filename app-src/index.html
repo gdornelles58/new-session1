@@ -76,7 +76,7 @@
       <div class="campo"><label for="cpPw2">Repita a senha</label><input id="cpPw2" type="password" required autocomplete="new-password"></div>
     </div>
     <p class="campo-ajuda" id="cpPwAj">Use pelo menos 10 caracteres, com letra maiúscula, minúscula, número e símbolo.</p>
-    <label class="chk"><input type="checkbox" id="cpLgpd" required> <span>Li e aceito a <a href="#" data-priv>política de privacidade</a>. Autorizo o uso dos meus dados só para identificar quem faz os pedidos (LGPD, art. 7º, I).</span></label>
+    <label class="chk"><input type="checkbox" id="cpLgpd" required> <span>Li e aceito a <button type="button" class="link em-texto" data-priv>política de privacidade</button>. Autorizo o uso dos meus dados só para identificar quem faz os pedidos (LGPD, art. 7º, I).</span></label>
     <div class="msg" id="cpMsg" role="alert"></div>
     <button class="pri largo" type="submit">Criar cadastro</button>
   </form>
@@ -133,12 +133,12 @@
     <div class="msg" id="tfMsg" role="alert"></div>
     <button class="pri largo" type="submit">Confirmar código</button>
   </form>
-  <p class="entrada-pe"><a href="#" data-priv>Política de privacidade</a></p>
+  <p class="entrada-pe"><button type="button" class="link em-texto" data-priv>Política de privacidade</button></p>
 </section>
 
 <!-- FUNCIONÁRIO AGUARDANDO LIBERAÇÃO -->
 <section id="v-link" class="hide">
-  <header class="tela-cab"><div><h1 tabindex="-1">Aguardando liberação</h1><p>O administrador precisa liberar o seu acesso. Esta tela atualiza sozinha.</p></div></header>
+  <header class="tela-cab"><div><h1 tabindex="-1">Aguardando liberação</h1><p>O administrador precisa liberar o seu acesso.</p></div></header>
   <ol class="passos"><li class="feito-passo"><b>Cadastro recebido</b></li><li aria-current="step"><b>Liberação pelo administrador</b><div class="msg warn" id="lkStatus" role="status"></div></li><li><b>Fazer pedidos</b></li></ol>
   <div id="lkFila"></div>
   <div class="conta-bloco" id="secLink"></div>
@@ -151,7 +151,7 @@
   <div id="homeRascunhos" hidden></div>
   <h2 class="mesa-tit" id="homeTit2">Meus pedidos</h2>
   <div class="mesa-filtro">
-    <span class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="homeBusca" type="search" placeholder="Número, código ou observação" aria-label="Buscar nos meus pedidos"></span>
+    <span class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="homeBusca" type="search" placeholder="Número ou código" aria-label="Buscar nos meus pedidos"></span>
     <select id="homeEtapa" aria-label="Filtrar meus pedidos por etapa"><option value="">Todas as etapas</option><option value="abertos">Em aberto</option><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select>
   </div>
   <div class="mesa" id="homeMesa">
@@ -165,7 +165,7 @@
   <header class="tela-cab"><div><h1 tabindex="-1">Terminais</h1><p>Fotografe a etiqueta da caixinha ou procure o código. O app converte para o código do fornecedor.</p></div></header>
   <div class="bancada" id="termBancada" data-tela="montar">
     <div class="bancada-montar">
-      <span class="busca grande"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="buscaTerm" type="search" autocomplete="off" placeholder="Código, descrição ou fornecedor" aria-label="Buscar no catálogo de terminais"></span>
+      <span class="busca grande"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="buscaTerm" type="search" autocomplete="off" placeholder="Código ou descrição" aria-label="Buscar no catálogo de terminais"></span>
       <div id="achados" class="achados"></div>
       <div id="lote"></div>
       <details class="conversao"><summary>Tabela de conversão</summary><div class="scroll" id="convTable"></div></details>
@@ -194,7 +194,7 @@
     <div class="bancada-montar">
       <div class="eg-topo">
         <div class="eg-busca">
-          <span class="busca grande"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="egBusca" type="search" placeholder="Nome, Ref., código, marca, 1/2, NPT" autocomplete="off" aria-label="Buscar engates e pinos"></span>
+          <span class="busca grande"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="egBusca" type="search" placeholder="Nome, Ref. ou código" autocomplete="off" aria-label="Buscar engates e pinos"></span>
           <label class="botao-arquivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Foto</span><input type="file" id="egFotoCam" accept="image/*" capture="environment" aria-label="Identificar a peça tirando uma foto"></label>
           <label class="botao-arquivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20 16.5l-4.5-4.5L8 19"/></svg><span>Galeria</span><input type="file" id="egFotoGal" accept="image/*" aria-label="Identificar a peça por uma foto da galeria"></label>
         </div>
@@ -255,7 +255,7 @@
   <div class="etapas-abas" id="pdEtapas" role="group" aria-label="Filtrar por etapa"><button type="button" data-et="" aria-pressed="true">Todos <small></small></button><button type="button" data-et="abertos" aria-pressed="false">Em aberto <small></small></button><button type="button" data-et="0" aria-pressed="false">Solicitados <small></small></button><button type="button" data-et="1" aria-pressed="false">Em análise <small></small></button><button type="button" data-et="2" aria-pressed="false">No fornecedor <small></small></button><button type="button" data-et="3" aria-pressed="false">A entregar <small></small></button><button type="button" data-et="4" aria-pressed="false">Recebidos <small></small></button></div>
   <select id="pdEtapa" hidden aria-hidden="true"><option value="">Todas</option><option value="abertos">Em aberto</option><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select>
   <div class="mesa-filtro">
-    <span class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pdBusca" type="search" placeholder="Número, código, nome ou observação" aria-label="Buscar pedidos"></span>
+    <span class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="pdBusca" type="search" placeholder="Número, código ou nome" aria-label="Buscar pedidos"></span>
     <details id="filtroDetalhes"><summary id="filtroTitulo">Filtrar pedidos</summary>
       <div class="filtros">
         <div class="chips largo" id="rapidos" role="group" aria-label="Período"><button data-dias="0">Hoje</button><button data-dias="-1">Ontem</button><button data-dias="7">7 dias</button><button data-dias="30">30 dias</button></div>
@@ -265,12 +265,11 @@
         <div><label for="pdAte">Até</label><input id="pdAte" type="date"></div>
       </div>
     </details>
-    <details class="menu"><summary>Exportar</summary><div><button id="pdCopiar" type="button">Copiar texto</button><button id="pdWa" type="button">Enviar por WhatsApp</button><button id="excel" type="button">Baixar Excel</button><button id="pdf" type="button">Baixar PDF</button></div></details>
   </div>
   <div class="msg" id="pdMsg" role="status"></div>
   <div class="mesa" id="pdMesa">
     <div class="mesa-indice">
-      <div class="lista-topo"><label class="chk"><input type="checkbox" id="selPagina"> Selecionar página</label><span id="pdResumo" role="status"></span><button class="link" id="pdLimpar" type="button">Limpar filtros</button></div>
+      <div class="lista-topo"><label class="chk"><input type="checkbox" id="selPagina"> Selecionar página</label><span id="pdResumo" role="status"></span><button class="link" id="pdLimpar" type="button">Limpar filtros</button><details class="menu"><summary>Exportar</summary><div><button id="pdCopiar" type="button">Copiar texto</button><button id="pdWa" type="button">Enviar por WhatsApp</button><button id="excel" type="button">Baixar Excel</button><button id="pdf" type="button">Baixar PDF</button></div></details></div>
       <div id="pdLista"></div><div id="pdPag"></div>
     </div>
     <aside class="mesa-ficha vazia" id="pdFicha" aria-label="Pedido escolhido"></aside>

@@ -51,7 +51,7 @@ test('polegada aceita fração, mantém o texto e só mostra o equivalente para 
   t.encher({ ...GAXETA, un: 'pol', di: '2', de: '2 1/2"', alt: '3/8' });
   const r = t.ler();
   assert.deepEqual([r.item.esp.un, r.item.esp.di, r.item.esp.de, r.item.esp.alt], ['pol', '2', '2 1/2', '3/8']);
-  assert.match(r.efeito, /Só para comparar: cerca de 50,8 × 63,5 × 9,525 mm\. O pedido vai em polegada\./);
+  assert.match(r.efeito, /externo 2 1\/2&#34; × altura 3\/8&#34;<\/span><small>Para comparar: 50,8 × 63,5 × 9,525 mm<\/small>/);
   assert.ok(!/63/.test(JSON.stringify(t.I.montar('vedacoes', r.item))));
 });
 
@@ -106,12 +106,19 @@ test('parede fora do comum avisa sem impedir', () => {
   assert.equal(t.ler().avisos.length, 0);
 });
 
+test('ficha vazia dá um recado só, na referência', () => {
+  const r = montar().ler();
+  assert.deepEqual(erros(r), ['ref']);
+  assert.ok(r.erros[0].falta && !r.item);
+});
+
 test('falta de medida é apontada campo a campo e tem saída por A conferir', () => {
   const t = montar();
   t.encher({ perfil_gaxeta: 'u', di: '50' });
   let r = t.ler();
   assert.deepEqual(erros(r), ['de', 'alt']);
-  assert.ok(r.erros.every((e) => e.falta && e.marcar === 'conferir'));
+  assert.ok(r.erros.every((e) => e.falta));
+  assert.deepEqual(Array.from(r.erros, (e) => e.marcar), ['conferir', undefined]); // a saída aparece uma vez só
   t.por('conferir', true);
   r = t.ler();
   assert.equal(r.item.esp.duvida, 'falta externo, altura');
@@ -172,7 +179,7 @@ test('altura total menor que a do corpo impede; no alojamento ela não entra', (
 test('mesmas medidas com tipo, perfil, material, função, unidade ou alojamento diferente não se juntam', () => {
   const chaves = [
     {}, { perfil_gaxeta: 'v' }, { material: 'Viton (FKM)' }, { aplicacao: 'pistao' }, { medida: 'alojamento' }, { un: 'pol' },
-    { ref: 'ABC' }, { alt: '11' }, { conferir: true, duvida: 'x' }, { tipo: 'raspador', perfil_raspador: 'simples' }, { perfil_gaxeta: '', livre_gaxeta: 'quadrada' },
+    { ref: 'ABC' }, { alt: '11' }, { conferir: true, duvida: 'x' }, { tipo: 'raspador', perfil_raspador: 'simples' }, { perfil_gaxeta: 'outro', livre_gaxeta: 'quadrada' },
   ].map((o) => {
     const t = montar();
     t.encher({ ...GAXETA, ...o });
@@ -189,7 +196,7 @@ test('mesmas medidas com tipo, perfil, material, função, unidade ou alojamento
 
 test('preencher devolve exatamente o item, inclusive perfil e material livres', () => {
   const casos = [
-    { ...GAXETA, material: 'outro', material_livre: 'HNBR', perfil_gaxeta: '', livre_gaxeta: 'dupla com mola' },
+    { ...GAXETA, material: 'outro', material_livre: 'HNBR', perfil_gaxeta: 'outro', livre_gaxeta: 'dupla com mola' },
     { ...GAXETA, un: 'pol', di: '2', de: '2 1/2', alt: '3/8', aplicacao: 'pistao', perfil_gaxeta: 'compacta', medida: 'alojamento' },
     { tipo: 'raspador', perfil_raspador: 'duplo', di: '45', de: '60', alt: '7,5', alt2: '10,25', qtd: '7', conferir: true, duvida: 'ver a "capa" <b>' },
     { ref: 'SÓ-REF 9' },
@@ -229,7 +236,7 @@ test('desenho muda com tipo, perfil e lugar medido; o foco destaca só a cota do
   const antes = t.q('[data-cota="di"]');
   t.por('di', '45,5');
   assert.equal(t.q('[data-cota="di"]'), antes);
-  assert.equal(antes.querySelector('.c-valor').textContent, '45,5 mm');
+  assert.equal(antes.querySelector('.c-valor').textContent, '45,5');
   t.por('di', '45,5x');
   assert.equal(antes.querySelector('.c-valor').textContent, '');
 });
@@ -240,7 +247,7 @@ test('alojamento sem saber a aplicação avisa que o desenho é exemplo', () => 
   assert.match(t.q('.corte figcaption').textContent, /^Exemplo na haste/);
   assert.equal(t.q('#vd_di-ajuda').textContent, 'Haste ou fundo do canal');
   t.por('aplicacao', 'pistao');
-  assert.match(t.q('.corte figcaption').textContent, /^Desenho sem escala/);
+  assert.match(t.q('.corte figcaption').textContent, /^Sem escala/);
   assert.equal(t.q('#vd_de-ajuda').textContent, 'Diâmetro da camisa');
 });
 
@@ -274,6 +281,21 @@ test('sugestão espera o clique terminar para não empurrar o botão', () => {
   assert.equal(t.q('[data-sugestao]'), null);
   sinal('click');
   assert.ok(t.q('[data-sugestao="un:pol"]'));
+});
+
+test('nenhum perfil vem escolhido; Outro abre o texto livre e pede a descrição', () => {
+  const t = montar();
+  assert.equal(t.q('[name="perfil_gaxeta"]:checked'), null);
+  assert.ok(t.q('[data-livre="gaxeta"]').hidden);
+  t.encher({ di: '50', de: '60', alt: '10' });
+  assert.deepEqual(erros(t.ler()), ['perfil_gaxeta']);
+  t.por('perfil_gaxeta', 'outro');
+  assert.ok(!t.q('[data-livre="gaxeta"]').hidden);
+  assert.deepEqual(erros(t.ler()), ['livre_gaxeta']);
+  t.por('livre_gaxeta', 'com asa');
+  assert.equal(t.ler().item.esp.perfil, 'com asa');
+  t.por('perfil_gaxeta', 'u');
+  assert.equal(t.ler().item.esp.perfil, 'U'); // o texto guardado não entra no item
 });
 
 /* ---------- com a bancada de verdade ---------- */
@@ -318,6 +340,7 @@ test('bancada: itens iguais somam, diferentes ficam separados e a ficha mantém 
   const t = comBancada();
   t.V.abrir();
   t.encher(GAXETA);
+  assert.equal(t.q('[data-adicionar]').textContent, 'Adicionar gaxeta');
   t.adicionar();
   assert.equal(t.linhas().length, 1);
   assert.equal(t.form.elements.di.value, '');
@@ -328,6 +351,7 @@ test('bancada: itens iguais somam, diferentes ficam separados e a ficha mantém 
   t.encher({ ...GAXETA, perfil_gaxeta: 'v' });
   t.adicionar();
   t.encher(RASPADOR);
+  assert.equal(t.q('[data-adicionar]').textContent, 'Adicionar raspador');
   t.adicionar();
   assert.equal(t.linhas().length, 3);
   assert.equal(t.form.querySelector('[name="tipo"]:checked').value, 'raspador');
@@ -355,7 +379,7 @@ test('bancada: rascunho volta inteiro na mesma conta, inclusive o tipo escondido
   t.encher(GAXETA);
   t.adicionar();
   t.encher(RASPADOR);
-  t.encher({ tipo: 'gaxeta', perfil_gaxeta: '', livre_gaxeta: 'com asa' });
+  t.encher({ tipo: 'gaxeta', perfil_gaxeta: 'outro', livre_gaxeta: 'com asa' });
   t = comBancada(dados);
   t.V.restaurar(...((r) => [r.itens, r.obs])(JSON.parse(dados.avedacoes)));
   t.V.abrir();
@@ -381,6 +405,7 @@ test('bancada: editar item devolve os campos e salva no mesmo lugar; cancelar n�
   assert.deepEqual([t.form.elements.de.value, t.form.elements.alt2.value, t.form.elements.qtd.value], ['2 1/2', '3/8', '3']);
   t.por('de', '2 3/4');
   t.clicar('[data-a="cancelar-item"]');
+  assert.equal(t.q('[name="perfil_raspador"]:checked'), null, 'a ficha guardada volta sem perfil escolhido');
   assert.match(t.linhas()[1].textContent, /2 1\/2/);
   t.clicar('[data-editar]', t.linhas()[1]);
   t.por('de', '2 3/4');

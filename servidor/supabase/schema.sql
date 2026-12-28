@@ -1,8 +1,14 @@
 -- =====================================================================
 -- Pedidos de terminais: banco de dados (Supabase / PostgreSQL)
 -- Cole este arquivo inteiro em Supabase > SQL Editor > New query > Run.
--- Pode rodar de novo sem problema: ele recria funções e regras.
+-- Só para banco novo. Depois dele rode as migrações de supabase/migrations, em ordem.
+-- Se a migração 005 já está no banco, este arquivo para sem mudar nada: ele traria de volta regras antigas.
 -- =====================================================================
+do $$ begin
+  if to_regprocedure('public.itens_erro(text,jsonb)') is not null then
+    raise exception 'Este banco já tem a migração 005. Não rode schema.sql de novo: ele traz de volta regras antigas.';
+  end if;
+end $$;
 
 -- ---------- TABELAS ----------
 create table if not exists public.perfis (

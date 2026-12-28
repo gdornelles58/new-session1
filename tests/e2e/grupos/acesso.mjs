@@ -1,0 +1,135 @@
+import { assert, ate, aparelho, alvo, controle, entrar, esperarTela, ir, limparControle, marca, pausa, pedirTerminal, semear, tela } from '../base.mjs';
+
+const foco = (p) => p.evaluate(() => { const e = document.activeElement; return e?.dataset?.abrir || e?.id || e?.tagName; });
+const item = [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 }];
+const celular = { largura: 390, altura: 844 };
+// Tudo que recebe foco precisa de nome; tudo que se toca no celular precisa de tamanho.
+const semNome = (p) => p.evaluate(() => [...document.querySelectorAll('main > section:not(.hide) :is(button,a[href],input,select,textarea,summary), nav :is(button,a)')]
+  .filter((e) => e.offsetParent && e.type !== 'hidden')
+  .filter((e) => !(e.getAttribute('aria-label') || e.labels?.[0]?.textContent.trim() || e.textContent.trim() || (e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0])?.textContent)))
+  .map((e) => e.outerHTML.slice(0, 120)));
+const transborda = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const ABAS = { term: 'v-term', mangueiras: 'v-mangueiras', vedacoes: 'v-vedacoes', engates: 'v-engates', priv: 'v-priv' };
+
+export default {
+  'mesa só com o teclado: busca, setas, Enter, Espaço e volta do foco': async (usar) => {
+    const m = marca();
+    for (const n of [1, 2, 3]) semear(m, [{ ...item[0], qtd: n }]);
+    const p = usar(await entrar('admin'));
+    await p.keyboard.press('/');
+    assert.equal(await foco(p), 'pdBusca');
+    await p.keyboard.type(m);
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista .mesa-item').length === 3);
+    await p.keyboard.press('ArrowDown');
+    const primeiro = await foco(p);
+    await p.keyboard.press('ArrowDown');
+    const segundo = await foco(p);
+    assert.notEqual(primeiro, segundo);
+    await p.waitForFunction((id) => document.querySelector('#pdFicha h2').textContent.includes(id.slice(0, 8).toUpperCase()), segundo);
+    await p.keyboard.press('Space');
+    assert.match(await p.innerText('#selecionados'), /1 selecionado/);
+    await p.keyboard.press('Enter');
+    assert.ok(await p.evaluate(() => document.querySelector('#pdFicha').contains(document.activeElement)), 'Enter leva para a ficha');
+    await p.keyboard.press('Escape');
+    assert.equal(await foco(p), segundo, 'Esc volta para a mesma linha');
+  },
+  'celular: abrir a ficha e voltar mantém busca, seleção, rolagem e foco': async (usar) => {
+    const m = marca();
+    for (let n = 1; n <= 14; n++) semear(m, [{ ...item[0], qtd: n }]);
+    const p = usar(await entrar('admin', celular));
+    await p.fill('#pdBusca', m);
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista .mesa-item').length === 14);
+    await p.locator('#pdLista [data-sel]').nth(2).check();
+    const alvoLinha = p.locator('#pdLista .mesa-abrir').nth(11), id = await alvoLinha.getAttribute('data-abrir');
+    await alvoLinha.scrollIntoViewIfNeeded();
+    const y = await p.evaluate(() => scrollY);
+    await alvoLinha.click();
+    await p.waitForFunction(() => document.querySelector('#pdFicha h2')?.offsetParent && !document.querySelector('#pdLista .mesa-item').offsetParent);
+    await p.goBack(); // o mesmo que o Voltar do Android
+    await p.waitForFunction(() => document.querySelector('#pdLista .mesa-item').offsetParent);
+    assert.equal(await p.inputValue('#pdBusca'), m);
+    assert.equal(await p.locator('#pdLista [data-sel]:checked').count(), 1);
+    assert.equal(await foco(p), id);
+    assert.ok(Math.abs((await p.evaluate(() => scrollY)) - y) < 60, 'rolagem');
+    assert.equal(await tela(p), 'v-pedidos');
+  },
+  'Voltar fecha a revisão, depois a tela, sem perder o pedido': async (usar) => {
+    const p = usar(await entrar('func.a', celular));
+    await ir(p, 'term');
+    await p.fill('#buscaTerm', '4x FJ 06-06');
+    await p.press('#buscaTerm', 'Enter');
+    await p.click('#btnFechar');
+    await p.waitForSelector('#painel[open]');
+    await p.goBack();
+    await ate(async () => !(await p.locator('#painel[open]').count()), 'a revisão fecha');
+    assert.equal(await tela(p), 'v-term');
+    assert.equal(await p.inputValue('#cart [data-q]'), '4');
+    for (let i = 0; i < 3 && (await tela(p)) !== 'v-home'; i++) { await p.goBack(); await pausa(250); }
+    assert.equal(await tela(p), 'v-home');
+    assert.match(await p.innerText('#homeRascunhos'), /Terminais/);
+  },
+  'diálogo prende o foco e devolve para quem o abriu': async (usar) => {
+    const m = marca();
+    semear(m, item);
+    const p = usar(await entrar('admin'));
+    await p.fill('#pdBusca', m);
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista .mesa-item').length === 1);
+    await p.focus('#pdFicha [data-acao="excluir"]');
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('#pergunta[open]');
+    assert.ok(await p.evaluate(() => document.querySelector('#pergunta').contains(document.activeElement)));
+    await p.keyboard.press('Escape');
+    await ate(() => p.evaluate(() => document.activeElement?.dataset?.acao === 'excluir'), 'foco de volta no botão');
+  },
+  'todo controle visível tem nome, em todas as telas': async (usar) => {
+    for (const op of [{}, celular]) {
+      const p = usar(await entrar('func.a', op));
+      assert.deepEqual(await semNome(p), [], 'início');
+      for (const [k, v] of Object.entries(ABAS)) {
+        if (op.largura && k === 'priv') continue;
+        await ir(p, k);
+        await esperarTela(p, v);
+        await pausa(250);
+        assert.deepEqual(await semNome(p), [], k);
+        assert.equal(await p.locator('main > section:not(.hide) h1').count(), 1, 'um título principal em ' + k);
+      }
+      const adm = usar(await entrar('admin', op));
+      assert.deepEqual(await semNome(adm), [], 'pedidos');
+    }
+  },
+  'zoom de 200% e celular estreito não criam rolagem lateral': async (usar) => {
+    // 1280 px com zoom de 200% equivale a 640 px de largura; 320 px é o menor celular em uso.
+    for (const largura of [640, 320]) {
+      const p = usar(await entrar('func.a', { largura, altura: 700 }));
+      assert.ok((await transborda(p)) <= 0, `início em ${largura}`);
+      for (const k of ['term', 'mangueiras', 'vedacoes', 'engates']) { await ir(p, k); await pausa(200); const n = await transborda(p); assert.ok(n <= 0, `${k} em ${largura}: ${n} px a mais`); }
+      const adm = usar(await entrar('admin', { largura, altura: 700 }));
+      assert.ok((await transborda(adm)) <= 0, `pedidos em ${largura}`);
+    }
+  },
+  'movimento reduzido: nada fica animando nem esperando animação': async (usar) => {
+    const p = usar(await entrar('func.a', { movimento: 'reduce' }));
+    await ir(p, 'term');
+    await p.fill('#buscaTerm', 'FJ 06-06');
+    await p.press('#buscaTerm', 'Enter');
+    const longas = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && (a.effect?.getComputedTiming().endTime || 0) > 120).map((a) => a.animationName || a.transitionProperty));
+    assert.deepEqual(longas, []);
+  },
+  'com movimento, o app continua respondendo e termina parado': async (usar) => {
+    const m = marca(), p = usar(await entrar('func.a', { movimento: 'no-preference' }));
+    await controle({ modo: 'atraso', alvo: 'registrar_pedido', ms: 900 });
+    await pedirTerminal(p, m);
+    await esperarTela(p, 'v-done');
+    await p.waitForFunction(() => /recebido/i.test(document.querySelector('#doneTit').textContent));
+    await limparControle();
+    await ate(() => p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length === 0), 'animações terminam');
+  },
+  'mudança de situação é anunciada ao leitor de tela': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    const vivos = await p.evaluate(() => [...document.querySelectorAll('[aria-live],[role=status],[role=alert]')].map((e) => e.id || e.className));
+    for (const id of ['doneEstado', 'noticia', 'cartMsg']) assert.ok(vivos.some((v) => v.includes(id)), id + ' precisa ser região viva');
+    await ir(p, 'term');
+    await p.fill('#buscaTerm', 'FJ 06-06');
+    assert.match(await p.innerText('#achados [role=status]'), /medida/);
+  },
+};

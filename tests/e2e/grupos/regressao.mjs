@@ -1,0 +1,174 @@
+import { readFileSync } from 'node:fs';
+import { assert, ate, armazenado, controle, entrar, esperarTela, ir, json, login, marca, pausa, recebido, revisarEnviar, semear, sql } from '../base.mjs';
+
+// PNG de verdade, desenhado pelo navegador (com EAN-13 quando houver número).
+const png = async (p, { cor = '#888', ean } = {}) => Buffer.from(await p.evaluate(({ cor, ean }) => {
+  const c = Object.assign(document.createElement('canvas'), { width: 700, height: 400 }), g = c.getContext('2d');
+  g.fillStyle = ean ? '#fff' : cor; g.fillRect(0, 0, 700, 400); g.fillStyle = '#000';
+  if (!ean) g.fillRect(40, 40, 100 + Math.random() * 400, 60);
+  else {
+    const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'],
+      par = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'][ean[0]],
+      inv = (s) => s.replace(/./g, (x) => 1 - x), R = (n) => inv(L[n]), G = (n) => [...R(n)].reverse().join('');
+    const bits = '101' + [...ean.slice(1, 7)].map((n, i) => (par[i] === 'L' ? L[n] : G(n))).join('') + '01010' + [...ean.slice(7)].map((n) => R(n)).join('') + '101';
+    [...bits].forEach((b, i) => b === '1' && g.fillRect(60 + i * 6, 60, 6, 260));
+  }
+  return c.toDataURL('image/png').split(',')[1];
+}, { cor, ean }), 'base64');
+const arquivo = (buffer, name = 'foto.png') => ({ name, mimeType: 'image/png', buffer });
+const abrirAdmin = async (usar, obs, n = 1) => {
+  const p = usar(await entrar('admin'));
+  if (obs) { await p.fill('#pdBusca', obs); await p.waitForFunction((x) => document.querySelectorAll('#pdLista .mesa-item').length === x, n); }
+  return p;
+};
+
+export default {
+  'foto: leitura certa entra, leitura duvidosa só com confirmação e a correção é gravada': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    await ir(p, 'term');
+    await p.locator('#lote input[type=file]').nth(1).setInputFiles([arquivo(await png(p, { cor: '#777' }), 'a.png'), arquivo(await png(p, { cor: '#955' }), 'b.png')]);
+    await p.waitForFunction(() => document.querySelectorAll('#lote [data-cod]').length === 2 && [...document.querySelectorAll('#lote [data-cod]')].every((c) => c.value));
+    const cods = p.locator('#lote [data-cod]'), qtds = p.locator('#lote [data-qtd]');
+    const valores = await cods.evaluateAll((l) => l.map((x) => x.value));
+    const duvidosa = valores.findIndex((v) => /FB/.test(v)), certa = 1 - duvidosa;
+    assert.match(await p.innerText('#lote'), /confiança 45%\. Confira!/);
+    await qtds.nth(certa).fill('2');
+    await qtds.nth(duvidosa).fill('4');
+    const antes = Number(sql('select count(*) from correcoes_leitura'));
+    await cods.nth(duvidosa).fill('FB 06-06');
+    await p.click('#lote [data-addall]');
+    await ate(async () => { if (await p.locator('#pergunta[open]').count()) await p.click('#pergunta [type=submit]'); return (await p.locator('#cart [data-q]').count()) === 2; }, 'as duas fotos no pedido');
+    assert.equal(await p.inputValue('#cart [data-q="100FB-06-06"]'), '4');
+    await ate(() => Number(sql('select count(*) from correcoes_leitura')) === antes + 1, 'correção gravada');
+  },
+  'foto sem leitura do servidor aceita o código digitado': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    await controle({ modo: 'erro', alvo: 'ler-foto', status: 500 });
+    await ir(p, 'term');
+    await p.locator('#lote input[type=file]').nth(1).setInputFiles(arquivo(await png(p, { cor: '#579' })));
+    await p.waitForFunction(() => /[Dd]igite o código/.test(document.querySelector('#lote').innerText));
+    await p.fill('#lote [data-cod]', 'FJ 08-08');
+    await p.fill('#lote [data-qtd]', '6');
+    await p.click('#lote [data-addall]');
+    await p.waitForSelector('#cart [data-q="100FJ-08-08"]');
+  },
+  'código de barras é lido, aprende o terminal e reconhece na vez seguinte': async (usar) => {
+    const p = usar(await entrar('func.a')), foto = arquivo(await png(p, { ean: '7891234567895' }));
+    const ler = async () => {
+      const [f] = await Promise.all([p.waitForEvent('filechooser'), p.click('#lote [data-barras]')]);
+      await f.setFiles(foto);
+    };
+    await ir(p, 'term');
+    await ler();
+    await p.waitForFunction(() => /7891234567895/.test(document.querySelector('#lote').innerText), null, { timeout: 15000 });
+    await p.fill('#lote [data-cod]', 'FJ 12-12');
+    await p.fill('#lote [data-qtd]', '1');
+    await p.click('#lote [data-addall]');
+    await p.waitForSelector('#pergunta[open]');
+    assert.match(await p.innerText('#pergunta'), /Lembrar este código de barras/);
+    await p.click('#pergunta [type=submit]');
+    await ate(async () => /100FJ-12-12|FJ 12-12/.test((await armazenado(p, ':barras')) || ''), 'código de barras aprendido');
+    await ler();
+    await p.waitForFunction(() => [...document.querySelectorAll('#lote [data-cod]')].some((c) => /FJ.?12-12/.test(c.value)), null, { timeout: 15000 });
+  },
+  'favoritos ficam por conta e aparecem com a busca vazia': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    await ir(p, 'term');
+    await p.fill('#buscaTerm', 'FJ 10-10');
+    await p.click('#achados [data-f="100FJ-10-10"]');
+    await p.fill('#buscaTerm', '');
+    await p.waitForFunction(() => /Favoritos[\s\S]*100FJ-10-10/.test(document.querySelector('#achados').innerText));
+    await p.reload();
+    await esperarTela(p, 'v-home');
+    await ir(p, 'term');
+    assert.match(await p.innerText('#achados'), /100FJ-10-10/);
+    await ir(p, 'sair');
+    await login(p, 'func.b');
+    await esperarTela(p, 'v-home');
+    await ir(p, 'term');
+    assert.doesNotMatch(await p.innerText('#achados'), /100FJ-10-10/, 'favorito de A não aparece para B');
+    await ir(p, 'sair');
+    await login(p, 'func.a');
+    await esperarTela(p, 'v-home');
+    await ir(p, 'term');
+    assert.match(await p.innerText('#achados'), /100FJ-10-10/, 'sair não apaga os favoritos');
+  },
+  'compra junta quantidades iguais e exporta PDF, planilha e texto': async (usar) => {
+    const m = marca();
+    for (const qtd of [3, 4]) semear(m, [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd }]);
+    const p = await abrirAdmin(usar, m, 2);
+    await p.check('#selPagina');
+    assert.match(await p.innerText('#selecionados'), /2 selecionados/);
+    await p.click('#agrupar');
+    assert.match(await p.innerText('#conteudo'), /100FJ-06-06[\s\S]*\b7\b/);
+    await p.click('#fecharPainel');
+    const menu = p.locator('#v-pedidos details.menu', { hasText: 'Exportar' });
+    for (const [botao, inicio] of [['#excel', 'PK'], ['#pdf', '%PDF']]) {
+      await menu.locator('summary').click();
+      const [d] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click(botao)]);
+      assert.equal(readFileSync(await d.path()).subarray(0, inicio.length).toString('latin1'), inicio);
+    }
+    await menu.locator('summary').click();
+    await p.click('#pdCopiar');
+    const texto = await ate(() => p.evaluate(() => navigator.clipboard.readText()), 'texto copiado');
+    assert.match(texto, /100FJ-06-06/);
+    assert.equal(texto.split(m).length - 1, 2, 'os dois pedidos marcados, com a observação de cada um');
+  },
+  'mais de 500 pedidos: seleção em várias páginas, etapa em lote e exportação completa': async (usar) => {
+    const m = marca(), a = json("select id from perfis where nome='Bento Balcão Teste'")[0].id;
+    sql(`begin; alter table pedidos disable trigger user; insert into pedidos (user_id, autor_nome, categoria, itens, obs, criado_em) select '${a}', 'Bento Balcão Teste', 'terminais', '[{"nosso":"FJ 06-06","forn":"100FJ-06-06","desc":"Fêmea","qtd":1}]', '${m}', now() - n * interval '1 minute' from generate_series(1, 520) n; alter table pedidos enable trigger user; commit;`);
+    const p = await abrirAdmin(usar, m, 30);
+    await p.waitForFunction(() => /520 pedidos/.test(document.querySelector('#pdResumo').innerText));
+    assert.match(await p.innerText('#pdPag'), /Página 1 de 18/);
+    await p.locator('#pdLista [data-sel]').first().check();
+    await p.click('#pdPag [data-pag="1"]');
+    await p.waitForFunction(() => /Página 2/.test(document.querySelector('#pdPag').innerText));
+    await p.waitForFunction(() => document.querySelectorAll('#pdLista [data-sel]:checked').length === 0);
+    await p.locator('#pdLista [data-sel]').first().check();
+    assert.match(await p.innerText('#selecionados'), /2 selecionados, 1 fora desta página/);
+    await p.selectOption('#loteEtapa', '1');
+    await p.click('#aplicarEtapa');
+    if (await p.locator('#pergunta[open]').count()) await p.click('#pergunta [type=submit]');
+    await ate(() => sql(`select count(*) from pedidos where obs='${m}' and etapa=1`) === '2', 'dois pedidos em análise');
+    await p.click('#pdPag [data-pag="-1"]');
+    await p.waitForFunction(() => /Em análise/.test(document.querySelector('#pdLista .mesa-item')?.innerText));
+    // Sem nada marcado, exporta o filtro inteiro.
+    await p.locator('#v-pedidos details.menu', { hasText: 'Exportar' }).locator('summary').click();
+    const [d] = await Promise.all([p.waitForEvent('download', { timeout: 25000 }), p.click('#pdf')]);
+    assert.ok(readFileSync(await d.path()).length > 20000);
+  },
+  'histórico da ficha conta quem mudou o quê': async (usar) => {
+    const m = marca(), id = semear(m, [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 }]);
+    const p = await abrirAdmin(usar, m);
+    await p.click('#pdFicha [data-para="1"]');
+    await ate(() => sql(`select etapa from pedidos where id='${id}'`) === '1', 'etapa gravada');
+    await p.locator('#pdFicha details summary', { hasText: 'Histórico' }).click();
+    await p.waitForFunction(() => /Ana Admin Teste[\s\S]*Em análise/.test([...document.querySelectorAll('#pdFicha details')].map((d) => d.innerText).join(' ')));
+  },
+  'estoque: adiciona, muda, aponta reposição e remove': async (usar) => {
+    const cod = 'E2E-' + Math.random().toString(36).slice(2, 8).toUpperCase(), p = await abrirAdmin(usar);
+    await p.click('#estoque');
+    await p.waitForSelector('#saldoForm', { state: 'attached' });
+    if (!(await p.locator('#saldoCaixa[open]').count())) await p.click('#saldoCaixa summary');
+    for (const [k, v] of Object.entries({ codigo: cod, fornecedor: 'Fornecedor de teste', saldo: 2, minimo: 5 })) await p.fill(`#saldoForm [name="${k}"]`, String(v));
+    await p.click('#saldoForm .pri');
+    await ate(() => sql(`select saldo from estoque where codigo='${cod}'`) === '2', 'saldo gravado');
+    await p.waitForFunction((c) => new RegExp(c + '[\\s\\S]*3 un\\.').test(document.querySelector('#estLista')?.innerText), cod);
+    await p.locator('#estLista [data-saldo]', { hasText: cod }).click();
+    await p.click('#saldoRemover');
+    await p.click('#pergunta [type=submit]');
+    await ate(() => sql(`select count(*) from estoque where codigo='${cod}'`) === '0', 'item removido');
+  },
+  'excluir pergunta antes e tira da lista': async (usar) => {
+    const m = marca(), id = semear(m, [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 }]);
+    const p = await abrirAdmin(usar, m);
+    await p.click('#pdFicha [data-acao="excluir"]');
+    assert.match(await p.innerText('#pergunta'), /Não dá para desfazer/);
+    await p.click('#pergunta [data-nao]');
+    assert.equal(sql(`select count(*) from pedidos where id='${id}'`), '1');
+    await p.click('#pdFicha [data-acao="excluir"]');
+    await p.click('#pergunta [type=submit]');
+    await ate(() => sql(`select count(*) from pedidos where id='${id}'`) === '0', 'pedido excluído');
+    await p.waitForSelector('#pdLista .vazio');
+  },
+};

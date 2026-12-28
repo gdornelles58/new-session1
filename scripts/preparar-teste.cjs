@@ -8,13 +8,16 @@ config.identifier = 'com.dornelesmango.pedidos.teste';
 config.app.windows[0].title = nome;
 config.bundle.createUpdaterArtifacts = false;
 fs.writeFileSync(arquivo, JSON.stringify(config, null, 2));
-const gradle = 'apps/android/app/build.gradle';
-fs.writeFileSync(gradle, fs.readFileSync(gradle, 'utf8')
-  .replace('applicationId "com.dornelesmango.pedidos"', 'applicationId "com.dornelesmango.pedidos.teste"'));
-const strings = 'apps/android/app/src/main/res/values/strings.xml';
-fs.writeFileSync(strings, fs.readFileSync(strings, 'utf8')
-  .replaceAll('Pedidos Dorneles', nome).replaceAll('com.dornelesmango.pedidos', config.identifier));
+// Uma troca que não acha o texto geraria um "teste" que instala por cima do app oficial: melhor parar aqui.
+function trocar(caminho, pares) {
+  let texto = fs.readFileSync(caminho, 'utf8');
+  for (const [antes, depois] of pares) {
+    if (!texto.includes(antes)) throw new Error(`Não achei ${JSON.stringify(antes)} em ${caminho}`);
+    texto = texto.replaceAll(antes, depois);
+  }
+  fs.writeFileSync(caminho, texto);
+}
+trocar('apps/android/app/build.gradle', [['applicationId "com.dornelesmango.pedidos"', `applicationId "${config.identifier}"`]]);
+trocar('apps/android/app/src/main/res/values/strings.xml', [['Pedidos Dorneles', nome], ['com.dornelesmango.pedidos', config.identifier]]);
 fs.writeFileSync('app-src/atualizacao.js', '// Atualização automática desativada no teste.\n');
-const html = 'app-src/index.html';
-fs.writeFileSync(html, fs.readFileSync(html, 'utf8')
-  .replace('<main>', `<main><p class="msg warn">Teste ${config.version} · Os pedidos são gravados no banco da empresa.</p>`));
+trocar('app-src/index.html', [['<main>', `<main><p class="msg warn">Teste ${config.version}. Os pedidos são gravados no banco da empresa.</p>`]]);

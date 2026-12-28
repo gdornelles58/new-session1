@@ -27,14 +27,21 @@ import java.security.MessageDigest;
 @CapacitorPlugin(name = "Atualizador")
 public class AtualizadorPlugin extends Plugin {
 
+    private PackageInfo instalado() throws android.content.pm.PackageManager.NameNotFoundException {
+        return getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+    }
+
+    private static long codigoDe(PackageInfo p) {
+        return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
+    }
+
     @PluginMethod
     public void info(PluginCall call) {
         try {
-            PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
-            long codigo = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            PackageInfo pi = instalado();
             JSObject r = new JSObject();
             r.put("versao", pi.versionName);
-            r.put("codigo", codigo);
+            r.put("codigo", codigoDe(pi));
             call.resolve(r);
         } catch (Exception e) {
             call.reject("Não deu para ler a versão", e);
@@ -52,6 +59,20 @@ public class AtualizadorPlugin extends Plugin {
         }
         if (!sha.matches("[0-9a-f]{64}")) {
             call.reject("Atualização sem código de conferência");
+            return;
+        }
+        // Antes de baixar: sem a permissão, o download seria jogado fora e repetido.
+        if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent perm = new Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getContext().getPackageName()));
+                perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(perm);
+            } catch (Exception e) {
+                // Alguns aparelhos não têm essa tela: a mensagem do app explica o que ligar.
+            }
+            call.reject("Permita instalar atualizações do Pedidos Dorneles", "PERMISSAO");
             return;
         }
         new Thread(() -> {
@@ -87,15 +108,14 @@ public class AtualizadorPlugin extends Plugin {
                 for (byte b : md.digest()) hex.append(String.format("%02x", b));
                 if (!hex.toString().equals(sha)) {
                     apk.delete();
-                    throw new Exception("Arquivo baixado não confere");
+                    call.reject("O arquivo baixado não confere", "ARQUIVO");
+                    return;
                 }
-                if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
-                    Intent perm = new Intent(
-                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + getContext().getPackageName()));
-                    perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    getContext().startActivity(perm);
-                    call.reject("Permita instalar atualizações do Pedidos Dorneles e toque em Atualizar novamente.");
+                // O arquivo certo para outro app, ou uma versão que não é mais nova, daria um erro confuso no instalador.
+                PackageInfo novo = getContext().getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+                if (novo == null || !getContext().getPackageName().equals(novo.packageName) || codigoDe(novo) <= codigoDe(instalado())) {
+                    apk.delete();
+                    call.reject("O arquivo baixado não é uma versão mais nova deste app", "ARQUIVO");
                     return;
                 }
                 Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);

@@ -6,31 +6,6 @@
 (function () {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const css = `
-.lote-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
-.lote-btns label{margin:0}
-.lote-btns span{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 14px;border-radius:999px;font-weight:600;cursor:pointer;border:var(--hair,1px) solid var(--line);background:var(--card);color:var(--ink);text-align:center}
-.lote-btns label:first-child span{background:var(--acc);border-color:var(--acc);color:var(--accInk,#fff)}
-.lote-btns label:focus-within span{outline:3px solid var(--acc);outline-offset:1px}
-.lote-btns svg{width:22px;height:22px;flex:none}
-.lote-drop{border:2px dashed var(--line);border-radius:18px;padding:14px;margin-top:12px;text-align:center;color:var(--mute);font-size:15px}
-.lote-drop.over{border-color:var(--acc)}
-.lote-list{display:grid;gap:12px;margin-top:14px}
-.lote-item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 12px;padding:12px;border:var(--hair,1px) solid var(--line);border-radius:18px;background:var(--tile,var(--bg))}
-.lote-item img,.lote-item .noimg{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center}
-.lote-item .st{font-size:14px;font-weight:600;margin-bottom:4px}
-.lote-item .st.ok{color:var(--ok)}.lote-item .st.warn{color:var(--warn)}.lote-item .st.err{color:var(--bad)}
-.lote-item .forn{font-family:var(--sans,system-ui);font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.2;font-variant-numeric:tabular-nums}
-.lote-item .desc{font-size:14px;color:var(--mute)}
-.lote-item .aviso{font-size:14px;color:var(--warn);margin-top:2px}
-.lote-item .linha{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.lote-item .linha>div:first-child{grid-column:1/-1}@media(min-width:620px){.lote-item .linha{grid-template-columns:minmax(0,1fr) 164px auto}.lote-item .linha>div:first-child{grid-column:auto}}
-.lote-item .linha label{margin:0 0 2px;font-size:13px}
-.lote-item .rm{min-height:46px;padding:6px 12px;font-size:14px}
-.lote-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
-@keyframes lotegira{to{transform:rotate(360deg)}}
-.lote-item .gira{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:lotegira .8s linear infinite;vertical-align:-1px;margin-right:6px}
-@media(prefers-reduced-motion:reduce){.lote-item .gira{animation:none}}`;
-  if (!document.getElementById('lote-css')) { const st = document.createElement('style'); st.id = 'lote-css'; st.textContent = css; document.head.appendChild(st); }
 
   const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
   const GAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>';
@@ -60,7 +35,7 @@
     root.innerHTML = `
       <div class="lote-btns">
         <label><span>${CAM}Tirar foto</span><input type="file" accept="image/*" capture="environment" class="so-leitor" data-cam></label>
-        <label><span>${GAL}Escolher fotos da galeria</span><input type="file" accept="image/*" multiple class="so-leitor" data-gal></label>
+        <label><span>${GAL}Galeria</span><input type="file" aria-label="Escolher fotos da galeria" accept="image/*" multiple class="so-leitor" data-gal></label>
         <button type="button" data-man>${TXT}Digitar código</button>
         <button type="button" data-barras><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5v14M8 5v14M11 5v14M15 5v14M17.5 5v14M20 5v14"/></svg>Código de barras</button>
       </div>

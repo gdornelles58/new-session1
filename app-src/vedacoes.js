@@ -25,7 +25,7 @@ window.Vedacoes = (A) => {
 
   /* ---------- desenho em corte ----------
      O anel aparece deitado e cortado ao meio: os dois lados do corte, o vão do meio e a altura.
-     Só o lado esquerdo é desenhado; o direito é o mesmo, espelhado no eixo (x = 220).
+     Só o lado esquerdo é desenhado; o direito é o mesmo, espelhado no eixo (x = 200).
      Face externa em x = 98, face interna em x = 142 e base em y = 140. As cotas partem da parte reta:
      os lábios abrem para fora da medida e não servem de referência.
      A figura tem sempre a mesma altura, para a página não pular ao trocar de peça para alojamento. */
@@ -51,16 +51,17 @@ window.Vedacoes = (A) => {
     outroRaspador: { topo: 100, ponta: 70, d: caminho('c-peca c-indef', 'M98 140V100H118L140 70L147 73L142 100V140Z') },
   };
   const forma = (tipo, perfil) => FORMAS[perfil] || FORMAS[tipo === 'raspador' ? 'outroRaspador' : 'outraGaxeta'];
-  const espelho = (d) => d + `<g transform="matrix(-1 0 0 1 440 0)">${d}</g>`;
-  const mini = (tipo, perfil) => `<svg viewBox="66 64 108 80" aria-hidden="true">${forma(tipo, perfil).d}</svg>`;
+  const espelho = (d) => d + `<g transform="matrix(-1 0 0 1 400 0)">${d}</g>`;
+  const mini = (tipo, perfil) => `<svg viewBox="86 67 68 75" aria-hidden="true">${forma(tipo, perfil).d}</svg>`;
 
   // Cota = linha com setas, nome e valor digitado.
   const seta = (x, y, dx, dy) => (dx ? `M${x + dx} ${y - 4}L${x} ${y}L${x + dx} ${y + 4}` : `M${x - 4} ${y + dy}L${x} ${y}L${x + 4} ${y + dy}`);
   const deitada = (a, b, y) => `M${a} ${y}H${b}` + seta(a, y, 7, 0) + seta(b, y, -7, 0);
   const empe = (x, a, b) => `M${x} ${a}V${b}` + seta(x, a, 0, 7) + seta(x, b, 0, -7);
-  const cota = (k, linhas, x, y, ancora, nome) =>
+  // Nome em uma ou mais linhas e o valor embaixo; `junto` põe o valor na mesma linha do nome.
+  const cota = (k, linhas, x, y, ancora, nome, junto) =>
     `<g class="c-cota" data-cota="${k}">${caminho('c-linha', linhas)}<text text-anchor="${ancora}" x="${x}" y="${y}">` +
-    nome.map((n, i) => `<tspan x="${x}" dy="${i ? 19 : 0}">${n}</tspan>`).join('') + `<tspan class="c-valor" x="${x}" dy="20"></tspan></text></g>`;
+    nome.map((n, i) => `<tspan x="${x}" dy="${i ? 23 : 0}">${n}</tspan>`).join('') + `<tspan class="c-valor" ${junto ? 'dx="7"' : `x="${x}" dy="24"`}></tspan></text></g>`;
 
   // "Compacta de pistão" sem aplicação informada é desenhada no pistão.
   const noPistao = (e) => e.tipo === 'gaxeta' && (e.aplicacao === 'pistao' || (e.perfil === 'compacta' && e.aplicacao !== 'haste'));
@@ -70,26 +71,26 @@ window.Vedacoes = (A) => {
     const f = forma(e.tipo, e.perfil), canal = e.medida === 'alojamento', pistao = noPistao(e);
     const aberto = canal && e.perfil === 'metal'; // capa metálica entra por pressão num alojamento aberto
     const total = e.tipo === 'raspador' && !canal;
-    const topo = canal ? 86 : f.topo, yi = canal ? 126 : f.interno || 128, ye = canal ? 188 : 170, xa = canal ? 368 : 356;
+    const topo = canal ? 86 : f.topo, yi = canal ? 126 : f.interno || 128, ye = canal ? 188 : 170, xa = canal ? 328 : 316;
     let corpo, oque;
     if (!canal) {
-      corpo = caminho('c-fundo', `M142 ${topo}H176M264 ${topo}H298M142 ${BASE}H298`) + espelho(f.d);
+      corpo = caminho('c-fundo', `M142 ${BASE}H258`) + espelho(f.d);
       oque = e.tipo + ' em corte';
     } else if (pistao) {
-      corpo = caminho('c-eixo', 'M107 58H333V86H298V140H333V168H107V140H142V86H107Z') + espelho(caminho('c-parede', 'M84 50H98V176H84Z'));
+      corpo = caminho('c-parede', 'M107 58H293V86H258V140H293V168H107V140H142V86H107Z') + espelho(caminho('c-parede', 'M84 50H98V176H84Z'));
       oque = 'canal do pistão e parede da camisa';
     } else {
       // O raspador fica na ponta do cilindro: ombro da frente mais aberto, para o lábio passar.
       const parede = aberto ? 'M84 86H98V140H139V168H84Z' : e.tipo === 'raspador' ? 'M84 72H128V86H98V140H139V168H84Z' : 'M84 58H139V86H98V140H139V168H84Z';
-      corpo = caminho('c-eixo', 'M142 50H298V176H142Z') + espelho(caminho('c-parede', parede));
+      corpo = caminho('c-eixo', 'M142 50H258V176H142Z') + espelho(caminho('c-parede', parede));
       oque = aberto ? 'haste e alojamento aberto do raspador' : e.tipo === 'raspador' ? 'haste e canal do raspador' : 'haste e canal da gaxeta';
     }
     const cotas =
-      cota('di', deitada(142, 298, yi), 220, yi - 30, 'middle', ['interno']) +
-      cota('de', `M98 ${BASE}V${ye + 6}M342 ${BASE}V${ye + 6}` + deitada(98, 342, ye), 220, ye + 19, 'middle', ['externo']) +
-      cota('alt', `M344 ${topo}H${xa + 6}M344 ${BASE}H${xa + 6}` + empe(xa, topo, BASE), xa + 11, 110, 'start', ['altura']) +
-      (total ? cota('alt2', `M138 ${f.ponta}H78M96 ${BASE}H78` + empe(84, f.ponta, BASE), 73, 92, 'end', ['altura', 'total']) : '');
-    return `<svg viewBox="-34 42 508 190" font-size="19" role="img" aria-label="Onde medir: ${oque}, com interno, externo e altura${total ? ' do corpo, e altura total até a ponta do lábio' : ''}.">${corpo}${cotas}</svg>`;
+      cota('di', deitada(142, 258, yi), 200, yi - 30, 'middle', ['interno']) +
+      cota('de', `M98 ${BASE}V${ye + 6}M302 ${BASE}V${ye + 6}` + deitada(98, 302, ye), 200, ye + 22, 'middle', ['externo'], true) +
+      cota('alt', `M304 ${topo}H${xa + 6}M304 ${BASE}H${xa + 6}` + empe(xa, topo, BASE), xa + 11, 108, 'start', ['altura']) +
+      (total ? cota('alt2', `M138 ${f.ponta}H78M96 ${BASE}H78` + empe(84, f.ponta, BASE), 73, 88, 'end', ['altura', 'total']) : '');
+    return `<svg viewBox="-18 42 444 176" font-size="25" role="img" aria-label="Onde medir: ${oque}, com interno, externo e altura${total ? ' do corpo, e altura total até a ponta do lábio' : ''}.">${corpo}${cotas}</svg>`;
   }
 
   /* ---------- onde medir, em palavras ---------- */
@@ -103,11 +104,11 @@ window.Vedacoes = (A) => {
       };
     }
     return e.tipo === 'raspador'
-      ? { di: 'Na parte reta, sem o lábio', de: 'No corpo', alt: 'Só o corpo, sem o lábio', alt2: 'Da base até a ponta do lábio' }
-      : { di: 'Na base, sem os lábios', de: 'Na base, sem os lábios', alt: e.perfil === 'v' ? 'O jogo inteiro montado' : 'De uma face à outra' };
+      ? { di: 'Sem o lábio', de: 'No corpo', alt: 'Só o corpo', alt2: 'Até a ponta do lábio' }
+      : { di: 'Sem os lábios', de: 'Sem os lábios', alt: e.perfil === 'v' ? 'Jogo inteiro montado' : 'De face a face' };
   }
   const legenda = (e) =>
-    (e.medida === 'alojamento' && semLugar(e) ? 'Exemplo na haste. No pistão, o canal fica no lado de dentro. ' : '') + 'Desenho sem escala: mostra onde medir, não confirma que a peça serve.';
+    (e.medida === 'alojamento' && semLugar(e) ? 'Exemplo na haste. No pistão, o canal fica no lado de dentro. ' : '') + 'Sem escala. Mostra só onde medir.';
 
   /* ---------- campos ---------- */
   const recados = (k) => `<p class="campo-aviso" data-aviso="${k}" hidden></p><p class="campo-erro" data-erro="${k}" hidden></p>`;
@@ -118,26 +119,25 @@ window.Vedacoes = (A) => {
     `<div class="campo" data-campo="${nome}"><label for="vd_${nome}">${rotulo}</label><input id="vd_${nome}" name="${nome}" maxlength="${max}" autocomplete="off"${extra}>${depois}${recados(nome)}</div>`;
   const perfis = (tipo) =>
     `<div data-so="${tipo}"><fieldset class="perfis"><legend>Perfil</legend>` +
-    [...Object.entries(PERFIS[tipo]).map(([k, [, t]]) => [k, t]), ['', 'Outro ou não sei']]
-      .map(([k, t]) => `<label><input type="radio" name="perfil_${tipo}" value="${k}"${k ? '' : ' checked'}><span>${mini(tipo, k)}${t}</span></label>`).join('') +
-    `</fieldset>${recados('perfil_' + tipo)}<div data-livre="${tipo}">${texto('livre_' + tipo, 'Como é o perfil <span class="opc">opcional</span>', Itens.TXT.perfil)}</div></div>`;
+    [...Object.entries(PERFIS[tipo]).map(([k, [, t]]) => [k, t]), ['outro', 'Outro ou não sei']]
+      .map(([k, t]) => `<label><input type="radio" name="perfil_${tipo}" value="${k}"><span>${mini(tipo, k)}${t}</span></label>`).join('') +
+    `</fieldset>${recados('perfil_' + tipo)}<div data-livre="${tipo}">${texto('livre_' + tipo, 'Como é o perfil', Itens.TXT.perfil)}</div></div>`;
   const campoMedida = (k) =>
     texto(k, MEDIDAS[k], 20, ` inputmode="decimal" enterkeyhint="next"`, `<p class="campo-ajuda" id="vd_${k}-ajuda"></p>`);
 
+  // Ordem do balcão: o que é, referência, perfil, medidas ao lado do desenho com a quantidade; o resto em uma linha.
   const formulario = () =>
-    escolha('tipo', 'O que você precisa?', [['gaxeta', 'Gaxeta<small>Veda o óleo</small>'], ['raspador', 'Raspador<small>Limpa a haste</small>']], 'gaxeta') +
-    '<p class="campo-ajuda" data-guardado role="status"></p>' +
-    texto('ref', 'Referência gravada na peça <span class="opc">opcional</span>', Itens.TXT.ref, ' autocapitalize="characters" spellcheck="false" list="vd_ref-lista"', '<datalist id="vd_ref-lista" data-lista="ref"></datalist><p class="campo-ajuda" id="vd_ref-ajuda">Com a referência, o perfil e as medidas ficam opcionais.</p>') +
+    '<div class="campos">' + escolha('tipo', 'O que você precisa?', [['gaxeta', 'Gaxeta<small>Veda o óleo</small>'], ['raspador', 'Raspador<small>Limpa a haste</small>']], 'gaxeta') +
+    texto('ref', 'Referência gravada na peça <span class="opc">opcional</span>', Itens.TXT.ref, ' autocapitalize="characters" spellcheck="false" list="vd_ref-lista"', '<datalist id="vd_ref-lista" data-lista="ref"></datalist><p class="campo-ajuda" id="vd_ref-ajuda">Com ela, perfil e medidas são opcionais.</p>') + '</div>' +
     perfis('gaxeta') + perfis('raspador') +
-    `<div data-so="gaxeta">${escolha('aplicacao', 'Onde ela trabalha?', [['haste', 'Haste'], ['pistao', 'Pistão'], ['', 'Não sei']], '', ' compacto')}${recados('aplicacao')}</div>` +
-    '<div class="campos">' + escolha('medida', 'O que você mediu?', [['peca', 'A peça'], ['alojamento', 'O alojamento']], 'peca', ' compacto') +
-    escolha('un', 'Unidade', [['mm', 'Milímetro'], ['pol', 'Polegada']], 'mm', ' compacto') + '</div>' +
-    '<figure class="corte"><div data-desenho></div><figcaption></figcaption></figure>' +
-    `<div class="campos tres">${['di', 'de', 'alt'].map(campoMedida).join('')}</div>${campoMedida('alt2')}` +
-    '<div data-sugestoes role="status"></div>' +
-    `<div class="campo" data-campo="material"><label for="vd_material">Material <span class="opc">opcional</span></label><select id="vd_material" name="material"><option value="">Não sei</option>${MATERIAIS.map((m) => `<option>${m}</option>`).join('')}<option value="outro">Outro</option></select></div>` +
+    '<div class="medir"><figure class="corte"><div data-desenho></div><figcaption></figcaption></figure><div class="campos tres">' +
+    escolha('un', 'Unidade', [['mm', 'mm'], ['pol', 'pol']], 'mm', ' compacto') + Object.keys(MEDIDAS).map(campoMedida).join('') +
+    texto('qtd', 'Quantidade', 6, ' inputmode="numeric" value="1"', '<p class="campo-ajuda" id="vd_qtd-ajuda">Peças</p>') + '</div></div>' +
+    '<p class="campo-ajuda" data-guardado role="status"></p><div data-sugestoes role="status"></div>' +
+    `<div class="linha"><div data-so="gaxeta">${escolha('aplicacao', 'Onde trabalha', [['haste', 'Haste'], ['pistao', 'Pistão'], ['', 'Não sei']], '', ' compacto')}${recados('aplicacao')}</div>` +
+    escolha('medida', 'Você mediu', [['peca', 'A peça'], ['alojamento', 'O alojamento']], 'peca', ' compacto') +
+    `<div class="campo" data-campo="material"><label for="vd_material">Material</label><select id="vd_material" name="material"><option value="">Não sei</option>${MATERIAIS.map((m) => `<option>${m}</option>`).join('')}<option value="outro">Outro</option></select></div></div>` +
     `<div data-outro-material>${texto('material_livre', 'Qual material', Itens.TXT.material)}</div>` +
-    texto('qtd', 'Quantidade de peças', 6, ' inputmode="numeric" value="1"') + '<output class="efeito vazio" data-efeito></output>' +
     '<label class="marcar"><input type="checkbox" name="conferir"><span><b>A conferir</b><small>O pedido segue, mas esta peça não vai ao fornecedor como confirmada.</small></span></label>' +
     `<div data-motivo>${texto('duvida', 'O que falta conferir', Itens.TXT.duvida)}</div>`;
 
@@ -170,10 +170,10 @@ window.Vedacoes = (A) => {
       if (e.un === 'mm' && /\//.test(Itens.lerMedida(txt, 'pol').v || '')) sugestoes.push(['un:pol', 'Fração é medida em polegada.', 'Trocar para polegada']);
     }
     if (n.di && n.de && n.di >= n.de) {
-      falha('de', 'O externo precisa ser maior que o interno.');
+      falha('de', 'Precisa ser maior que o interno.');
       if (n.di > n.de) sugestoes.push(['inverter', 'Interno e externo parecem invertidos.', 'Inverter os dois']);
     }
-    if (n.alt && n.alt2 && n.alt2 < n.alt) falha('alt2', 'A altura total inclui o lábio e não pode ser menor que a altura.');
+    if (n.alt && n.alt2 && n.alt2 < n.alt) falha('alt2', 'Inclui o lábio: não pode ser menor que a altura.');
 
     // Pedem conferência, não impedem. Limites: faixas citadas em catálogo (parede de 1,5 mm a 1 pol; haste a partir de 6 mm).
     const mm = e.un === 'pol' ? 25.4 : 1, parede = n.de > n.di ? ((n.de - n.di) / 2) * mm : 0;
@@ -185,21 +185,24 @@ window.Vedacoes = (A) => {
     const mat = val(form, 'material');
     const esp = {
       v: 1, tipo: e.tipo,
-      perfil: PERFIS[e.tipo][e.perfil]?.[0] || Itens.limpo(val(form, 'livre_' + e.tipo), Itens.TXT.perfil),
+      perfil: PERFIS[e.tipo][e.perfil]?.[0] || (e.perfil ? Itens.limpo(val(form, 'livre_' + e.tipo), Itens.TXT.perfil) : ''),
       ref: Itens.limpo(val(form, 'ref'), Itens.TXT.ref),
       material: mat === 'outro' ? Itens.limpo(val(form, 'material_livre'), Itens.TXT.material) : mat,
       aplicacao: e.aplicacao, medida: e.medida, un: e.un,
       di: m.di || '', de: m.de || '', alt: m.alt || '', alt2: m.alt2 || '',
       conferir: form.elements.conferir.checked, duvida: '',
     };
-    const falta = [['perfil_' + e.tipo, esp.perfil, 'perfil', 'Escolha o perfil ou escreva como ele é.'], ['di', esp.di, 'interno', 'Falta o interno.'], ['de', esp.de, 'externo', 'Falta o externo.'], ['alt', esp.alt, 'altura', 'Falta a altura.']].filter(([, v]) => !v);
+    const falta = [[(e.perfil === 'outro' ? 'livre_' : 'perfil_') + e.tipo, esp.perfil, 'perfil', e.perfil === 'outro' ? 'Escreva como é o perfil.' : 'Escolha o perfil.'], ['di', esp.di, 'interno', 'Falta o interno.'], ['de', esp.de, 'externo', 'Falta o externo.'], ['alt', esp.alt, 'altura', 'Falta a altura.']].filter(([, v]) => !v);
     if (esp.conferir) {
       // Sem motivo escrito, o motivo é o que de fato ficou em branco.
       esp.duvida = Itens.limpo(val(form, 'duvida'), Itens.TXT.duvida) || (!esp.ref && falta.length ? 'falta ' + falta.map((f) => f[2]).join(', ') : '');
       if (!esp.ref && !esp.perfil && !esp.di && !esp.de) falha('ref', 'Informe a referência, o perfil ou um diâmetro.', { falta: true });
       else if (!esp.duvida) falha('duvida', 'Escreva o que falta conferir.', { falta: true });
-    } else if (!esp.ref)
-      for (const [campo, , , msg] of falta) if (!erros.some((x) => x.campo === campo)) falha(campo, msg, { falta: true, marcar: 'conferir' });
+    } else if (!esp.ref) {
+      // Ficha vazia: um recado só. Começada: cada campo diz o que falta e o primeiro oferece A conferir.
+      if (falta.length === 4 && !e.perfil && !erros.length) falha('ref', 'Informe a referência, ou o perfil e as medidas.', { falta: true });
+      else falta.filter(([campo]) => !erros.some((x) => x.campo === campo)).forEach(([campo, , , msg], i) => falha(campo, msg, { falta: true, ...(i ? {} : { marcar: 'conferir' }) }));
+    }
     const q = val(form, 'qtd').trim(), qtd = Pedidos.qtd(q);
     if (!qtd) falha('qtd', 'Use um número inteiro de 1 a 999999.');
     let item = erros.length ? null : { qtd, esp };
@@ -216,10 +219,10 @@ window.Vedacoes = (A) => {
   }
   function efeito(esp, n, qtd) {
     if (!esp.ref && !esp.perfil && !esp.di && !esp.de && !esp.alt) return '';
-    const i = { qtd: qtd || 1, esp }, pol = esp.un === 'pol';
-    const outra = ['di', 'de', 'alt', 'alt2'].filter((k) => n[k]).map((k) => (pol ? numero(n[k] * 25.4, 3) : numero(n[k] / 25.4, 3)));
-    return `<b>${qtd ? esc(Itens.quantidade('vedacoes', i)) + ' · ' : ''}${esc(Itens.nome('vedacoes', i))}</b><span>${esc(Itens.detalhe('vedacoes', i))}</span>` +
-      (outra.length ? `<small>Só para comparar: cerca de ${outra.join(' × ')} ${pol ? 'mm' : 'pol'}. O pedido vai em ${pol ? 'polegada' : 'milímetro'}.</small>` : '');
+    const i = { qtd: qtd || 1, esp }, pol = esp.un === 'pol', tem = ['di', 'de', 'alt', 'alt2'].filter((k) => n[k]);
+    const medidas = tem.map((k) => MEDIDAS[k].toLowerCase() + ' ' + Itens.medida(esp[k]) + (pol ? '"' : '')).join(' × ') + (tem.length && !pol ? ' mm' : '');
+    return `<b>${qtd ? esc(Itens.quantidade('vedacoes', i)) + ' · ' : ''}${esc(Itens.nome('vedacoes', i))}</b>${medidas ? `<span>${esc(medidas)}</span>` : ''}` +
+      (pol && tem.length ? `<small>Para comparar: ${tem.map((k) => numero(n[k] * 25.4, 3)).join(' × ')} mm</small>` : '');
   }
 
   /* ---------- tela ---------- */
@@ -227,7 +230,7 @@ window.Vedacoes = (A) => {
   function ajustar(form) {
     const e = situacao(form), d = dicas(e), usa = usadas(e), q = (s) => form.querySelector(s);
     form.querySelectorAll('[data-so]').forEach((x) => (x.hidden = x.dataset.so !== e.tipo));
-    form.querySelectorAll('[data-livre]').forEach((x) => (x.hidden = !!val(form, 'perfil_' + x.dataset.livre)));
+    form.querySelectorAll('[data-livre]').forEach((x) => (x.hidden = val(form, 'perfil_' + x.dataset.livre) !== 'outro'));
     q('[data-outro-material]').hidden = val(form, 'material') !== 'outro';
     q('[data-motivo]').hidden = !form.elements.conferir.checked;
     const caixa = q('[data-desenho]'), chave = [e.tipo, e.perfil, e.aplicacao, e.medida].join('|');
@@ -243,7 +246,7 @@ window.Vedacoes = (A) => {
       if (d[k]) q(`#vd_${k}-ajuda`).textContent = d[k];
       c.inputMode = e.un === 'pol' ? 'text' : 'decimal'; // o teclado decimal não tem a barra da fração
       const v = q(`[data-cota="${k}"] .c-valor`), lida = Itens.lerMedida(c.value, e.un).v;
-      if (v) v.textContent = lida ? Itens.medida(lida) + (e.un === 'pol' ? '"' : ' mm') : '';
+      if (v) v.textContent = lida ? Itens.medida(lida) + (e.un === 'pol' ? '"' : '') : '';
     }
     const total = val(form, 'alt2').trim();
     q('[data-guardado]').textContent = total && !usa.includes('alt2') ? `A altura total ${total} está guardada e volta com Raspador medido na peça.` : '';
@@ -306,14 +309,23 @@ window.Vedacoes = (A) => {
     limpar(form);
     return 'ref';
   }
+  // Rascunho: além de repor os valores, volta a deixar sem marca o perfil que não estava escolhido.
+  function repor(form, o) {
+    for (const c of form.elements) {
+      if (c.type === 'radio') {
+        if (c.name in o || c.name.startsWith('perfil_')) c.checked = c.value === o[c.name];
+      } else if (c.type === 'checkbox') c.checked = !!o[c.name];
+      else if (c.name && c.name in o) c.value = String(o[c.name] ?? '');
+    }
+  }
   function preencher(form, item) {
     const e = item.esp || {}, el = form.elements, tipo = PERFIS[e.tipo] ? e.tipo : 'gaxeta';
     const igual = (a, b) => Itens.limpo(a).toUpperCase() === Itens.limpo(b).toUpperCase();
     limpar(form);
     marcar(form, 'tipo', tipo);
-    const k = Object.entries(PERFIS[tipo]).find(([, [v]]) => igual(v, e.perfil))?.[0] || '';
+    const k = Object.entries(PERFIS[tipo]).find(([, [v]]) => igual(v, e.perfil))?.[0] || (e.perfil ? 'outro' : '');
     marcar(form, 'perfil_' + tipo, k);
-    el['livre_' + tipo].value = k ? '' : e.perfil || '';
+    el['livre_' + tipo].value = k === 'outro' ? e.perfil : '';
     marcar(form, 'aplicacao', ['haste', 'pistao'].includes(e.aplicacao) ? e.aplicacao : '');
     marcar(form, 'medida', e.medida === 'alojamento' ? 'alojamento' : 'peca');
     marcar(form, 'un', e.un === 'pol' ? 'pol' : 'mm');
@@ -331,8 +343,8 @@ window.Vedacoes = (A) => {
 
   return Bancada(A, {
     categoria: 'vedacoes', secao: 'vedacoes', titulo: 'Gaxetas e raspadores',
-    ajuda: 'Use a referência gravada na peça, ou o perfil com as medidas.',
     novo: 'Nova peça', efeitoVazio: 'Informe a referência, ou o perfil e as medidas.', lembrar: ['ref'],
-    formulario, ligar, ler, preencher, limpar, ajustar, depois,
+    rotuloAdicionar: (form) => 'Adicionar ' + situacao(form).tipo,
+    formulario, ligar, ler, preencher, limpar, repor, ajustar, depois,
   });
 };

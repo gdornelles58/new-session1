@@ -336,12 +336,22 @@ window.Operacao = (() => {
       }
       if (feitos.size) {
         invalidar();
-        aoMudarEtapa?.([...feitos.keys()], nova);
+        aoMudarEtapa?.([...feitos.keys()]);
         for (const id of feitos.keys()) {
           const sel = $('pdLista').querySelector(`select[data-etapa="${CSS.escape(id)}"]`);
           if (sel) Object.assign(sel, { value: String(nova), className: 'fase-' + nova });
         }
         dashboard();
+      }
+      // Quem ficou de fora foi mudado por outra pessoa: mostra a etapa atual.
+      const ficaram = lista.filter((o) => o.etapa !== nova && !feitos.has(o.id)).map((o) => o.id);
+      for (let n = 0; !falha && n < ficaram.length; n += 100) {
+        const { data } = await sb.from('pedidos').select(CAMPOS_ETAPA).in('id', ficaram.slice(n, n + 100));
+        for (const linha of data || []) {
+          const na = orders().find((o) => o.id === linha.id) || selecao.get(linha.id);
+          if (na) gravou(na, linha, linha.etapa);
+        }
+        aoMudarEtapa?.((data || []).map((o) => o.id));
       }
       return { feitos, falha };
     }
@@ -371,7 +381,7 @@ window.Operacao = (() => {
         limparSelecao();
       } else atualizar();
       const resto = !ficaram ? '' : ficaram === mudam.length ? 'Nenhum pedido mudou. ' : plural(ficaram, 'pedido não mudou. ', 'pedidos não mudaram. ');
-      const texto = (feitos.size ? `${plural(feitos.size, 'pedido', 'pedidos')} em "${nomeEtapa}". ` : '') + resto + (!ficaram ? '' : falha ? 'Verifique a conexão.' : 'Outra pessoa alterou antes. Atualize a lista.');
+      const texto = (feitos.size ? `${plural(feitos.size, 'pedido', 'pedidos')} em "${nomeEtapa}". ` : '') + resto + (!ficaram ? '' : falha ? 'Verifique a conexão.' : 'Outra pessoa já tinha alterado.');
       const desfazer = async () => {
         for (const antiga of new Set(feitos.values())) await mudarVarios([...feitos].filter(([, e]) => e === antiga).map(([id]) => ({ id, etapa: nova })), antiga);
         Mov.aviso('Etapa anterior de volta.');
@@ -449,16 +459,16 @@ window.Operacao = (() => {
           titulo +
           '</h3>' +
           ((lista || [])
-            .map((x) => '<div>' + esc(String(x.nome || 'Sem nome').replace(/ ~[0-9a-z]{4}$/, '')) + ' · ' + mostra(x) + '<progress value="' + valor(x) + '" max="' + max + '"></progress></div>')
+            .map((x) => '<div>' + esc(/^\d{4}-\d\d$/.test(x.nome) ? x.nome.slice(5) + '/' + x.nome.slice(0, 4) : String(x.nome || 'Sem nome').replace(/ ~[0-9a-z]{4}$/, '')) + ' · ' + mostra(x) + '<progress value="' + valor(x) + '" max="' + max + '"></progress></div>')
             .join('') || '<p class="mute">Nada neste período.</p>') +
           '</section>'
         );
       };
       const ativos = users?.filter((p) => p.ativo && !p.voce && p.tipo === 'pessoa').length;
-      const celula = (v, un) => '<td class="n">' + (Number(v) ? (un === 'm' ? esc(Itens.metros(v)) : inteiro(v)) : '<span class="mute">0</span>') + '</td>';
+      const celula = (v, texto = inteiro) => '<td class="n">' + (Number(v) ? texto(v) : '<span class="mute">0</span>') + '</td>';
       const categorias = d.categorias
-        ? '<section class="razao-grupo"><div class="razao-cab"><h3>Por categoria, 30 dias</h3></div><div class="rolagem"><table class="razao"><thead><tr><th scope="col">Categoria</th><th scope="col" class="n">Pedidos</th><th scope="col" class="n">Peças</th><th scope="col" class="n">Cortes</th><th scope="col" class="n">Metros</th></tr></thead><tbody>' +
-          d.categorias.map((c) => '<tr><th scope="row">' + esc(Itens.nomeCategoria(c.categoria)) + '</th>' + celula(c.pedidos) + celula(c.pecas) + celula(c.cortes) + celula(c.mm, 'm') + '</tr>').join('') +
+        ? '<section class="razao-grupo"><div class="razao-cab"><h3>Por categoria, 30 dias</h3></div><div class="rolagem"><table class="razao"><thead><tr><th scope="col">Categoria</th><th scope="col" class="n">Pedidos</th><th scope="col" class="n">Peças</th><th scope="col" class="n">Cortado</th></tr></thead><tbody>' +
+          d.categorias.map((c) => '<tr><th scope="row">' + esc(Itens.nomeCategoria(c.categoria)) + '</th>' + celula(c.pedidos) + celula(c.pecas) + celula(c.mm, (v) => Itens.metros(v)) + '</tr>').join('') +
           '</tbody></table></div></section>'
         : '';
       const consumoAberto = $('metricas').querySelector('details')?.open;
@@ -622,7 +632,7 @@ window.Operacao = (() => {
           (vazio ? '<div class="vazio"><b>Nada confirmado para comprar</b><p>Todos os itens marcados estão a conferir.</p></div>' : c.grupos.map((g) => '<section class="razao-grupo">' + tabela(g) + '</section>').join('')) +
           (c.conferir.length
             ? '<section class="razao-grupo conferir"><h3>A conferir antes de comprar</h3><p>Estes itens não entram no texto, na mensagem nem no PDF do fornecedor.</p>' +
-              c.conferir.map(tabela).join('') +
+              c.conferir.map((g) => '<div class="razao-grupo">' + tabela(g) + '</div>').join('') +
               '<button type="button" id="copiarConferir">Copiar lista a conferir</button></section>'
             : '') +
           (vazio ? '' : '<details id="textoGrupo"><summary>Texto para o fornecedor</summary><pre>' + esc(textoCompra(c)) + '</pre></details>') +
@@ -696,7 +706,7 @@ window.Operacao = (() => {
       <label>Fornecedor<input name="fornecedor" required maxlength="100" autocomplete="off"></label>
       <div class="row"><label><span data-un="Saldo">Saldo</span><input name="saldo" required autocomplete="off"></label><label><span data-un="Mínimo">Mínimo</span><input name="minimo" required autocomplete="off"></label></div>
       <div id="saldoMsg" class="msg" role="alert"></div>
-      <button class="pri">Salvar saldo</button></form></details>
+      <div class="row"><button class="pri">Salvar saldo</button><button type="button" class="perigo" id="saldoRemover" hidden>Remover do estoque</button></div></form></details>
       <div class="est-filtros">
         <input id="estBusca" type="search" placeholder="Código ou fornecedor" aria-label="Buscar no estoque">
         <label class="chk"><input type="checkbox" id="estRepor"> Só o que falta repor</label>
@@ -732,11 +742,11 @@ window.Operacao = (() => {
             if (!l.length) return '';
             return (
               `<section class="razao-grupo"><div class="razao-cab"><h3>${nome}</h3><p>${plural(l.length, 'item', 'itens')}${falta ? ', ' + falta + ' para repor' : ''}</p></div>
-            <div class="rolagem"><table class="razao"><thead><tr><th scope="col">Item</th><th scope="col" class="n">Saldo</th><th scope="col" class="n">Mínimo</th><th scope="col" class="n">Repor</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead><tbody>` +
+            <div class="rolagem"><table class="razao"><thead><tr><th scope="col">Item</th><th scope="col" class="n">Saldo</th><th scope="col" class="n">Repor</th></tr></thead><tbody>` +
               l
                 .map((p) => {
                   const n = itens.indexOf(p);
-                  return `<tr class="${p.repor ? 'falta' : ''}"><th scope="row"><b class="cod">${esc(p.codigo)}</b><small>${esc(p.fornecedor)}</small></th><td class="n">${mostra(c, p.saldo)}</td><td class="n">${mostra(c, p.minimo)}</td><td class="n">${p.repor ? mostra(c, p.repor) : 'nada'}</td><td><button type="button" class="mini" data-saldo="${n}" aria-label="Mudar saldo de ${esc(p.codigo)}">Mudar saldo</button> <button type="button" class="mini perigo" data-del-est="${n}" aria-label="Remover ${esc(p.codigo)} do estoque">Remover</button></td></tr>`;
+                  return `<tr class="${p.repor ? 'falta' : ''}"><th scope="row"><button type="button" class="link cod" data-saldo="${n}" aria-label="Mudar saldo de ${esc(p.codigo)}">${esc(p.codigo)}</button><small>${esc(p.fornecedor)}, mínimo ${mostra(c, p.minimo)}</small></th><td class="n">${mostra(c, p.saldo)}</td><td class="n">${p.repor ? mostra(c, p.repor) : 'nada'}</td></tr>`;
                 })
                 .join('') +
               '</tbody></table></div></section>'
@@ -756,31 +766,34 @@ window.Operacao = (() => {
       };
       const tabelaDe = (cat) => (emMetros(cat) ? 'estoque_mangueiras' : 'estoque');
       const linhaDe = (p) => (emMetros(p.categoria) ? { codigo: p.codigo, fornecedor: p.fornecedor, saldo_mm: p.saldo, minimo_mm: p.minimo } : { categoria: p.categoria, codigo: p.codigo, fornecedor: p.fornecedor, saldo: p.saldo, minimo: p.minimo });
+      const editando = (p) => {
+        form.dataset.editando = p ? p.categoria + ' ' + p.codigo : '';
+        $('saldoRemover').hidden = !p;
+      };
+      for (const n of ['categoria', 'codigo']) campo(n).addEventListener('input', () => editando(null));
       const onde = (q, p) => (emMetros(p.categoria) ? q.eq('codigo', p.codigo) : q.eq('categoria', p.categoria).eq('codigo', p.codigo));
-      $('estLista').onclick = async (e) => {
+      $('estLista').onclick = (e) => {
         const muda = itens[e.target.closest('[data-saldo]')?.dataset.saldo];
-        if (muda) {
-          campo('categoria').value = muda.categoria;
-          unidade();
-          for (const k of ['codigo', 'fornecedor']) campo(k).value = muda[k];
-          for (const k of ['saldo', 'minimo']) campo(k).value = emMetros(muda.categoria) ? Itens.metros(muda[k]).replace(' m', '') : muda[k];
-          form.dataset.editando = muda.categoria + ' ' + muda.codigo;
-          $('saldoCaixa').open = true;
-          form.scrollIntoView({ block: 'nearest' });
-          campo('saldo').select();
-          return;
-        }
-        const botao = e.target.closest('[data-del-est]'),
-          p = itens[botao?.dataset.delEst];
+        if (!muda) return;
+        campo('categoria').value = muda.categoria;
+        unidade();
+        for (const k of ['codigo', 'fornecedor']) campo(k).value = muda[k];
+        for (const k of ['saldo', 'minimo']) campo(k).value = emMetros(muda.categoria) ? Itens.metros(muda[k]).replace(' m', '') : muda[k];
+        editando(muda);
+        $('saldoMsg').textContent = '';
+        $('saldoCaixa').open = true;
+        form.scrollIntoView({ block: 'nearest' });
+        campo('saldo').select();
+      };
+      $('saldoRemover').onclick = async () => {
+        const p = itens.find((x) => x.categoria + ' ' + x.codigo === form.dataset.editando);
         if (!p || !(await Mov.confirmar(`Remover ${p.codigo} do estoque?\n${p.fornecedor}, saldo ${mostra(p.categoria, p.saldo)}.`, { ok: 'Remover', perigo: true })) || estado() !== atual) return;
-        botao.disabled = true;
+        Mov.ocupado($('saldoRemover'), true);
         const { error } = await onde(sb.from(tabelaDe(p.categoria)).delete(), p);
         if (estado() !== atual) return;
-        if (error) {
-          botao.disabled = false;
-          return dizer('estMsg', error.code === '42501' ? 'O servidor ainda não permite remover itens do estoque. Avise quem cuida do servidor.' : 'Não foi possível remover o item. Verifique a conexão.');
-        }
-        abrirEstoque(p.codigo + ' removido do estoque.');
+        if (!error) return abrirEstoque(p.codigo + ' removido do estoque.');
+        Mov.ocupado($('saldoRemover'), false);
+        dizer('saldoMsg', error.code === '42501' ? 'O servidor ainda não permite remover itens do estoque. Avise quem cuida do servidor.' : 'Não foi possível remover o item. Verifique a conexão.');
       };
       const ler = (cat, txt) => {
         if (!emMetros(cat)) return /^\d{1,9}$/.test(txt.trim()) ? Number(txt) : null;
@@ -812,7 +825,7 @@ window.Operacao = (() => {
           return dizer('estMsg', 'Outra pessoa mudou ' + p.codigo + ' agora há pouco. Nada foi trocado. Veja o saldo atual.', 'warn');
         }
         if (error) return dizer('saldoMsg', error.code === '23514' ? 'O servidor ainda não aceita esta categoria no estoque.' : 'Não foi possível salvar o saldo. Verifique a conexão.');
-        abrirEstoque(p.codigo + ': saldo ' + mostra(p.categoria, p.saldo) + '.');
+        abrirEstoque(p.codigo + ' salvo com saldo de ' + mostra(p.categoria, p.saldo).replace('un.', p.saldo === 1 ? 'peça' : 'peças') + '.');
       };
     }
     $('estoque').onclick = () => abrirEstoque();
@@ -825,19 +838,24 @@ window.Operacao = (() => {
         let q = sb.from('historico_pedido').select('*').order('seq', { ascending: false }).limit(50);
         return ultimo ? q.lt('seq', ultimo) : q;
       };
-      const bloco = (h) =>
-        '<details><summary>' +
-        esc(fmtDate(h.momento) + ' · pedido ' + numero(h.pedido) + ' · ' + ({ INSERT: 'criado', UPDATE: 'alterado', DELETE: 'excluído' }[h.acao] || h.acao) + (h.autor ? ' por ' + h.autor : '')) +
-        '</summary><ul>' +
-        mudancas(h).map((t) => '<li>' + esc(t) + '</li>').join('') +
-        '</ul></details>';
+      const frases = (l) => l.map((t) => '<small>' + esc(t) + '</small>').join('');
+      const bloco = (h) => {
+        const l = mudancas(h);
+        return (
+          '<li><div class="itens-txt"><b class="cod">' + numero(h.pedido) + '</b> ' +
+          esc((({ INSERT: 'criado', UPDATE: 'alterado', DELETE: 'excluído' })[h.acao] || h.acao) + (h.autor ? ' por ' + h.autor : '')) +
+          frases(l.slice(0, 4)) +
+          (l.length > 4 ? '<details><summary>Ver mais ' + (l.length - 4) + '</summary>' + frases(l.slice(4)) + '</details>' : '') +
+          '</div><small class="un">' + esc(fmtDate(h.momento)) + '</small></li>'
+        );
+      };
       const mais = async (botao) => {
         Mov.ocupado(botao, true);
         const { data, error } = await ler();
         Mov.ocupado(botao, false);
         if (estado() !== atual) return;
         if (error) return Mov.aviso('Não foi possível carregar o histórico. Verifique a conexão.', 'err');
-        if (!ultimo) abrir('Histórico de alterações', data.length ? '<div id="evLista"></div><button type="button" id="evMais">Ver mais antigas</button>' : '<div class="vazio"><b>Nenhuma alteração ainda</b></div>');
+        if (!ultimo) abrir('Histórico de alterações', data.length ? '<ul class="itens" id="evLista"></ul><button type="button" id="evMais">Ver mais antigas</button>' : '<div class="vazio"><b>Nenhuma alteração ainda</b></div>');
         if (!data.length) return ultimo && ($('evMais').hidden = true);
         ultimo = data.at(-1).seq;
         $('evLista').insertAdjacentHTML('beforeend', data.map(bloco).join(''));

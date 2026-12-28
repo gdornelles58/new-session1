@@ -43,7 +43,7 @@ test('lote com duas etiquetas, duplicata e confiança baixa requer confirmação
   lote.addFiles([foto, foto]);
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(leituras, 1);
-  assert.match(root.textContent, /Foto repetida/);
+  assert.match(root.textContent, /Esta foto já está na lista/);
   for (const input of root.querySelectorAll('[data-qtd]')) {
     input.value = '3';
     input.dispatchEvent(new win.Event('input', { bubbles: true }));

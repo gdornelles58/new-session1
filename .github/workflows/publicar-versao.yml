@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       notas:
-        description: Notas desta versão exibidas no aviso de atualização
-        required: false
-        default: 'Correções no leitor de código de barras, correção da IA e fila offline; filtros por etapa, categoria e busca; etapa em lote; melhorias no estoque e modo escuro.'
+        description: O que mudou nesta versão, como a equipe vai ler no aviso de atualização
+        required: true
+# Só o job que grava em main recebe permissão de escrita.
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: publicar-versao
   cancel-in-progress: false
@@ -18,6 +18,18 @@ jobs:
       versao: ${{ steps.meta.outputs.versao }}
       codigo: ${{ steps.meta.outputs.codigo }}
     steps:
+      - name: Conferir ramo e notas
+        env:
+          NOTAS: ${{ inputs.notas }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::A versão oficial só sai do ramo main. Este é $GITHUB_REF."
+            exit 1
+          fi
+          if [ -z "$(printf '%s' "$NOTAS" | tr -d '[:space:]')" ]; then
+            echo "::error::Escreva as notas desta versão."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -31,12 +43,22 @@ jobs:
         run: |
           node - <<'EOF'
           const fs = require('node:fs');
-          const versao = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
-          const publicada = JSON.parse(fs.readFileSync('dist/atualizacao/android.json', 'utf8')).versao;
-          const gradle = fs.readFileSync('apps/android/app/build.gradle', 'utf8');
+          const ler = (p) => fs.readFileSync(p, 'utf8');
+          const versao = JSON.parse(ler('package.json')).version;
+          const anterior = JSON.parse(ler('dist/atualizacao/android.json'));
+          const publicada = anterior.versao;
+          const gradle = ler('apps/android/app/build.gradle');
           const m = gradle.match(/versionCode\s+(\d+)/);
           if (!m) throw new Error('versionCode não encontrado em apps/android/app/build.gradle');
           const codigo = m[1];
+          // Os quatro lugares que guardam o número precisam concordar.
+          const numeros = {
+            'apps/android/app/build.gradle': gradle.match(/versionName\s+"([^"]+)"/)?.[1],
+            'apps/desktop/src-tauri/tauri.conf.json': JSON.parse(ler('apps/desktop/src-tauri/tauri.conf.json')).version,
+            'apps/desktop/src-tauri/Cargo.toml': ler('apps/desktop/src-tauri/Cargo.toml').match(/^version = "([^"]+)"/m)?.[1],
+          };
+          for (const [arquivo, n] of Object.entries(numeros)) if (n !== versao) throw new Error(`${arquivo} está em ${n}, e package.json em ${versao}.`);
+          if (Number(codigo) <= Number(anterior.codigo)) throw new Error(`versionCode ${codigo} precisa ser maior que o publicado (${anterior.codigo}).`);
           const partes = (v) => v.split('.').map((n) => parseInt(n, 10) || 0);
           const cmp = (a, b) => {
             const pa = partes(a), pb = partes(b);
@@ -104,6 +126,13 @@ jobs:
           Copy-Item $exe.FullName "release-win/Pedidos-Dorneles-$($env:VERSAO)-instalador.exe" -Force
           Copy-Item $sig.FullName "release-win/Pedidos-Dorneles-$($env:VERSAO)-instalador.exe.sig" -Force
           (Get-FileHash "release-win/Pedidos-Dorneles-$($env:VERSAO)-instalador.exe" -Algorithm SHA256).Hash
+      - name: Conferir a assinatura com a chave pública do aplicativo
+        shell: bash
+        env:
+          VERSAO: ${{ needs.testes.outputs.versao }}
+        run: |
+          exe="release-win/Pedidos-Dorneles-${VERSAO}-instalador.exe"
+          node scripts/conferir-assinatura.cjs "$exe" "$exe.sig"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-assinado
@@ -158,24 +187,27 @@ jobs:
       - name: Limpar arquivos de assinatura temporários
         if: always()
         run: rm -f apps/android/keystore.properties "$RUNNER_TEMP/android-assinatura.keystore"
-      - name: Verificar assinatura e compatibilidade com a versão instalada
+      - name: Verificar assinatura, número e compatibilidade com a versão instalada
         env:
           VERSAO: ${{ needs.testes.outputs.versao }}
+          CODIGO: ${{ needs.testes.outputs.codigo }}
         run: |
-          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          set -euo pipefail
+          FERRAMENTAS="$ANDROID_HOME/build-tools/37.0.0"
           NOVO="apps/android/app/build/outputs/apk/release/app-release.apk"
-          test -f "$NOVO"
-          CERT_NOVO=$("$APKSIGNER" verify --print-certs "$NOVO" | grep -i 'SHA-256 digest:' | head -n1 | awk '{print tolower($NF)}')
-          echo "Certificado novo: $CERT_NOVO"
-          ANTERIOR=$(ls -1 dist/android/*.apk 2>/dev/null | sort -V | tail -n1 || true)
-          if [ -n "$ANTERIOR" ]; then
-            CERT_ANT=$("$APKSIGNER" verify --print-certs "$ANTERIOR" | grep -i 'SHA-256 digest:' | head -n1 | awk '{print tolower($NF)}')
-            echo "Certificado anterior ($ANTERIOR): $CERT_ANT"
-            if [ "$CERT_NOVO" != "$CERT_ANT" ]; then
-              echo "::error::A assinatura do APK novo não bate com a do APK já instalado ($ANTERIOR)."
-              exit 1
-            fi
-          fi
+          certificado() { "$FERRAMENTAS/apksigner" verify --print-certs "$1" | grep -i 'SHA-256 digest:' | head -n1 | awk '{print tolower($NF)}'; }
+          campo() { "$FERRAMENTAS/aapt" dump badging "$1" | sed -n "s/^package:.* $2='\([^']*\)'.*/\1/p" | head -n1; }
+          erro() { echo "::error::$1"; exit 1; }
+          ANTERIOR=$(ls -1 dist/android/*.apk | sort -V | tail -n1)
+          [ "$(campo "$NOVO" versionName)" = "$VERSAO" ] || erro "O APK traz a versão $(campo "$NOVO" versionName), esperada $VERSAO."
+          [ "$(campo "$NOVO" versionCode)" = "$CODIGO" ] || erro "O APK traz o versionCode $(campo "$NOVO" versionCode), esperado $CODIGO."
+          [ "$(campo "$NOVO" versionCode)" -gt "$(campo "$ANTERIOR" versionCode)" ] || erro "O versionCode não é maior que o do APK publicado."
+          [ "$(campo "$NOVO" name)" = "$(campo "$ANTERIOR" name)" ] || erro "O identificador do APK mudou."
+          if "$FERRAMENTAS/aapt" dump badging "$NOVO" | grep -q application-debuggable; then erro "O APK está em modo de depuração."; fi
+          CERT_NOVO=$(certificado "$NOVO"); CERT_ANT=$(certificado "$ANTERIOR")
+          echo "Certificado novo:     $CERT_NOVO"
+          echo "Certificado anterior: $CERT_ANT ($ANTERIOR)"
+          [ -n "$CERT_NOVO" ] && [ "$CERT_NOVO" = "$CERT_ANT" ] || erro "A assinatura do APK novo não bate com a do APK já instalado."
           mkdir -p release-android
           cp "$NOVO" "release-android/Pedidos-Dorneles-${VERSAO}.apk"
           sha256sum "release-android/Pedidos-Dorneles-${VERSAO}.apk"
@@ -188,10 +220,18 @@ jobs:
   publicar:
     needs: [testes, windows, android]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - name: Conferir que main não mudou desde a compilação
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::main recebeu mudanças depois que os pacotes foram compilados. Rode de novo."
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: windows-assinado
@@ -211,11 +251,15 @@ jobs:
 
           v = os.environ["VERSAO"]
           codigo = int(os.environ["CODIGO"])
-          notas = (os.environ.get("NOTAS") or f"Versão {v}").strip()
+          notas = os.environ["NOTAS"].strip()
           url_base = "https://raw.githubusercontent.com/gdornelles58/new-session1/main/dist/"
 
+          # Os pacotes da versão anterior ficam: por alguns minutos ainda há aparelhos com o manifesto antigo na mão.
+          with open("dist/atualizacao/android.json", encoding="utf-8") as f:
+              anterior = json.load(f)["versao"]
           for f in glob.glob("dist/windows/*.exe") + glob.glob("dist/android/*.apk"):
-              os.remove(f)
+              if os.path.basename(f) not in (f"Pedidos-Dorneles-{anterior}-instalador.exe", f"Pedidos-Dorneles-{anterior}.apk"):
+                  os.remove(f)
 
           nome_exe = f"Pedidos-Dorneles-{v}-instalador.exe"
           nome_apk = f"Pedidos-Dorneles-{v}.apk"

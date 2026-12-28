@@ -16,10 +16,11 @@ window.Bancada = (() => {
   const frase = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
   /* ---------- peças de formulário iguais nas duas abas ---------- */
-  function campo({ nome, rotulo, opcional, ajuda, max = 60, modo, un, lista, exemplo, id = nome, valor = '', classe = '' }) {
+  // `un` é o que vai colado ao campo (unidade ou seletor); `passo` põe os botões − e +.
+  function campo({ nome, rotulo, opcional, ajuda, max = 60, modo, un, passo, lista, exemplo, id = nome, valor = '', classe = '' }) {
     const i = `<input id="${esc(id)}" name="${esc(nome)}" type="text" maxlength="${max}" value="${esc(valor)}" autocomplete="off" autocapitalize="off" spellcheck="false"${modo ? ` inputmode="${esc(modo)}"` : ''}${exemplo ? ` placeholder="${esc(exemplo)}"` : ''}${lista ? ` list="${esc(id)}-lista"` : ''}>`;
     return `<div class="campo${classe ? ' ' + esc(classe) : ''}" data-campo="${esc(nome)}"><label for="${esc(id)}">${esc(rotulo)}${opcional ? ' <span class="opc">opcional</span>' : ''}</label>
-      ${un ? `<div class="campo-caixa">${i}${un}</div>` : i}${lista ? `<datalist id="${esc(id)}-lista" data-lista="${esc(nome)}"></datalist>` : ''}
+      ${passo ? `<div class="qtd-step"><button type="button" data-passo="-1" aria-label="Menos um">−</button>${i}<button type="button" data-passo="1" aria-label="Mais um">+</button></div>` : un ? `<div class="campo-caixa">${i}${un}</div>` : i}${lista ? `<datalist id="${esc(id)}-lista" data-lista="${esc(nome)}"></datalist>` : ''}
       ${ajuda ? `<p class="campo-ajuda" id="${esc(id)}-ajuda">${esc(ajuda)}</p>` : ''}<p class="campo-aviso" data-aviso="${esc(nome)}" hidden></p><p class="campo-erro" data-erro="${esc(nome)}" hidden></p></div>`;
   }
   // Rádio nativo: setas, leitor de tela e formulário funcionam sem código extra. Opção: [valor, texto, apoio].
@@ -46,14 +47,18 @@ window.Bancada = (() => {
     <h2 id="${id('novo')}" data-ficha-tit tabindex="-1">${esc(novoItem)}</h2>
     <p class="editando-aviso" data-editando hidden></p>
     ${tipo.formulario()}
-    <p class="msg" data-msg-ficha role="status"></p>
-    <div class="acoes"><button type="submit" class="pri" data-adicionar>Adicionar ao pedido</button><button type="button" data-a="cancelar-item" aria-label="Cancelar edição do item" hidden>Cancelar</button><button type="button" class="link" data-a="limpar-ficha">Limpar campos</button></div>
+    <div class="ficha-fecho">
+      <p class="msg" data-msg-ficha role="status"></p>
+      <output class="efeito vazio" data-efeito></output>
+      <div class="acoes"><button type="submit" class="pri" data-adicionar></button><button type="button" data-a="cancelar-item" aria-label="Cancelar edição do item" hidden>Cancelar</button></div>
+    </div>
+    <div class="acoes"><button type="button" class="link" data-a="limpar-ficha">Limpar campos</button></div>
     <p class="teclas"><kbd>Enter</kbd> adiciona <kbd>Ctrl</kbd> <kbd>Enter</kbd> revisa o pedido</p>
   </form>
   <aside class="bancada-lado">
     <section class="bancada-pedido" aria-labelledby="${id('ped')}">
       <div class="pedido-cab"><h2 id="${id('ped')}" data-ped-tit tabindex="-1">${esc(nomePedido)}</h2><span class="estado" data-estado></span></div>
-      <div class="vazio" data-vazio><b>Nenhum item ainda</b><p>Preencha os campos e use Adicionar ao pedido.</p></div>
+      <div class="vazio" data-vazio><b>Nenhum item ainda</b><p>Preencha a ficha e adicione o primeiro item.</p></div>
       <ol class="itens-pedido" data-itens></ol>
       <div class="campo"><label for="${id('obs')}">Observação <span class="opc">opcional</span></label><textarea id="${id('obs')}" data-obs maxlength="${MAX_OBS}" rows="2" aria-describedby="${id('obs-conta')}"></textarea><p class="campo-ajuda" id="${id('obs-conta')}" data-obs-conta hidden></p></div>
       <div class="acoes"><button type="button" class="link so-celular" data-ver="montar">Adicionar outro item</button><button type="button" class="link" data-a="limpar-pedido" hidden>Limpar pedido</button></div>
@@ -129,7 +134,7 @@ window.Bancada = (() => {
     function preparar() {
       for (const nome of nomes()) {
         const cs = controles(nome),
-          casa = cs.at(-1).closest('.campo, fieldset, label') || cs.at(-1).parentElement;
+          casa = cs.at(-1).closest(cs[0].type === 'radio' ? '.campo, fieldset' : '.campo, fieldset, label') || cs.at(-1).parentElement;
         for (const attr of ['aviso', 'erro']) {
           let p = form.querySelector(`[data-${attr}="${nome}"]`);
           if (!p) {
@@ -148,7 +153,9 @@ window.Bancada = (() => {
           c.setAttribute('aria-describedby', [...new Set([...(c.getAttribute('aria-describedby') || '').split(/\s+/), ajuda?.id, ...ids].filter(Boolean))].join(' '));
         }
       }
-      form.querySelector('[data-efeito]')?.setAttribute('aria-live', 'off'); // falado depois da pausa, não a cada tecla
+      const efeitos = form.querySelectorAll('[data-efeito]');
+      if (efeitos.length > 1) q('.ficha-fecho [data-efeito]').remove(); // a aba pôs o seu em outro lugar
+      efeitos.forEach((x) => x.setAttribute('aria-live', 'off')); // falado depois da pausa, não a cada tecla
     }
     const trocar = (el, html) => {
       if (el && el._html !== html) el.innerHTML = el._html = html;
@@ -165,6 +172,9 @@ window.Bancada = (() => {
         trocar(pa, a ? esc(a.texto) : '');
         pa.hidden = !a;
         pa.classList.toggle('info', a?.tipo === 'info');
+        // O aviso toma o lugar da ajuda: a ficha não cresce nem empurra os botões enquanto se digita.
+        const ajuda = controles(nome).map((c) => c.id && sec.querySelector('#' + CSS.escape(c.id + '-ajuda'))).find(Boolean);
+        if (ajuda) ajuda.hidden = ver || !!a;
         for (const c of controles(nome)) ver ? c.setAttribute('aria-invalid', 'true') : c.removeAttribute('aria-invalid');
       }
       const ef = form.querySelector('[data-efeito]');
@@ -189,6 +199,8 @@ window.Bancada = (() => {
       desenharBarra(r);
       salvar();
     }
+    // Texto do botão que põe o item no pedido; a aba pode dizer o tipo ("Adicionar gaxeta").
+    const rotuloAdicionar = () => tipo.rotuloAdicionar?.(form) || 'Adicionar ao pedido';
     const visivel = (el) => !!el && el.getClientRects().length > 0;
     function focarCampo(nome) {
       const cs = nome ? controles(nome) : [];
@@ -275,7 +287,7 @@ window.Bancada = (() => {
       A.salvar(cat, d);
       // Só diz que guardou depois de ler de volta o que foi gravado.
       if (JSON.stringify(A.ler(cat, null)) !== JSON.stringify(d)) situacao('recusado', 'Rascunho não guardado: aparelho sem espaço');
-      else situacao('rascunho', itens.length || obs.trim() || pendente() ? 'Guardado neste aparelho' : '');
+      else situacao('rascunho', itens.length || obs.trim() || pendente() ? 'Rascunho guardado neste aparelho' : '');
     }
     function carregar(d) {
       const lista = Array.isArray(d.itens) ? d.itens : [],
@@ -356,9 +368,14 @@ window.Bancada = (() => {
       apoio.textContent = p ? (r.item ? 'Na ficha: ' + Itens.quantidade(cat, r.item).split(' · ')[0] : 'Na ficha: item incompleto') : itens.length ? t.texto : '';
       const add = q('[data-barra-add]');
       add.hidden = !p;
-      add.textContent = editando ? 'Salvar item' : 'Adicionar';
+      add.textContent = editando ? 'Salvar item' : tipo.rotuloAdicionar ? rotuloAdicionar() : 'Adicionar';
+      q('[data-adicionar]').textContent = editando ? 'Salvar item' : rotuloAdicionar();
       q('[data-barra]').classList.toggle('com-item', p);
-      q('[data-a="revisar"]').textContent = modo === 'editar' ? 'Salvar alterações' : 'Revisar pedido';
+      const rev = q('[data-a="revisar"]');
+      if (!ocupado) {
+        rev.textContent = modo === 'editar' ? 'Salvar alterações' : 'Revisar pedido';
+        rev.disabled = !itens.length && !p; // nada no pedido nem na ficha
+      }
       q('[data-a="limpar-pedido"]').hidden = modo === 'editar' || !(itens.length || obs.trim());
       q('[data-vazio]').hidden = itens.length > 0 || !!removido;
     }
@@ -370,7 +387,6 @@ window.Bancada = (() => {
       q('[data-editando]').hidden = !x;
       trocar(q('[data-editando]'), x ? 'Editando: <b>' + esc(Itens.nome(cat, x.item)) + '</b>' : '');
       q('[data-ficha-tit]').textContent = x ? 'Editar item' : novoItem;
-      q('[data-adicionar]').textContent = x ? 'Salvar item' : 'Adicionar ao pedido';
       q('[data-a="cancelar-item"]').hidden = !x;
       q('[data-a="limpar-ficha"]').hidden = !!x;
       q('[data-faixa]').hidden = !edita;
@@ -552,7 +568,7 @@ window.Bancada = (() => {
         : r.item
           ? 'Falta adicionar o item que está na ficha: ' + Itens.nome(cat, r.item) + ', ' + Itens.quantidade(cat, r.item) + '.'
           : 'Há um item incompleto na ficha. Ele não vai neste pedido.';
-      return `<div class="msg warn"><p>${esc(t)}</p><button type="button" data-r="pendente">${r.item ? (editando ? 'Salvar item' : 'Adicionar ao pedido') : 'Completar item'}</button></div>`;
+      return `<div class="msg warn"><p>${esc(t)}</p><button type="button" data-r="pendente">${r.item ? esc(editando ? 'Salvar item' : rotuloAdicionar()) : 'Completar item'}</button></div>`;
     }
     function revisar(erro = '') {
       if (ocupado) return;
@@ -709,6 +725,12 @@ window.Bancada = (() => {
       const li = b.closest('.item-pedido')?.dataset.id,
         d = b.dataset;
       if (d.a) return void acoes[d.a]?.();
+      if (d.passo) {
+        const c = b.parentElement.querySelector('input'),
+          n = Pedidos.qtd(c.value) || 0;
+        c.value = Math.min(MAX_QTD, Math.max(1, n + Number(d.passo)));
+        return mudou();
+      }
       if ('editar' in d) return void editar(li);
       if ('remover' in d) return remover(li);
       if (d.mais) {

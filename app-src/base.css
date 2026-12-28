@@ -116,7 +116,6 @@ button.perigo { color: var(--bad); border-color: currentColor; }
 button.link { border-color: transparent; background: none; color: var(--accTexto); padding-inline: 4px; }
 button.link.perigo { color: var(--bad); }
 button.mini { min-height: 36px; padding: 6px 12px; font-size: 14px; }
-button.icone { width: 44px; padding: 0; border-color: transparent; background: none; }
 button:disabled { cursor: not-allowed; background: var(--tile); border-color: var(--tile2); color: var(--mute); opacity: 1; }
 button.link:disabled { background: none; border-color: transparent; }
 @media (pointer: coarse) { button.mini { min-height: 44px; } }
@@ -228,7 +227,7 @@ body:has(#pillNav > button:only-of-type) #pill { display: none; }
   #topo .marca-fundo { padding: 4px 6px; }
   #topo .marca { height: 20px; }
   #topoConta { border: 0; background: none; padding: 0 4px; min-width: 44px; color: inherit; position: relative; }
-  #topoConta .nav-badge { position: absolute; top: 0; right: -4px; }
+  #topoConta .nav-badge { position: absolute; top: 2px; right: 0; min-width: 19px; height: 19px; padding: 0 5px; }
   #pill { display: block; position: fixed; z-index: 20; inset: auto 0 0; padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
   #pillNav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 60px; padding: 4px; }
   #pillNav button { flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 0; border: 0; background: none; color: var(--mute); font-size: 12px; line-height: 16px; font-weight: 520; letter-spacing: -0.01em; white-space: nowrap; }
@@ -237,7 +236,7 @@ body:has(#pillNav > button:only-of-type) #pill { display: none; }
   #pillNav .mov-marca { background: var(--accSoft); }
   .nav-longo { display: none; }
   .nav-curto { display: inline; }
-  body:has(section:not(.hide) > .bancada) { --barraH: 65px; }
+  body:has(section:not(.hide) > .bancada .bancada-pedido :is(li, tr), section:not(.hide) > .bancada .barra-add:not([hidden])) { --barraH: 65px; }
   main { margin: 0; padding-bottom: calc(var(--menuH) + var(--barraH)); }
   main > section { padding: 16px 16px 32px; }
   #rede.calma { position: absolute; left: auto; right: 64px; top: calc(17px + env(safe-area-inset-top)); bottom: auto; width: auto; }
@@ -246,7 +245,7 @@ body:has(#pillNav > button:only-of-type) #pill { display: none; }
   html[data-teclado] body { --menuH: 0px; }
   html[data-teclado] #pill { display: none; }
 }
-@media (max-width: 340px) { #pillNav button { font-size: 11px; } #pillNav { padding-inline: 0; } }
+@media (max-width: 345px) { #rede.calma #conexao { font-size: 0; gap: 0; } #rede.calma { top: calc(24px + env(safe-area-inset-top)); } #pillNav button { font-size: 11px; } #pillNav { padding-inline: 0; } }
 @media (display-mode: standalone) and (min-width: 900px) { #side { padding-top: max(20px, env(safe-area-inset-top)); } }
 
 /* ---------- movimento comum (transitions.dev; ver LICENCAS-DESIGN.md) ---------- */

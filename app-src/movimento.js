@@ -104,22 +104,6 @@ window.Mov = (() => {
     });
     li.scrollIntoView?.({ block: 'nearest' });
   }
-  function saiu(li, depois = () => li.remove()) {
-    if (!li?.animate || parado() || !li.offsetHeight) return depois();
-    li.inert = true;
-    const a = li.animate(
-      [
-        { height: li.offsetHeight + 'px', opacity: 1, overflow: 'hidden' },
-        { height: li.offsetHeight + 'px', opacity: 0, overflow: 'hidden', offset: 0.35 },
-        { height: 0, opacity: 0, overflow: 'hidden', paddingBlock: 0 },
-      ],
-      { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-    );
-    a.onfinish = a.oncancel = () => {
-      a.onfinish = a.oncancel = null;
-      depois();
-    };
-  }
   function somou(li) {
     if (!li) return;
     li.classList.remove('mov-brilha');
@@ -194,18 +178,6 @@ window.Mov = (() => {
      guardado (tracejado), enviando (arco girando), recebido (fecha e marca), falha (fecha e cruza). */
   const marca = (estado) =>
     `<svg class="marca-sinal" data-estado="${esc(estado)}" viewBox="0 0 24 24" aria-hidden="true"><circle class="ms-anel" cx="12" cy="12" r="9"/><path class="ms-certo" pathLength="1" d="M7.5 12.25L10.5 15.25L16.75 8.75"/><path class="ms-erro" pathLength="1" d="M8.5 8.5L15.5 15.5M15.5 8.5L8.5 15.5"/></svg>`;
-  function sinal(el, estado, texto) {
-    if (!el) return;
-    let svg = el.querySelector(':scope > .marca-sinal');
-    if (!svg) {
-      el.innerHTML = marca(estado) + '<span></span>';
-      svg = el.firstElementChild;
-    }
-    svg.setAttribute('data-estado', estado);
-    const t = el.querySelector(':scope > span');
-    if (t.textContent !== texto) t.textContent = texto;
-    el.dataset.estado = estado;
-  }
 
   /* ---------- avisos ---------- */
   let pilha;
@@ -427,5 +399,5 @@ window.Mov = (() => {
   document.addEventListener('pointerdown', verLente);
   for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => e.pointerType !== 'mouse' && lente?.remove());
 
-  return { marcador, numero, entrada, entrou, saiu, somou, esqueleto, ocupado, copiado, falar, marca, sinal, aviso, arrumar, confirmar, fecharTudo, trilha, feito, ligarAbas };
+  return { marcador, numero, entrada, entrou, somou, esqueleto, ocupado, copiado, falar, marca, aviso, arrumar, confirmar, fecharTudo, trilha, feito, ligarAbas };
 })();

@@ -39,9 +39,24 @@ test('fila mantém a chave após falha e evita envio duplo', async () => {
     () => {},
     () => {}
   );
-  const add = () => fila.incluir('terminais', [{ forn: 'A', qtd: 1 }], '');
-  add();
-  assert.throws(add);
+  const add = (opcoes) => fila.incluir('terminais', [{ forn: 'A', qtd: 1 }], '', opcoes);
+  // Toque duplo devolve o mesmo pedido, em vez de criar outro ou assustar com erro.
+  const chave = add();
+  assert.equal(add(), chave);
+  assert.equal(fila.ler().length, 1);
+  // Passado o toque duplo, um pedido igual é decisão da pessoa: avisa e só entra se ela confirmar.
+  const agora = w.Date.now;
+  w.Date.now = () => agora() + 5000;
+  try {
+    assert.throws(() => add(), { code: 'IDENTICO' });
+    assert.equal(fila.ler().length, 1);
+    const outro = add({ repetido: true });
+    assert.notEqual(outro, chave);
+    assert.equal(fila.ler().length, 2);
+    assert.ok(fila.remover(outro));
+  } finally {
+    w.Date.now = agora;
+  }
   await fila.sincronizar();
   assert.equal(fila.ler().length, 1);
   await Promise.all([fila.sincronizar(), fila.sincronizar()]);
@@ -83,7 +98,7 @@ test('fila recupera de JSON corrompido e permite remover item preso', async () =
   w.localStorage.setItem('dorneles:fila:corrompida', '{invalido');
   const avisos = [];
   const f = P.fila(
-    { rpc: async () => ({ error: { message: 'erro definitivo' } }) },
+    { rpc: async () => ({ error: { code: '22023', message: 'erro definitivo' }, status: 400 }) },
     'corrompida',
     () => true,
     (t) => avisos.push(t),
@@ -152,13 +167,15 @@ test('interface com Supabase simulado', async (t) => {
   const tick = () => new Promise((r) => setTimeout(r, 20));
   const o = {
     id: '12345678',
+    user_id: 'A',
     etapa: 0,
     autor_nome: 'Teste',
     criado_em: new Date(),
     categoria: 'terminais',
-    itens: [{ forn: '100FJ-06-06', qtd: 5 }],
+    itens: [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 }],
   };
   let falhar = false;
+  const chamadas = [];
   const est = [
     { categoria: 'terminais', codigo: '100FJ-06-06', fornecedor: 'Multi', saldo: 1, minimo: 5 },
     { categoria: 'engates', codigo: 'ER-01', fornecedor: 'Hidrauservice', saldo: 10, minimo: 5 },
@@ -183,13 +200,13 @@ test('interface com Supabase simulado', async (t) => {
   );
   const sb = {
     auth: {
-      getSession: async () => ({ data: { session: {} } }),
+      getSession: async () => ({ data: { session: { user: { id: 'A' } } } }),
       getUser: async () => ({ data: { user: { id: 'A' } } }),
       mfa: { getAuthenticatorAssuranceLevel: async () => ({}) },
       onAuthStateChange() {},
       signOut: async () => {},
     },
-    rpc: async (k) => ({
+    rpc: async (k, p) => (chamadas.push([k, p]), {
       data: {
         meu_estado: { admin: true, ativo: true, nome: 'Teste' },
         admin_painel: { pessoas: [] },
@@ -246,28 +263,26 @@ test('interface com Supabase simulado', async (t) => {
   click('#extras [data-k="politica"]');
   assert.equal($('v-politica').classList.contains('hide'), false);
   click('#polBack');
-  click('#rapidos [data-dias="7"]');
+  assert.equal($('v-pedidos').classList.contains('hide'), false);
+
+  // Lista e ficha: o mesmo pedido, com a etapa e as ações só na ficha.
   await tick();
-  assert.equal($('filtroTitulo').textContent, 'Filtros ativos');
-  click('#pdLimpar');
-  await tick();
-  assert.equal($('filtroTitulo').textContent, 'Filtrar pedidos');
+  assert.match($('pdLista').textContent, /100FJ-06-06/);
+  assert.match($('pdFicha').textContent, /12345678[\s\S]*100FJ-06-06[\s\S]*5 un\./);
+  assert.equal(win.document.querySelectorAll('#pdLista [data-acao]').length, 0, 'sem ações repetidas em cada linha');
   $('pdEtapa').value = 'abertos';
   $('pdEtapa').dispatchEvent(new win.Event('change'));
-  await tick();
-  assert.equal($('filtroTitulo').textContent, 'Filtros ativos');
   $('pdCat').value = 'terminais';
   $('pdCat').dispatchEvent(new win.Event('change'));
   await tick();
   input('#pdBusca', '100FJ');
   await new Promise((r) => setTimeout(r, 260));
   assert.match($('pdLista').textContent, /100FJ-06-06/);
+  assert.equal($('pdLimpar').hidden, false);
   click('#pdLimpar');
   await tick();
-  assert.equal($('pdEtapa').value, '');
-  assert.equal($('pdCat').value, '');
-  assert.equal($('pdBusca').value, '');
-  assert.equal($('filtroTitulo').textContent, 'Filtrar pedidos');
+  for (const id of ['pdEtapa', 'pdCat', 'pdBusca']) assert.equal($(id).value, '');
+
   click('#estoque');
   await tick();
   assert.match($('estLista').textContent, /Multi/);
@@ -279,17 +294,31 @@ test('interface com Supabase simulado', async (t) => {
   input('#estBusca', 'inexistente');
   assert.match($('estLista').textContent, /Nenhum item/);
   input('#estBusca', '');
-  click('[data-del-est]');
+  $('estRepor').checked = false;
+  $('estRepor').dispatchEvent(new win.Event('change'));
+  assert.equal($('saldoRemover').hidden, true, 'remover só aparece para um item escolhido');
+  click('#estLista [data-saldo]');
+  assert.equal($('saldoForm').elements.codigo.value, '100FJ-06-06');
+  click('#saldoRemover');
   await tick();
+  assert.match($('estMsg').textContent, /100FJ-06-06 removido do estoque/);
   click('#fecharPainel');
-  click('[data-ed]');
+
+  // Edição: item incompleto é apontado e nada é gravado.
+  click('#pdFicha [data-acao="editar"]');
+  await tick();
   click('#edAdd');
   click('#edSalvar');
-  assert.match($('edMsg').textContent, /Item 2/);
+  await tick();
+  assert.match($('edMsg').textContent, /[Ii]tem 2/);
+  assert.equal(chamadas.filter((c) => c[0].startsWith('editar_pedido')).length, 0);
   click('#edCancelar');
   await tick();
-  click('[data-sel]');
-  assert.equal($('loteEtapa').disabled, false);
+  assert.equal($('v-pedidos').classList.contains('hide'), false);
+
+  // Etapa em lote e compra agrupada.
+  click('#pdLista [data-sel]');
+  assert.equal($('barraSel').hidden, false);
   assert.equal($('aplicarEtapa').disabled, false);
   $('loteEtapa').value = '2';
   click('#aplicarEtapa');
@@ -297,38 +326,46 @@ test('interface com Supabase simulado', async (t) => {
   assert.match(win.document.querySelector('.avisos').textContent, /Enviado ao fornecedor/);
   assert.equal($('barraSel').hidden, true);
   assert.equal($('aplicarEtapa').disabled, true);
-  click('[data-sel]');
+  click('#pdLista [data-sel]');
   click('#agrupar');
-  assert.match($('conteudo').textContent, /01\. 100FJ-06-06 \(5 unidades\)/);
+  assert.match($('conteudo').textContent, /100FJ-06-06/);
+  assert.match($('conteudo').textContent, /5/);
   click('#fecharPainel');
-  click('[data-repetir]');
+
+  // Repetir, corrigir quantidade e enviar pela revisão.
+  click('#pdFicha [data-acao="repetir"]');
   await tick();
   for (const v of ['', '0', '2.5']) {
     input('#cart [data-q]', v);
-    assert.ok($('btnFechar').disabled);
+    assert.ok($('btnFechar').disabled, 'quantidade ' + v);
   }
   input('#cart [data-q]', '3');
   click('#btnFechar');
+  await new Promise((r) => setTimeout(r, 380)); // a revisão ignora o toque que a abriu
   click('#confirmar');
   await tick();
-  assert.match($('doneMsg').textContent, /salvo/);
+  const envio = chamadas.find((c) => c[0] === 'registrar_pedido')[1];
+  assert.deepEqual([envio.p_categoria, envio.p_itens[0].forn, envio.p_itens[0].qtd], ['terminais', '100FJ-06-06', 3]);
+  assert.match($('doneTit').textContent, /recebido/);
+  assert.match($('doneEstado').textContent, /12345678/);
+
+  // Sem servidor, a lista anterior continua na tela e vem marcada como antiga.
   falhar = true;
   click('#doneBack');
   await tick();
-  assert.match($('pdLista').textContent, /conexão/);
+  assert.match($('pdLista').textContent, /Não deu para atualizar|conexão/);
+  assert.match($('pdLista').textContent, /100FJ-06-06/);
+
   click('#sideNav [data-k="engates"]');
   await tick();
   click('#egGrade [data-p]');
-  click('#egVer');
   input('#egRevLista [data-v]', '1.5');
-  assert.equal($('egEnviar').disabled, true);
+  assert.equal($('egVer').disabled, true);
   input('#egRevLista [data-v]', '2');
-  click('#egRevLista [data-m]');
-  click('#egRevLista [data-m]');
-  assert.equal($('egEnviar').disabled, true);
-  click('#egRevDesfazer');
-  assert.equal($('egEnviar').disabled, false);
+  assert.equal($('egVer').disabled, false);
   input('#egObs', 'Observação privada');
+
+  // Código fora do catálogo só entra com confirmação.
   click('#sideNav [data-k="term"]');
   click('[data-man]');
   input('[data-cod]', 'FJ 99-99');
@@ -336,21 +373,33 @@ test('interface com Supabase simulado', async (t) => {
   win.Mov.confirmar = async () => false;
   click('[data-addall]');
   await tick();
-  assert.equal($('btnFechar').disabled, true);
+  assert.equal(win.document.querySelectorAll('#cart [data-q]').length, 0);
   win.Mov.confirmar = async () => true;
   click('[data-addall]');
   await tick();
+  assert.equal(win.document.querySelectorAll('#cart [data-q]').length, 1);
   assert.equal($('btnFechar').disabled, false);
-  click('[data-r]');
-  click('#desfazer');
-  assert.equal($('btnFechar').disabled, false);
+  click('#cart [data-r]');
+  assert.equal(win.document.querySelectorAll('#cart [data-q]').length, 0);
+  click('[data-desfazer]');
+  assert.equal(win.document.querySelectorAll('#cart [data-q]').length, 1);
   input('#tObs', 'rascunho');
+  await tick();
   assert.match(win.localStorage.getItem('dorneles:A:terminais'), /rascunho/);
-  click('#btnSair');
+
+  // Sair com pedido em montagem pergunta; recusar mantém tudo, aceitar apaga os rascunhos.
+  let pergunta = '';
+  win.Mov.confirmar = async (texto) => ((pergunta = texto), false);
+  click('#sideNav [data-k="sair"]');
+  await tick();
+  assert.match(pergunta, /Terminais[\s\S]*será apagado/);
+  assert.match(win.localStorage.getItem('dorneles:A:terminais'), /rascunho/);
+  win.Mov.confirmar = async () => true;
+  click('#sideNav [data-k="sair"]');
   await tick();
   assert.equal($('cart').textContent, '');
   assert.equal($('egObs').value, '');
   assert.equal(win.localStorage.getItem('dorneles:A:terminais'), null);
   assert.equal(win.localStorage.getItem('dorneles:A:engates'), null);
-  assert.equal($('egRevLista').textContent, '');
+  assert.equal($('egRevLista').textContent.trim(), '');
 });

@@ -71,7 +71,7 @@ test('rascunho por conta guarda itens, observação e o que ainda não foi adici
   t.por('comp', '0,8');
   t.q('[data-obs]').value = 'Entregar cedo';
   t.evento(t.q('[data-obs]'), 'input');
-  assert.equal(t.q('[data-estado]').textContent, 'Guardado neste aparelho');
+  assert.equal(t.q('[data-estado]').textContent, 'Rascunho guardado neste aparelho');
   // fim da sessão da conta A e entrada da conta B
   t.ctx.uid = '';
   t.b.reset();
@@ -333,4 +333,62 @@ test('texto digitado nunca vira marcação', () => {
   com(t, { ...R2, ref: '<img src=x onerror=alert(1)>' });
   t.q('[data-a="revisar"]').click();
   assert.equal(t.sec.querySelector('img') || t.$('painel').querySelector('img'), null);
+});
+
+test('erro que aparece ao sair do campo espera o clique em curso terminar', () => {
+  const t = abrir();
+  t.b.abrir();
+  t.preencher({ ref: 'X', bitola: '1/2', comp: 'abc' });
+  const erro = t.q('[data-erro="comp"]');
+  // mouse: aperta (o campo perde o foco), solta e clica
+  t.evento(t.form.elements.conferir, 'pointerdown');
+  t.evento(t.form.elements.comp, 'focusout');
+  assert.equal(erro.hidden, true, 'nada se move com o botão apertado');
+  t.evento(t.form.elements.conferir, 'click');
+  assert.equal(erro.hidden, false);
+});
+
+test('erro ao sair do campo pelo teclado aparece na hora; sem clique, aparece depois de soltar', async () => {
+  const t = abrir();
+  t.b.abrir();
+  t.preencher({ ref: 'X', comp: 'abc', qtd: 'abc' });
+  t.evento(t.form.elements.comp, 'focusout');
+  assert.equal(t.q('[data-erro="comp"]').hidden, false);
+  t.evento(t.form, 'pointerdown');
+  t.evento(t.form, 'pointerup');
+  t.evento(t.form.elements.qtd, 'focusout');
+  assert.equal(t.q('[data-erro="qtd"]').hidden, true);
+  await t.espera(400);
+  assert.equal(t.q('[data-erro="qtd"]').hidden, false);
+});
+
+test('restaurar responde true só quando os itens entraram no pedido', async () => {
+  const t = abrir();
+  com(t, R2);
+  const itens = pedidoCom(t, [{ ref: 'OUTRA', qtd: 1, mm: 700 }]);
+  let r = t.b.restaurar(itens, '', { modo: 'repetir' });
+  await t.responder(false);
+  assert.equal(await r, false);
+  r = t.b.restaurar(itens, '', { modo: 'repetir' });
+  await t.responder(true);
+  assert.equal(await r, true);
+  assert.equal(await t.b.restaurar([{ forn: 'X', qtd: 1 }], '', { modo: 'repetir' }), false);
+  assert.equal(await t.b.restaurar([{ forn: 'X', qtd: 1 }], '', { modo: 'editar', pedido: PEDIDO }), false);
+  assert.equal(await t.b.restaurar(itens, '', { modo: 'editar', pedido: PEDIDO }), true);
+});
+
+test('revisar só fica ativo com item no pedido ou ficha começada', () => {
+  const t = abrir();
+  t.b.abrir();
+  const rev = t.q('[data-a="revisar"]');
+  assert.equal(rev.disabled, true);
+  t.por('ref', 'X');
+  assert.equal(rev.disabled, false);
+  t.por('ref', '');
+  assert.equal(rev.disabled, true);
+  t.preencher({ ref: 'X', bitola: '1/2', comp: '1' });
+  t.adicionar();
+  assert.equal(rev.disabled, false);
+  t.q('[data-remover]').click();
+  assert.equal(rev.disabled, true, 'a referência mantida para outra medida não conta como ficha começada');
 });

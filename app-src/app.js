@@ -134,7 +134,7 @@ function limparSessao({ apagarRascunhos = false, contaExcluida = false } = {}) {
   if (ST?.uid) try {
     if (apagarRascunhos || contaExcluida) for (const k of RASCUNHOS) localStorage.removeItem(chave(k));
     if (contaExcluida) {
-      for (const k of ['favoritos', 'barras']) localStorage.removeItem(chave(k));
+      for (const k of ['favoritos', 'barras', 'recentes', 'usados']) localStorage.removeItem(chave(k));
       for (const k of ['fila:', 'fila-danificada:']) localStorage.removeItem('dorneles:' + k + ST.uid);
     }
     localStorage.removeItem('dorneles:conta');
@@ -579,7 +579,12 @@ $('edItens').addEventListener('click', e => {
   Mov.aviso('Item retirado.', 'ok', { rotulo: 'Desfazer', acao: () => { if (de !== ED) return; ED.linhas.splice(n, 0, tirada); desenharEdicao(); $('edQ' + n).focus(); } });
 });
 $('edAdd').onclick = () => { ED.linhas.push({ codigo: '', qtd: 1, item: {} }); desenharEdicao(); $('edC' + (ED.linhas.length - 1)).focus(); };
-$('edCancelar').onclick = voltarTela;
+$('edCancelar').onclick = async () => {
+  const de = ED;
+  if (edMudou() && !await descartarED()) return;
+  if (de !== ED) return;
+  ED = null; voltarTela();
+};
 $('edSalvar').onclick = async () => {
   const M = $('edMsg'), bt = $('edSalvar'), de = ED;
   const falha = (n, t) => { msg(M, `Item ${n + 1}: ${t}`); ($('edC' + n) && /código/i.test(t) ? $('edC' + n) : $('edQ' + n))?.focus(); };
@@ -923,7 +928,7 @@ async function enviarTerminais() {
     $('painel').close();
     const foi = await enviar('terminais', structuredClone(cart), $('tObs').value.trim(), recado);
     if (atual !== ST) return;
-    if (foi) { miniaturas.clear(); cart = []; desfeito = null; $('tObs').value = ''; msg($('cartMsg'), ''); renderCart(); }
+    if (foi) { guardar('recentes', [...new Set([...cart.map(i => i.forn), ...listaDe('recentes')])].slice(0, 8)); miniaturas.clear(); cart = []; desfeito = null; $('tObs').value = ''; msg($('cartMsg'), ''); renderCart(); }
     else { revisarTerm(); const m = $('conteudo').querySelector('[data-r-msg]'); if (m) m.textContent = recado.textContent; }
   } finally { enviandoTerm = false; }
 }
@@ -947,16 +952,29 @@ function procurar(texto) {
   return catalogo.map(i => [nota(i), i]).filter(([n]) => n < 9).sort((a, b) => a[0] - b[0]);
 }
 let mostrarAte = 30;
+const listaDe = k => { const v = ler(k, []); return Array.isArray(v) ? v : []; };
+// Últimos códigos pedidos nesta conta: os enviados daqui ou, na falta deles, os dos pedidos já carregados.
+function recentes() {
+  const aqui = listaDe('recentes');
+  if (aqui.length) return aqui;
+  return [...new Set([...mesaMinha.pedidos(), ...mesaTodos.pedidos().filter(o => o.user_id === ST?.uid)].filter(o => o.categoria === 'terminais').flatMap(o => o.itens.map(i => i.forn)))].slice(0, 8);
+}
 function buscarTerminal(mantem) {
   if (mantem !== true) mostrarAte = 30;
-  const { texto } = lerBusca(), v = ler('favoritos', []), favoritos = new Set(Array.isArray(v) ? v : []);
-  const lista = texto ? procurar(texto).sort((a, b) => a[0] - b[0] || Number(favoritos.has(b[1].forn)) - Number(favoritos.has(a[1].forn))).map(x => x[1]) : catalogo.filter(i => favoritos.has(i.forn));
-  const fora = texto && !lista.length ? convert(texto) : null;
-  const recado = !texto ? (lista.length ? 'Favoritos' : 'Digite o código da caixinha, o do fornecedor ou a descrição.') : lista.length ? (lista.length === 1 ? '1 medida' : lista.length + ' medidas') : 'Nenhuma medida encontrada no catálogo.';
-  $('achados').innerHTML = `<p class="mute achados-n" role="status">${recado}</p>` + lista.slice(0, mostrarAte).map(i => {
+  const { texto } = lerBusca(), favoritos = new Set(listaDe('favoritos'));
+  const resultado = i => {
     const tem = achar(i.forn), on = favoritos.has(i.forn);
     return `<div class="resultado${tem ? ' no-pedido' : ''}" data-forn="${esc(i.forn)}"><button type="button" class="estrela" data-f="${esc(i.forn)}" aria-pressed="${on}" aria-label="Favorito: ${esc(i.nosso)}">${on ? '★' : '☆'}</button><button type="button" class="achado" data-add="${esc(i.forn)}"><b>${esc(i.nosso)}</b> <span class="cod">${esc(i.forn)}</span><small>${esc(i.desc)}</small></button><span class="achado-lado" data-lado>${lado(i, tem)}</span></div>`;
-  }).join('') + (lista.length > mostrarAte ? `<button type="button" class="link" data-mais="1">Mostrar mais ${Math.min(30, lista.length - mostrarAte)}</button>` : '')
+  };
+  if (!texto) {
+    const grupo = (tit, l) => l.length ? `<h2 class="achados-tit">${tit}</h2>` + l.map(resultado).join('') : '';
+    $('achados').innerHTML = grupo('Favoritos', catalogo.filter(i => favoritos.has(i.forn)).slice(0, 30)) + grupo('Últimos pedidos', recentes().filter(f => !favoritos.has(f)).map(f => catalogo.find(i => i.forn === f)).filter(Boolean).slice(0, 8));
+    return;
+  }
+  const lista = procurar(texto).sort((a, b) => a[0] - b[0] || Number(favoritos.has(b[1].forn)) - Number(favoritos.has(a[1].forn))).map(x => x[1]);
+  const fora = lista.length ? null : convert(texto), recado = lista.length ? (lista.length === 1 ? '1 medida' : lista.length + ' medidas') : 'Nenhuma medida encontrada no catálogo.';
+  $('achados').innerHTML = `<p class="mute achados-n" role="status">${recado}</p>` + lista.slice(0, mostrarAte).map(resultado).join('')
+    + (lista.length > mostrarAte ? `<button type="button" class="link" data-mais="1">Mostrar mais ${Math.min(30, lista.length - mostrarAte)}</button>` : '')
     + (fora && !fora.err ? `<button type="button" data-solto="${esc(texto)}">Usar ${esc(fora.forn)} mesmo assim</button>` : '');
 }
 const lado = (i, tem) => tem ? passoQtd(tem, i.nosso) : `<button type="button" class="mini" data-add="${esc(i.forn)}" aria-label="Adicionar ${esc(i.nosso)}">Adicionar</button>`;
@@ -1039,7 +1057,9 @@ let PD_USERS = null;
 /* completo: abre a tela. Sem isso, só a lista muda (filtro, busca, etapa). A seleção continua nos dois casos. */
 async function renderPedidos(completo = true) {
   const atual = ST; if (!atual?.admin) return;
-  if (completo || tela !== 'pedidos') { view('pedidos'); mesaTodos.fechar(); }
+  // Filtro ou busca que termina depois que a pessoa já saiu daqui não pode trazê-la de volta.
+  if (!completo && tela !== 'pedidos') return mesaTodos.vencer();
+  if (completo) { view('pedidos'); mesaTodos.fechar(); }
   msg($('pdMsg'), ''); avisoAguardando();
   mesaTodos.carregar();
   if (completo) operacao.dashboard(PD_USERS || undefined);

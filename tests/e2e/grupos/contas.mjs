@@ -1,0 +1,131 @@
+import { assert, aparelho, alvo, ate, armazenado, controle, entrar, esperarTela, ir, json, limparControle, login, marca, pausa, pedirTerminal, recebido, sql, tela } from '../base.mjs';
+
+const ativo = (nome, sim) => sql(`update perfis set ativo=${sim} where nome='${nome}'`);
+const rascunho = async (p, qtd = 7) => {
+  await ir(p, 'term');
+  await p.fill('#buscaTerm', `${qtd}x FJ 06-06`);
+  await p.press('#buscaTerm', 'Enter');
+  await ate(async () => /100FJ-06-06/.test((await armazenado(p, ':terminais')) || ''), 'rascunho gravado');
+};
+export default {
+  'funcionário A pede, B não vê, administrador vê e muda a etapa': async (usar) => {
+    const m = marca(), a = usar(await entrar('func.a'));
+    await pedirTerminal(a, m);
+    await recebido(a);
+    const [ped] = json(`select id, etapa, autor_nome from pedidos where obs='${m}'`);
+    const b = usar(await entrar('func.b'));
+    await b.fill('#homeBusca', m);
+    await b.waitForSelector('#homeOrders .vazio');
+    const viaApi = await b.evaluate(async (id) => {
+      const tok = JSON.parse(localStorage[Object.keys(localStorage).find((k) => k.endsWith('auth-token'))]).access_token;
+      const r = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/pedidos?id=eq.${id}`, { headers: { apikey: CONFIG.SUPABASE_ANON_KEY, authorization: 'Bearer ' + tok } });
+      return r.json();
+    }, ped.id);
+    assert.deepEqual(viaApi, [], 'a API não pode entregar o pedido de A para B');
+    const adm = usar(await entrar('admin'));
+    await adm.fill('#pdBusca', m);
+    await adm.waitForFunction((n) => document.querySelectorAll('#pdLista .mesa-item').length === 1 && document.querySelector('#pdFicha h2').textContent.includes(n), ped.id.slice(0, 8).toUpperCase());
+    await adm.click('#pdFicha [data-para="2"]');
+    await ate(() => sql(`select etapa from pedidos where id='${ped.id}'`) === '2', 'etapa gravada');
+    assert.match(await adm.innerText('#pdLista .mesa-item .mesa-etapa'), /Enviado ao fornecedor/);
+    await adm.click('.aviso-flut [data-acao]');
+    await ate(() => sql(`select etapa from pedidos where id='${ped.id}'`) === '0', 'desfazer da etapa');
+  },
+  'funcionário não tem menu, tela nem ações de administrador': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    assert.equal(await p.locator('[data-k="admin"], [data-k="pedidos"]').count(), 0);
+    assert.equal(await p.locator('#homeFicha [data-acao="editar"], #homeFicha [data-acao="excluir"], #homeOrders [data-sel]').count(), 0);
+  },
+  'conta suspensa durante o uso perde o acesso e mantém fila e rascunho': async (usar) => {
+    const m = marca(), p = usar(await entrar('func.a'));
+    try {
+      await controle({ modo: 'fora' });
+      await pedirTerminal(p, m);
+      await esperarTela(p, 'v-done');
+      await rascunho(p, 9);
+      ativo('Bento Balcão Teste', false);
+      await limparControle();
+      await p.reload();
+      await esperarTela(p, 'v-link');
+      await p.waitForFunction(() => /Acesso suspenso/.test(document.querySelector('#v-link').innerText));
+      assert.match(await p.innerText('#v-link'), /1 pedido está guardado neste aparelho/);
+      await pausa(800);
+      assert.equal(json(`select id from pedidos where obs='${m}'`).length, 0, 'suspenso não envia');
+      assert.match(await armazenado(p, 'dorneles:fila:'), new RegExp(m), 'a fila continua guardada');
+      assert.match(await armazenado(p, ':terminais'), /"qtd":9/, 'o rascunho continua guardado');
+      ativo('Bento Balcão Teste', true);
+      await p.reload();
+      await ate(() => json(`select id from pedidos where obs='${m}'`).length === 1, 'pedido segue depois de liberado', 15000);
+    } finally { ativo('Bento Balcão Teste', true); }
+  },
+  'sessão revogada pede login e não apaga o rascunho': async (usar) => {
+    const p = usar(await entrar('func.a'));
+    await rascunho(p, 9);
+    await p.evaluate(() => {
+      const k = Object.keys(localStorage).find((x) => x.endsWith('auth-token')), v = JSON.parse(localStorage[k]);
+      v.expires_at = 1; v.refresh_token = 'revogado'; localStorage[k] = JSON.stringify(v);
+    });
+    await p.reload();
+    await esperarTela(p, 'v-auth');
+    assert.match(await armazenado(p, ':terminais'), /"qtd":9/);
+    await login(p, 'func.a');
+    await esperarTela(p, 'v-home');
+    await p.click('#homeRascunhos [data-rasc="terminais"]');
+    assert.equal(await p.inputValue('#cart [data-q]'), '9');
+  },
+  'troca de usuário no mesmo aparelho não mistura nada': async (usar) => {
+    const m = marca(), p = usar(await entrar('func.a'));
+    await rascunho(p, 8);
+    await p.fill('#tObs', m);
+    await controle({ modo: 'fora' });
+    await pedirTerminal(p, m, 'FB 08-08', 2);
+    await esperarTela(p, 'v-done');
+    await rascunho(p, 5);
+    await limparControle();
+    await controle({ modo: 'antes', alvo: 'registrar_pedido' });
+    await ir(p, 'sair');
+    assert.match(await p.innerText('#pergunta'), /Terminais[\s\S]*1 pedido ainda não foi enviado/);
+    await p.click('#pergunta [type=submit]');
+    await login(p, 'func.b');
+    await esperarTela(p, 'v-home');
+    assert.ok(!(await p.innerText('body')).includes(m), 'nada de A na tela de B');
+    assert.equal(await p.locator('#homeRascunhos button').count(), 0);
+    await limparControle();
+    await pausa(700);
+    assert.equal(json(`select id from pedidos where obs='${m}'`).length, 0, 'a fila de A não sai pela conta de B');
+    await ir(p, 'sair');
+    await login(p, 'func.a');
+    await ate(() => json(`select autor_nome from pedidos where obs='${m}'`)[0]?.autor_nome === 'Bento Balcão Teste', 'a fila de A segue quando A volta', 12000);
+  },
+  'sair só pergunta quando há algo a perder': async (usar) => {
+    const p = usar(await entrar('func.b'));
+    await ir(p, 'sair');
+    await esperarTela(p, 'v-auth');
+    assert.equal(await p.locator('#pergunta[open]').count(), 0);
+  },
+  'rascunho estragado não impede nenhuma aba de abrir': async (usar) => {
+    const p = usar(await entrar('func.b'));
+    for (const ruim of ['{}', 'null', '[]', '"x"', '{"itens":{}}', '{"itens":[null,{"qtd":2},{"forn":"100FJ-06-06","qtd":"4"}]}', '{"linhas":[null,3]}', '{corta']) {
+      await p.evaluate((v) => {
+        const uid = JSON.parse(localStorage[Object.keys(localStorage).find((k) => k.endsWith('auth-token'))]).user.id;
+        for (const k of ['terminais', 'engates', 'mangueiras', 'vedacoes', 'favoritos', 'barras', 'recentes']) localStorage['dorneles:' + uid + ':' + k] = v;
+        localStorage['dorneles:conta'] = v;
+      }, ruim);
+      await p.reload();
+      await esperarTela(p, 'v-home');
+      for (const [k, v] of [['term', 'v-term'], ['mangueiras', 'v-mangueiras'], ['vedacoes', 'v-vedacoes'], ['engates', 'v-engates']]) { await ir(p, k); assert.equal(await tela(p), v, `${k} com ${ruim}`); }
+      assert.deepEqual(p.erros, [], ruim);
+    }
+  },
+  'cadastro novo espera liberação e entra sozinho quando liberado': async (usar) => {
+    const p = usar(await entrar('novo'));
+    assert.match(await p.innerText('#v-link'), /Aguardando liberação/);
+    assert.equal(await p.locator('[data-k="term"]').count(), 0);
+    try {
+      sql("update perfis set ativo=true, liberado_em=now() where nome='Edu Novo Teste'");
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // o mesmo que voltar ao app
+      await esperarTela(p, 'v-home');
+      assert.ok(await p.locator('[data-k="term"]').count());
+    } finally { sql("update perfis set ativo=false, liberado_em=null where nome='Edu Novo Teste'"); }
+  },
+};
