@@ -305,7 +305,12 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .paginas, #pdPag, #homePag { display: flex; align-items: center; justify-content: center; gap: var(--e3); padding: var(--e4) 0; font-size: 14px; color: var(--mute); }
 #pdPag:empty, #homePag:empty { display: none; }
 @media (max-width: 899px) {
-  .mesa-abrir { min-height: 68px; padding: 11px 16px 11px 0; }
+  /* Três linhas: número e pessoa; o que foi pedido, com a largura toda; etapa e hora. */
+  .mesa-abrir { min-height: 84px; padding: 11px 16px 11px 0; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .mesa-quem { grid-column: 2 / 4; }
+  .mesa-resumo { grid-column: 1 / 4; grid-row: 2; }
+  .mesa-marcas { grid-column: 1 / 3; grid-row: 3; justify-content: flex-start; }
+  .mesa-quando { grid-column: 3; grid-row: 3; }
   .mesa-item:not(:has(.mesa-caixa)) .mesa-abrir { padding-left: 16px; }
   .mesa-caixa { width: 50px; padding-left: 4px; }
   .mesa-lista { margin-inline: -16px; border-top: 1px solid var(--line); }

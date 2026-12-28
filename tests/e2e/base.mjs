@@ -49,7 +49,8 @@ export async function ir(p, k) {
     b.click();
   }, k);
 }
-export const controle = (regra) => fetch(alvo.url + '/__controle', { method: 'POST', body: JSON.stringify(regra) });
+// Conexão nova a cada chamada: o servidor fecha as ociosas, e um teste mais longo que isso caía em ECONNRESET.
+export const controle = (regra) => fetch(alvo.url + '/__controle', { method: 'POST', headers: { connection: 'close' }, body: JSON.stringify(regra) });
 export const limparControle = () => controle({ modo: 'limpar' });
 export const sql = (texto) => execFileSync('node', [HOMOLOG + '/ferramentas/ambiente.mjs', 'consulta', alvo.amb, texto], { encoding: 'utf8' }).trim();
 export const json = (texto) => JSON.parse(sql(`select coalesce(json_agg(t), '[]') from (${texto}) t`) || '[]');

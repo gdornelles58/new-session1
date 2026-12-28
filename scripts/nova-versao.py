@@ -67,6 +67,9 @@ def main():
     raiz_pj = os.path.join(RAIZ, "package.json")
     rj = json.load(open(raiz_pj, encoding="utf-8")); rj["version"] = v
     json.dump(rj, open(raiz_pj, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    trava = os.path.join(RAIZ, "package-lock.json")
+    t = json.load(open(trava, encoding="utf-8")); t["version"] = t["packages"][""]["version"] = v
+    open(trava, "w", encoding="utf-8").write(json.dumps(t, ensure_ascii=False, indent=2) + "\n")
     conf = os.path.join(DESK, "src-tauri/tauri.conf.json")
     c = json.load(open(conf, encoding="utf-8")); c["version"] = v
     json.dump(c, open(conf, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
