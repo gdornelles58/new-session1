@@ -1,4 +1,4 @@
-import { assert, ate, aparelho, alvo, controle, entrar, esperarTela, ir, limparControle, marca, pausa, pedirTerminal, semear, tela } from '../base.mjs';
+import { assert, ate, aparelho, alvo, controle, entrar, esperarTela, ir, limparControle, marca, pausa, pedirTerminal, semear, sql, tela } from '../base.mjs';
 
 const foco = (p) => p.evaluate(() => { const e = document.activeElement; return e?.dataset?.abrir || e?.id || e?.tagName; });
 const item = [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 }];
@@ -223,6 +223,86 @@ export default {
       await ir(adm, 'admin');
       await pausa(500);
       assert.ok((await transborda(adm)) <= 0, 'funcionários em ' + onde);
+    }
+  },
+  'aviso longo com o teclado aberto não tapa o campo em uso': async (usar) => {
+    for (const [largura, altura] of [[320, 400], [320, 460], [360, 430], [390, 420], [360, 500]]) {
+      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+      await ir(p, 'mangueiras');
+      await p.locator('label:has(#mg-forma-montada)').click();
+      for (const [id, v] of [['ref', 'R2AT-08'], ['bitola', '1/2'], ['comp', '1,5'], ['lado-a', 'FB90 08-08'], ['lado-b', 'FB90 08-08']]) await p.fill('#mg-' + id, v);
+      await p.setViewportSize({ width: largura, height: altura });
+      await p.focus('#mg-lado-b');
+      await p.keyboard.press('Enter');
+      await p.waitForSelector('.aviso-flut.aberto');
+      await pausa(700);
+      const r = await p.evaluate(() => {
+        const a = document.activeElement, c = a.getBoundingClientRect(), v = document.querySelector('.aviso-flut.aberto')?.getBoundingClientRect();
+        return { campo: a.id, cobre: v ? Math.round(Math.min(c.bottom, v.bottom) - Math.max(c.top, v.top)) : 0, naTela: c.top >= 0 && c.bottom <= innerHeight };
+      });
+      assert.ok(r.campo.startsWith('mg-') && r.cobre <= 0 && r.naTela, `${largura}x${altura}: ${JSON.stringify(r)}`);
+    }
+  },
+  'letra grande: desenho do raspador e datas do histórico continuam legíveis': async (usar) => {
+    const m = marca();
+    semear(m, item);
+    for (const [largura, letra] of [[390, 200], [320, 200], [360, 150], [390, 130]]) {
+      const onde = `${largura} px com letra a ${letra}%`;
+      const p = usar(await entrar('func.a', { largura, altura: 844, letra }));
+      await ir(p, 'vedacoes');
+      // A simulação da letra não alcança o texto do desenho: aumenta aqui, antes de desenhar, como faz o aparelho.
+      await p.evaluate((v) => {
+        const t = document.querySelector('#v-vedacoes figure svg .c-cota text'), e = document.createElement('style');
+        document.head.append(e);
+        e.sheet.insertRule(`#v-vedacoes figure svg text { font-size: ${parseFloat(getComputedStyle(t).fontSize) * v}px }`);
+      }, letra / 100);
+      await p.locator('label:has([name=tipo][value=raspador])').click();
+      await pausa(400);
+      const nomes = await p.evaluate(() => [...document.querySelectorAll('#v-vedacoes figure svg .c-cota text')].filter((t) => t.checkVisibility()).flatMap((t) => {
+        const r = [...t.querySelectorAll('tspan')].filter((x) => x.textContent.trim() && x.getAttribute('x')).map((x) => ({ t: x.textContent, y: x.getBoundingClientRect().top, h: x.getBoundingClientRect().height }));
+        return r.slice(1).filter((x, i) => x.y - r[i].y < x.h * 0.75).map((x, i) => r[i].t + ' sobre ' + x.t);
+      }));
+      assert.deepEqual(nomes, [], 'linhas do desenho em ' + onde);
+      const q = usar(await entrar('admin', { largura, altura: 844, letra }));
+      await q.evaluate(() => document.getElementById('eventos').click());
+      await q.waitForSelector('#evLista li > .un');
+      await pausa(300);
+      const datas = await q.evaluate(() => [...document.querySelectorAll('#evLista li')].flatMap((li) => {
+        const g = document.createRange(), d = li.querySelector(':scope > .un');
+        g.selectNodeContents(d);
+        const r = g.getBoundingClientRect(), linhas = new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size;
+        g.selectNodeContents(li.querySelector('.itens-txt'));
+        const t = g.getBoundingClientRect(), caixa = document.getElementById('conteudo').getBoundingClientRect();
+        return linhas > 1 || r.right > caixa.right || (t.right > r.left + 1 && Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top) > 2) ? [d.innerText] : [];
+      }));
+      assert.deepEqual(datas, [], 'datas do histórico em ' + onde);
+    }
+  },
+  'números do administrador nunca saem cortados: consumo, estoque e seleção': async (usar) => {
+    const m = marca();
+    semear(m, [{ forn: '', nosso: '', desc: '', qtd: 823, esp: { forma: 'corte', ref: 'R2AT-08', familia: '', bitola: '1/2"', un: 'm', aplicacao: '', conferir: false, duvida: '', comp_mm: 1259 } }], { categoria: 'mangueiras' });
+    sql(`insert into estoque (categoria, codigo, fornecedor, saldo, minimo) values ('terminais', 'E2E-${m}', 'Fornecedor de teste', 123456, 9876543)`);
+    // O que aparece de cada número fica dentro da caixa que rola: "1036,455 m" já apareceu como "1036,4".
+    const cortados = (p, onde) => p.evaluate((onde) => [...document.querySelectorAll(onde + ' .rolagem')].filter((c) => c.checkVisibility()).flatMap((c) => {
+      const fim = c.getBoundingClientRect().right, g = document.createRange();
+      return [...c.querySelectorAll('td.n')].filter((e) => (g.selectNodeContents(e), g.getBoundingClientRect().right > fim + 1)).map((e) => e.innerText);
+    }), onde);
+    for (const [largura, letra] of [[360, 100], [390, 200], [320, 200]]) {
+      const onde = `${largura} px com letra a ${letra}%`, p = usar(await entrar('admin', { largura, altura: 844, letra }));
+      await p.waitForSelector('details.consumo .rolagem', { state: 'attached' });
+      await p.evaluate(() => (document.querySelector('details.consumo').open = true));
+      await pausa(500);
+      assert.deepEqual(await cortados(p, 'details.consumo'), [], 'consumo em ' + onde);
+      for (let i = 0; i < 4; i++) { await p.locator('#selPagina').check(); await pausa(150); if (i < 3 && (await p.locator('#pdPag [data-pag="1"]:enabled').count())) { await p.locator('#pdPag [data-pag="1"]').click(); await pausa(600); } }
+      const sobra = await p.evaluate(() => { const g = document.createRange(); g.selectNodeContents(document.getElementById('selecionados')); return Math.round(g.getBoundingClientRect().right - document.getElementById('selLimpar').getBoundingClientRect().left); });
+      assert.ok(sobra <= 0, `contagem ${sobra} px sobre o X em ${onde}`);
+      await p.evaluate(() => document.getElementById('estoque').click());
+      await p.waitForFunction((c) => document.getElementById('estLista')?.innerText.includes(c), 'E2E-' + m);
+      await p.fill('#estBusca', 'E2E'); // a lista se refaz depois de aberta
+      await pausa(400);
+      assert.deepEqual(await cortados(p, '#painel'), [], 'estoque em ' + onde);
+      assert.match(await p.evaluate(() => { const t = document.querySelector('#estLista .apertada td.n'); return t ? getComputedStyle(t, '::before').content : 'Saldo'; }), /Saldo/, 'número com o nome da coluna em ' + onde);
+      if (process.env.CAPTURAS) await p.screenshot({ path: `${process.env.CAPTURAS}/estoque-${largura}-${letra}.png` });
     }
   },
   'aviso não cobre o botão em uso quando a barra de baixo reaparece': async (usar) => {

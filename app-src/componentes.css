@@ -259,6 +259,8 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .itens li, .ficha-itens li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e4); padding: 9px 0; border-bottom: 1px solid var(--line); }
 .itens-txt small, .itens small { display: block; color: var(--mute); overflow-wrap: anywhere; }
 .itens-qtd, .itens .un { flex: none; max-width: 45%; text-align: right; font-weight: 560; }
+.itens .data { max-width: none; white-space: nowrap; }
+.letra-grande .itens li:has(> .data) { flex-wrap: wrap; } .letra-grande .itens li > .itens-txt:has(+ .data) { flex: 1 0 100%; }
 .itens-qtd b { font-size: 17px; }
 .obs, .ficha-obs { margin-top: var(--e3); padding: 10px 14px; border-radius: var(--r1); background: var(--tile); overflow-wrap: anywhere; }
 
@@ -364,6 +366,7 @@ section:has(> .barra-sel:not([hidden])) { padding-bottom: 110px; }
 :root:has(section:not(.hide) > .barra-sel:not([hidden])) { scroll-padding-bottom: 110px; }
 @media (max-width: 899px) {
   .barra-sel { left: 8px; right: 8px; bottom: calc(var(--menuH) + 8px); max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) 44px; padding: 6px 8px 10px 14px; }
+  .barra-sel b { white-space: normal; }
   .barra-sel #selLimpar { grid-column: 2; grid-row: 1; }
   .barra-sel .grupo, .barra-sel #agrupar { grid-column: 1 / -1; }
   .barra-sel .grupo select { flex: 1; width: auto; }
@@ -390,11 +393,12 @@ section:has(> .barra-sel:not([hidden])) { padding-bottom: 110px; }
 .razao-grupo.conferir .razao-cab { border-color: var(--warn); }
 .razao-grupo.conferir h3 { color: var(--warn); }
 @media (max-width: 599px) { .razao th:first-child { position: sticky; left: 0; background: var(--card); min-width: 42vw; }
-  /* não coube: o item usa a linha inteira e os números, que já têm unidade, vão logo abaixo dele */
+  /* não coube: o item usa a linha inteira e os números vão logo abaixo dele, cada um com o nome da coluna */
   .razao.apertada :is(thead, tbody, tfoot) { display: block; }
   .razao.apertada thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .razao.apertada tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-  .razao.apertada :is(th, td) { padding: 0; border: 0; } .razao.apertada th:first-child { position: static; flex: 1 0 100%; min-width: 0; } }
+  .razao.apertada :is(th, td) { padding: 0; border: 0; } .razao.apertada th:first-child { position: static; flex: 1 0 100%; min-width: 0; } .razao.apertada td { min-width: 0; max-width: 100%; white-space: normal; }
+  .razao.apertada td[data-coluna]::before { content: attr(data-coluna) ' '; font-weight: 400; color: var(--mute); } }
 
 /* ---------- janelas ---------- */
 dialog { color: var(--ink); background: var(--card); border: 0; padding: 0; overscroll-behavior: contain; }

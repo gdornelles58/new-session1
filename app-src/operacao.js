@@ -3,18 +3,28 @@ window.Operacao = (() => {
   // A mesma versão (?v=) deste arquivo vale para a biblioteca carregada sob demanda.
   const VERSAO = document.currentScript?.src.match(/\?.*$/)?.[0] || '';
   const el = (id) => document.getElementById(id);
-  // Coluna que não cabe (celular estreito, letra grande): os números descem para baixo do item, porque
-  // número cortado engana na compra.
+  // Coluna que não cabe (celular estreito, letra grande): os números descem para baixo do item, com o nome da coluna,
+  // porque número cortado engana na compra. Vale para toda tabela da tela, também a que aparece ou se refaz depois.
   const medidor = window.ResizeObserver && new ResizeObserver((lista) => {
-    for (const { target: t } of lista) if (t.parentElement?.scrollWidth > t.parentElement?.clientWidth + 1) t.classList.add('apertada');
+    for (const { target: t } of lista) if (t.isConnected && t.parentElement.scrollWidth > t.parentElement.clientWidth + 1) t.classList.add('apertada');
   });
+  const vigiadas = new Set();
+  function vigiar() {
+    for (const t of vigiadas) if (!t.isConnected) vigiadas.delete(t), medidor.unobserve(t);
+    for (const t of document.querySelectorAll('.rolagem > table')) {
+      if (vigiadas.has(t)) continue;
+      const nomes = [...(t.tHead?.rows[0]?.cells || [])].map((c) => c.textContent);
+      for (const td of t.querySelectorAll('td.n')) td.dataset.coluna = nomes[td.cellIndex] || '';
+      vigiadas.add(t);
+      medidor.observe(t);
+    }
+  }
+  if (medidor) new MutationObserver(vigiar).observe(document.body, { childList: true, subtree: true });
   function abrir(titulo, html) {
     const refeito = el('painel').open && el('conteudo').contains(document.activeElement);
     el('titulo').textContent = titulo;
     el('conteudo').innerHTML = html;
     if (!el('painel').open) el('painel').showModal();
-    medidor?.disconnect();
-    for (const t of el('conteudo').querySelectorAll('.rolagem > table')) medidor?.observe(t);
     el('conteudo').scrollTop = 0;
     // Salvou e o painel foi refeito: o botão usado não existe mais, então o teclado vai para o título.
     if (refeito) {
@@ -939,7 +949,7 @@ window.Operacao = (() => {
           esc((({ INSERT: 'criado', UPDATE: 'alterado', DELETE: 'excluído' })[h.acao] || h.acao) + (h.autor ? ' por ' + h.autor : '')) +
           frases(l.slice(0, 4)) +
           (l.length > 4 ? '<details><summary>Ver mais ' + (l.length - 4) + '</summary>' + frases(l.slice(4)) + '</details>' : '') +
-          '</div><small class="un">' + esc(fmtDate(h.momento)) + '</small></li>'
+          '</div><small class="un data">' + esc(fmtDate(h.momento)) + '</small></li>'
         );
       };
       const mais = async (botao) => {

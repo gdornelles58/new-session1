@@ -177,13 +177,26 @@ export default {
     await ate(() => sql(`select etapa from pedidos where id='${id}'`) === '1', 'etapa gravada');
     await p.locator('#pdFicha details summary', { hasText: 'Histórico' }).click();
     await p.waitForFunction(() => /Ana Admin Teste[\s\S]*Em análise/.test([...document.querySelectorAll('#pdFicha details')].map((d) => d.innerText).join(' ')));
+    // A mudança que eu mesmo faço com o histórico aberto entra nele sem fechar e abrir.
+    const linhas = () => p.locator('#pdFicha [data-hist] ol > li').count(), tinha = await linhas();
+    await p.click('#pdFicha [data-para="3"]');
+    await ate(async () => (await linhas()) === tinha + 1, 'a mudança entrou no histórico aberto');
+    await p.click('#pdFicha [data-para="1"]');
+    await ate(async () => (await linhas()) === tinha + 2, 'a segunda também');
     // Outra pessoa muda a etapa enquanto o histórico está sendo lido: a ficha se refaz e ele continua aberto, com a mudança.
+    await p.setViewportSize({ width: 1280, height: 420 });
+    const lugar = () => p.evaluate(() => [document.getElementById('pdFicha').scrollTop, scrollY]);
+    await p.evaluate(() => { document.getElementById('pdFicha').scrollTop = 1e4; scrollTo(0, 60); });
+    const antes = await lugar();
+    assert.ok(antes[0] + antes[1] > 0, 'a ficha rola');
     const q = await abrirAdmin(usar, m);
     await q.click('#pdFicha [data-para="2"]');
     await ate(() => sql(`select etapa from pedidos where id='${id}'`) === '2', 'segunda etapa gravada');
     await p.locator('#pdBusca').dispatchEvent('input'); // recarrega a lista, como faz a atualização de fundo
     await p.waitForFunction(() => document.querySelector('#pdFicha [data-para="2"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 45000 });
     assert.equal(await p.locator('#pdFicha details.ficha-hist[open]').count(), 1, 'histórico continua aberto');
+    assert.match(await p.locator('#pdFicha [data-hist]').innerText(), /Ana Admin Teste/, 'e nunca fica em branco');
+    assert.deepEqual(await lugar(), antes, 'a leitura fica no lugar');
   },
   'estoque: adiciona, muda, aponta reposição e remove': async (usar) => {
     const cod = 'E2E-' + Math.random().toString(36).slice(2, 8).toUpperCase(), p = await abrirAdmin(usar);

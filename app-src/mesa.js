@@ -287,7 +287,9 @@ window.Mesa = (A, ids) => {
     fichaVista = novo;
     // Quem estava em um botão da ficha continua nele depois que ela é refeita.
     const ativo = ficha.contains(document.activeElement) ? document.activeElement.dataset : null;
-    const lendo = ficha.dataset.pedido === aberto && ficha.querySelector('.ficha-hist')?.open;
+    const mesmo = ficha.dataset.pedido === aberto,
+      lendo = mesmo && ficha.querySelector('.ficha-hist[open] [data-hist]')?.innerHTML,
+      altura = [ficha.scrollTop, scrollY];
     ficha.dataset.pedido = aberto || '';
     ficha.classList.toggle('vazia', !aberto);
     ficha.innerHTML = o
@@ -297,8 +299,11 @@ window.Mesa = (A, ids) => {
         : `<div class="vazio"><b>Nenhum pedido escolhido</b><p>Toque em um pedido da lista para ver os itens.</p></div>`;
     if (aberto) ficha.setAttribute('aria-labelledby', ids.ficha + 'Tit');
     else ficha.removeAttribute('aria-labelledby');
-    if (lendo) { const h = ficha.querySelector('.ficha-hist'); if (h) h.open = true; } // o histórico que estava aberto recarrega aberto
-    if (!naFicha()) ficha.scrollTop = 0;
+    // O histórico que estava aberto continua aberto, com o que já se lia até a versão nova chegar, e a leitura não sai do lugar.
+    const h = lendo && ficha.querySelector('.ficha-hist');
+    if (h) { h.querySelector('[data-hist]').innerHTML = lendo; h.open = true; }
+    ficha.scrollTop = mesmo ? altura[0] : 0;
+    if (mesmo && scrollY !== altura[1]) scrollTo(0, altura[1]);
     if (ativo) focarFicha(ativo);
     for (const li of lista.querySelectorAll('.mesa-item')) {
       const sim = li.dataset.id === aberto;
@@ -479,7 +484,7 @@ window.Mesa = (A, ids) => {
       const caixa = e.target.querySelector('[data-hist]'),
         o = pedidoAberto();
       if (!o) return;
-      caixa.textContent = 'Carregando o histórico.';
+      if (!caixa.querySelector('ol')) caixa.textContent = 'Carregando o histórico.';
       const { data, error } = await A.historico(o.id);
       if (!caixa.isConnected) return;
       caixa.innerHTML = error
@@ -502,6 +507,7 @@ window.Mesa = (A, ids) => {
       e.textContent = etapaTxt(o);
       if (id !== aberto) continue;
       fichaVista = JSON.stringify(o);
+      ficha.querySelector('.ficha-hist[open]')?.dispatchEvent(new Event('toggle')); // a mudança entra no histórico aberto
       const cx = ficha.querySelector('[data-etapas]');
       if (!ids.admin) cx.innerHTML = etapas(o);
       else for (const b of cx.querySelectorAll('[data-para]')) b.setAttribute('aria-pressed', String(Number(b.dataset.para) === o.etapa));

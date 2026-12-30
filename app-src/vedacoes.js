@@ -69,6 +69,8 @@ window.Vedacoes = (A) => {
 
   // Com a letra do aparelho no dobro, os nomes no meio do desenho saem para cima ou para baixo da peça: as linhas não os cortam.
   function afastar(svg) {
+    // O passo entre as linhas de um nome acompanha a altura da letra ("altura" e "total").
+    for (const t of svg.querySelectorAll('.c-cota tspan[dy]')) if (+t.getAttribute('dy') && t.parentNode.getNumberOfChars()) t.setAttribute('dy', Math.max(23, Math.round(t.parentNode.getExtentOfChar(0).height * 0.78)));
     const meio = [...svg.querySelectorAll('.c-cota text[text-anchor="middle"]')];
     for (const t of meio) t.setAttribute('y', (t.dataset.y ||= t.getAttribute('y')));
     if (!document.documentElement.classList.contains('letra-grande')) return;

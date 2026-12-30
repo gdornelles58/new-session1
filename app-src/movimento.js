@@ -310,6 +310,7 @@ window.Mov = (() => {
     el._usado = usado?.find((a) => a._usado)?._usado || (usado?.includes(pilha) ? null : usado);
     void el.offsetWidth;
     el.classList.add('aberto');
+    descobrir = null;
     desviar();
     // A barra de baixo pode aparecer ou sumir (teclado do celular) e empurrar o aviso sem haver rolagem.
     vigia ||= setInterval(() => (pilha.children.length ? desviarJa() : (vigia = clearInterval(vigia))), 250);
@@ -357,14 +358,28 @@ window.Mov = (() => {
   }
 
   // O aviso nunca cobre o campo ou o botão em uso: se cobriria, vai para o alto da tela.
+  // Se não há lugar livre (tela baixa, aviso longo), fica onde cobre menos e a página rola uma vez até o campo aparecer.
+  let descobrir = null;
   function desviar() {
     if (!pilha?.children.length) return;
     pilha.classList.remove('no-alto');
     const a = document.activeElement;
     if (!a || a === document.body || pilha.contains(a)) return;
-    const c = (a.closest('.campo, .qtd-step') || a).getBoundingClientRect(),
-      p = pilha.getBoundingClientRect();
-    if (c.height < innerHeight / 2 && c.bottom > p.top - 24 && c.top < p.bottom + 12 && c.right > p.left && c.left < p.right) pilha.classList.add('no-alto');
+    const c = (a.closest('.campo, .qtd-step') || a).getBoundingClientRect();
+    if (c.height >= innerHeight / 2) return;
+    const cobre = (acima, abaixo) => {
+      const p = pilha.getBoundingClientRect();
+      return c.right > p.left && c.left < p.right ? Math.max(0, Math.min(c.bottom + acima, p.bottom + abaixo) - Math.max(c.top, p.top)) : 0;
+    };
+    const embaixo = cobre(24, 12);
+    if (!embaixo) return;
+    pilha.classList.add('no-alto');
+    const emcima = cobre(0, 0);
+    if (emcima > embaixo) pilha.classList.remove('no-alto');
+    if (!emcima || descobrir === a) return;
+    descobrir = a; // uma vez por campo: depois a rolagem é da pessoa
+    const p = pilha.getBoundingClientRect(), alto = emcima <= embaixo;
+    scrollBy({ top: alto ? c.top - p.bottom - 8 : c.bottom - p.top + 8, behavior: 'instant' });
   }
   let desvio = 0, vigia;
   const desviarJa = () => {
