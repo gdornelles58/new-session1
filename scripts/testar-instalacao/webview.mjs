@@ -4,6 +4,7 @@
    node webview.mjs <porta> conferir <versao>      os dados continuam lá e o app abre nesta versão
    node webview.mjs <porta> avisar <manifesto.json> entrega este manifesto no lugar do publicado (Android) e toca em Atualizar
    node webview.mjs <porta> atualizar <versao>     espera o aviso desta versão e toca em Atualizar (Windows)
+   node webview.mjs <porta> letra <%>              com a letra do aparelho neste tamanho, nada se cobre nem sai da tela
    Sem login: nada vai para o servidor da empresa. */
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -72,6 +73,28 @@ if (acao === 'gravar') {
   assert.equal(versao, arg);
   assert.equal(await js("[...document.querySelectorAll('main > section')].filter((s) => s.offsetParent).length"), 1, 'uma tela visível');
   console.log('Versão', versao, acao === 'conferir' ? 'aberta, com os dados anteriores.' : 'aberta.');
+} else if (acao === 'letra') {
+  // Mede no app instalado o que a letra do sistema faz, com uma linha da lista de pedidos escrita na tela aberta.
+  const r = await js(`(async () => {
+    await document.fonts.ready;
+    const grande = document.documentElement.classList.contains('letra-grande'), regua = document.querySelector('.regua-letra'), f = document.createElement('canvas').getContext('2d');
+    f.font = '400 100px monospace';
+    const vezes = regua.offsetWidth / f.measureText('mm').width, lado = document.documentElement.scrollWidth - innerWidth;
+    const caixa = document.createElement('div');
+    caixa.className = 'mesa-indice';
+    caixa.innerHTML = '<ol class="mesa-lista"><li class="mesa-item"><button class="mesa-abrir"><span class="mesa-num">716DE859</span><span class="mesa-quem">Bento Balcão Teste</span><time class="mesa-quando">28/12, 00:51</time><span class="mesa-resumo">Terminais 2 x 100FJ-06-06</span><span class="mesa-marcas"><span class="mesa-etapa fase-2">Enviado ao fornecedor</span></span></button></li></ol>';
+    [...document.querySelectorAll('main > section')].find((s) => s.offsetParent).prepend(caixa);
+    const q = [...caixa.querySelectorAll('.mesa-abrir > *')].map((e) => { const g = document.createRange(); g.selectNodeContents(e); return [e.className, g.getBoundingClientRect()]; }), cobre = [];
+    q.forEach(([a, x], i) => q.slice(i + 1).forEach(([b, y]) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 6 && y.top < x.bottom - 6) cobre.push(a + ' e ' + b); }));
+    const fora = q.filter(([, x]) => x.right > innerWidth + 1).map(([a]) => a);
+    caixa.remove();
+    return { largura: innerWidth, vezes: Math.round(vezes * 100) / 100, grande, lado, cobre, fora };
+  })()`);
+  console.log(`Letra a ${arg}%:`, JSON.stringify(r));
+  assert.ok(Math.abs(r.vezes - arg / 100) < 0.06, 'a régua do app enxerga a letra do sistema');
+  assert.equal(r.grande, r.vezes > 1.35 || (r.vezes > 1.05 && r.largura / r.vezes < 305), 'as fichas mudam na hora certa');
+  assert.deepEqual([r.cobre, r.fora], [[], []]);
+  assert.ok(r.lado <= 0, 'sem rolagem para o lado');
 } else if (acao === 'avisar' || acao === 'atualizar') {
   if (acao === 'avisar') {
     const corpo = readFileSync(arg);
