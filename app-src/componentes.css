@@ -93,7 +93,8 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line); bord
 
 /* ---------- seletor: rádio nativo com marcador que desliza (React Bits, Glide Select) ---------- */
 .seletor, .tabs { position: relative; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--tile); }
-fieldset.seletor { margin-top: 42px; }
+fieldset.seletor { margin-top: 42px; flex-wrap: wrap; }
+fieldset.seletor label { min-width: min-content; }
 .seletor > legend { position: absolute; bottom: calc(100% + 6px); left: 0; }
 .seletor.compacto { width: fit-content; max-width: 100%; }
 .seletor label { flex: 1 1 0; position: relative; z-index: 1; cursor: pointer; font-weight: 520; }
@@ -117,8 +118,6 @@ fieldset.seletor { margin-top: 42px; }
 .perfis svg { width: 54px; height: 40px; }
 .perfis input:checked + span { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); background: var(--accSoft); font-weight: 620; }
 .perfis input:focus-visible + span { outline: 3px solid var(--acc); outline-offset: 2px; }
-
-@media (max-width: 599px) { .perfis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .perfis > legend { float: none; } .perfis span { min-width: 0; height: 100%; padding-inline: 4px; } }
 
 /* desenho em corte: as cores vêm do tema; a cota em foco muda cor e espessura, nunca a posição */
 .corte { margin: var(--e4) 0 0; padding: var(--e3); border-radius: var(--r2); background: var(--bg); }
@@ -158,6 +157,8 @@ legend { padding: 0; }
 .perfis label { flex: 1 1 104px; }
 .perfis span { min-width: 0; min-height: 76px; height: 100%; padding: 6px; line-height: 17px; }
 .perfis svg { width: 32px; height: 34px; }
+/* três por linha; com letra grande a palavra mais comprida manda na largura e a linha quebra */
+@media (max-width: 599px) { .perfis > legend { float: none; } .perfis label { flex: 0 1 calc((100% - 2 * var(--e2)) / 3); min-width: min-content; } .perfis span { padding-inline: 4px; } }
 @media (min-width: 900px) {
   .perfis span { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; gap: 8px; min-height: 52px; padding: 6px 8px; text-align: left; }
   .medir { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
@@ -182,7 +183,7 @@ legend { padding: 0; }
 .ficha-fecho { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); margin-top: var(--e4); padding: 10px 10px 10px 14px; border-radius: var(--r2); background: var(--tile); }
 .ficha-fecho > .msg { flex: 1 0 100%; margin: 0; }
 .ficha-fecho > .efeito { flex: 1 1 180px; margin: 0; padding: 0; min-height: 0; background: none; }
-.ficha-fecho > .acoes { flex: none; margin: 0; }
+.ficha-fecho > .acoes { flex: none; max-width: 100%; margin: 0; }
 .ficha-fecho + .acoes { margin-top: var(--e2); }
 @media (min-width: 900px) {
   .ficha-fecho { position: sticky; z-index: 5; bottom: 0; margin-inline: calc(-1 * var(--e6)); padding: var(--e3) var(--e6) var(--e4); border-radius: 0; border-top: 1px solid var(--line); background: var(--card); min-height: 81px; }

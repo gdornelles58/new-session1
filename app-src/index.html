@@ -270,13 +270,13 @@
   <div class="msg" id="pdMsg" role="status"></div>
   <div class="mesa" id="pdMesa">
     <div class="mesa-indice">
-      <div class="lista-topo"><label class="chk"><input type="checkbox" id="selPagina"> Selecionar página</label><span id="pdResumo" role="status"></span><button class="link" id="pdLimpar" type="button">Limpar filtros</button><details class="menu"><summary>Exportar</summary><div><button id="pdCopiar" type="button">Copiar texto</button><button id="pdWa" type="button">Enviar por WhatsApp</button><button id="excel" type="button">Baixar Excel</button><button id="pdf" type="button">Baixar PDF</button></div></details></div>
+      <div class="lista-topo"><label class="chk"><input type="checkbox" id="selPagina"> Selecionar página</label><span id="pdResumo" role="status"></span><button class="link" id="pdLimpar" data-foco-depois="#pdLista input[data-sel], #v-pedidos h1" type="button">Limpar filtros</button><details class="menu"><summary>Exportar</summary><div><button id="pdCopiar" type="button">Copiar texto</button><button id="pdWa" type="button">Enviar por WhatsApp</button><button id="excel" type="button">Baixar Excel</button><button id="pdf" type="button">Baixar PDF</button></div></details></div>
       <div id="pdLista"></div><div id="pdPag"></div>
     </div>
     <aside class="mesa-ficha vazia" id="pdFicha" aria-label="Pedido escolhido"></aside>
   </div>
   <div id="metricas"></div>
-  <div class="barra-sel" id="barraSel" hidden role="region" aria-label="Pedidos selecionados">
+  <div class="barra-sel" id="barraSel" data-foco-depois="#pdLista input[data-sel], #v-pedidos h1" hidden role="region" aria-label="Pedidos selecionados">
     <b id="selecionados"></b>
     <span class="grupo"><select id="loteEtapa" aria-label="Nova etapa para os pedidos selecionados" disabled><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select><button id="aplicarEtapa" type="button" disabled>Mudar etapa</button></span>
     <button id="agrupar" type="button" disabled>Juntar em uma compra</button>

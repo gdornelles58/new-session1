@@ -160,6 +160,66 @@ export default {
       assert.equal(r.cruza, false, 'total e botão em ' + largura);
     }
   },
+  'letra do aparelho a 200%: fichas de mangueira e gaxeta sem texto cortado nem rolagem lateral': async (usar) => {
+    for (const largura of [390, 320]) {
+      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+      for (const k of ['mangueiras', 'vedacoes']) {
+        await ir(p, k);
+        await p.evaluate((k) => {
+          const alvos = [...document.querySelectorAll(`#v-${k} *`)].map((e) => [e, getComputedStyle(e)]).map(([e, c]) => [e, parseFloat(c.fontSize) * 2, parseFloat(c.lineHeight) * 2]);
+          for (const [e, f, l] of alvos) { e.style.fontSize = f + 'px'; if (l) e.style.lineHeight = l + 'px'; }
+        }, k);
+        await pausa(300);
+        const n = await transborda(p);
+        assert.ok(n <= 0, `${k} em ${largura}: ${n} px a mais`);
+        const vazam = await p.evaluate((k) => {
+          const fora = [], g = document.createRange();
+          for (const caixa of document.querySelectorAll(`#v-${k} :is(.perfis span, .seletor label, .corte svg, button.pri)`)) {
+            if (!caixa.checkVisibility()) continue;
+            const c = caixa.getBoundingClientRect(), w = document.createTreeWalker(caixa, NodeFilter.SHOW_TEXT);
+            for (let t; (t = w.nextNode()); ) if (t.data.trim()) { g.selectNodeContents(t); for (const r of g.getClientRects()) if (r.right > c.right + 1 || r.left < c.left - 1) fora.push(t.data.trim()); }
+          }
+          return fora;
+        }, k);
+        assert.deepEqual(vazam, [], `${k} em ${largura}`);
+      }
+    }
+  },
+  'controle que some da tela não perde o foco: seleção, etapa em lote, filtro e menu': async (usar) => {
+    const m = marca();
+    for (const n of [1, 2, 3]) semear(m, [{ ...item[0], qtd: n }]);
+    const p = usar(await entrar('admin'));
+    const naLista = () => p.evaluate(() => !!document.activeElement?.matches('#pdLista input[data-sel]'));
+    const linha = p.locator('#pdLista input[data-sel]').nth(1);
+    const marcar = async () => { await linha.focus(); await p.keyboard.press('Space'); await p.locator('#barraSel').waitFor(); };
+    await marcar();
+    await p.locator('#selLimpar').focus();
+    await p.keyboard.press('Enter');
+    await ate(naLista, 'limpar seleção devolve o foco à lista');
+    await marcar();
+    await p.selectOption('#loteEtapa', '1');
+    await p.locator('#aplicarEtapa').focus();
+    await p.keyboard.press('Enter');
+    await p.locator('#pergunta[open] [type=submit]').press('Enter');
+    await ate(naLista, 'etapa em lote devolve o foco à lista');
+    await p.fill('#pdBusca', 'zzzz');
+    await ate(() => p.evaluate(() => !document.querySelector('#pdLista input[data-sel]') && !document.getElementById('pdLimpar').hidden), 'busca sem resultado');
+    await p.locator('#pdLimpar').focus();
+    await p.keyboard.press('Enter');
+    await ate(naLista, 'limpar filtros devolve o foco à lista');
+    // Menu fechado antes da pergunta: com erro ou com Cancelar, o foco volta para "Mais ações".
+    await ir(p, 'admin');
+    await p.route(/rpc\/admin_acao/, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"erro"}' }));
+    const menu = p.locator('#v-admin details.menu').first();
+    for (const tecla of ['Escape', 'Enter']) {
+      await menu.locator('summary').press('Enter');
+      await menu.locator('button', { hasText: 'Desconectar' }).press('Enter');
+      const ok = p.locator('#pergunta[open] [type=submit]');
+      await ok.waitFor();
+      await ok.press(tecla);
+      await ate(() => menu.evaluate((d) => !d.open && document.activeElement === d.querySelector('summary')), 'volta para Mais ações com ' + tecla);
+    }
+  },
   'movimento reduzido: nada fica animando nem esperando animação': async (usar) => {
     const p = usar(await entrar('func.a', { movimento: 'reduce' }));
     await ir(p, 'term');

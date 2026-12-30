@@ -67,6 +67,17 @@ window.Vedacoes = (A) => {
   const noPistao = (e) => e.tipo === 'gaxeta' && (e.aplicacao === 'pistao' || (e.perfil === 'compacta' && e.aplicacao !== 'haste'));
   const semLugar = (e) => e.tipo === 'gaxeta' && !e.aplicacao && e.perfil !== 'compacta';
 
+  // Letra grande do aparelho também aumenta o nome das cotas: o quadro cresce até caber tudo, sem cortar palavra.
+  function enquadrar(svg) {
+    const b = svg?.getBBox?.();
+    if (!b?.width) return;
+    const x = Math.min(-18, b.x - 4), y = Math.min(42, b.y - 4);
+    const quadro = [x, y, Math.max(426, b.x + b.width + 4) - x, Math.max(218, b.y + b.height + 4) - y].map(Math.round).join(' ');
+    if (svg.getAttribute('viewBox') !== quadro) svg.setAttribute('viewBox', quadro);
+  }
+  // A legenda muda de tamanho junto com a letra.
+  const letra = typeof ResizeObserver === 'function' && new ResizeObserver((l) => l.forEach((x) => enquadrar(x.target.parentElement?.querySelector('svg'))));
+
   function desenhar(e) {
     const f = forma(e.tipo, e.perfil), canal = e.medida === 'alojamento', pistao = noPistao(e);
     const aberto = canal && e.perfil === 'metal'; // capa metálica entra por pressão num alojamento aberto
@@ -241,6 +252,7 @@ window.Vedacoes = (A) => {
       caixa.dataset.chave = chave;
       caixa.innerHTML = desenhar(e);
       q('.corte figcaption').textContent = legenda(e);
+      if (letra) letra.observe(q('.corte figcaption'));
       destacar(form, form.ownerDocument.activeElement?.name);
     }
     for (const k of Object.keys(MEDIDAS)) {
@@ -251,6 +263,7 @@ window.Vedacoes = (A) => {
       const v = q(`[data-cota="${k}"] .c-valor`), lida = Itens.lerMedida(c.value, e.un).v;
       if (v) v.textContent = lida ? Itens.medida(lida) + (e.un === 'pol' ? '"' : '') : '';
     }
+    enquadrar(caixa.querySelector('svg'));
     const total = val(form, 'alt2').trim();
     q('[data-guardado]').textContent = total && !usa.includes('alt2') ? `A altura total ${total} está guardada e volta com Raspador medido na peça.` : '';
   }

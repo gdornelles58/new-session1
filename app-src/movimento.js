@@ -146,6 +146,58 @@ window.Mov = (() => {
     delete botao.dataset.gira;
     botao.style.minWidth = '';
   }
+
+  /* ---------- foco que não se perde: o controle usado sumiu da tela (barra de seleção, menu que fechou, botão que só
+     aparecia com filtro). Vai, nesta ordem, para o botão que abre o menu, para o alvo em data-foco-depois ou para o título
+     mais próximo. Só age quando ninguém levou o foco para outro lugar; nunca abre o teclado do celular. ---------- */
+  const visivel = (e) => e?.isConnected && (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  const origens = new WeakMap(); // janela -> controle em uso antes de ela abrir
+  let usado = null, conferindo = 0;
+  // Vários alvos: na ordem escrita, o primeiro que já está na tela; se nenhum estiver, o primeiro da lista.
+  function alvo(seletores) {
+    for (const s of seletores.split(',')) {
+      const l = [...document.querySelectorAll(s)].filter((x) => visivel(x) && !x.disabled);
+      if (l.length) return l.find((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }) || l[0];
+    }
+    return null;
+  }
+  function destino([el, ...acima]) {
+    const janela = [el, ...acima].find((a) => a.matches('dialog') && !a.open);
+    if (janela) {
+      const antes = origens.get(janela);
+      return !antes ? null : visivel(antes[0]) && !antes[0].disabled ? antes[0] : destino(antes);
+    }
+    const menu = acima.find((a) => a.matches('details.menu') && visivel(a));
+    if (menu && menu !== el.parentElement) return menu.querySelector('summary');
+    for (const a of [el, ...acima]) {
+      const d = a.dataset?.focoDepois && alvo(a.dataset.focoDepois);
+      if (d) return d;
+    }
+    for (const a of acima) if (visivel(a)) for (const t of a.querySelectorAll('h1, h2, h3')) if (visivel(t)) return t;
+    return null;
+  }
+  function conferirFoco() {
+    conferindo = 0;
+    if (!usado || visivel(usado[0]) || !(semFoco() || document.activeElement === usado[0])) return;
+    const d = destino(usado);
+    usado = null;
+    if (!d) return;
+    if (/^H\d$/.test(d.tagName) && !d.hasAttribute('tabindex')) d.tabIndex = -1;
+    d.focus({ preventScroll: true });
+    d.scrollIntoView?.({ block: 'nearest' });
+  }
+  document.addEventListener('focusin', (e) => {
+    const janela = e.target.closest('dialog');
+    if (janela && usado && !usado.includes(janela)) origens.set(janela, usado);
+    usado = [];
+    for (let a = e.target; a && a !== document.body; a = a.parentElement) usado.push(a);
+  });
+  // Clique fora de qualquer controle tira o foco por vontade da pessoa: aí não há o que devolver.
+  document.addEventListener('pointerdown', (e) => { if (usado && !usado[0].contains(e.target)) usado = null; }, true);
+  if (typeof MutationObserver === 'function')
+    new MutationObserver(() => {
+      if (usado && !conferindo && !visivel(usado[0])) conferindo = setTimeout(conferirFoco, 60);
+    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'open', 'style'] });
   // O leitor de tela ouve; quem enxerga vê no próprio botão.
   let voz;
   function falar(texto) {
