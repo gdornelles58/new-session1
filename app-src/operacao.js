@@ -3,11 +3,18 @@ window.Operacao = (() => {
   // A mesma versão (?v=) deste arquivo vale para a biblioteca carregada sob demanda.
   const VERSAO = document.currentScript?.src.match(/\?.*$/)?.[0] || '';
   const el = (id) => document.getElementById(id);
+  // Coluna que não cabe (celular estreito, letra grande): os números descem para baixo do item, porque
+  // número cortado engana na compra.
+  const medidor = window.ResizeObserver && new ResizeObserver((lista) => {
+    for (const { target: t } of lista) if (t.parentElement?.scrollWidth > t.parentElement?.clientWidth + 1) t.classList.add('apertada');
+  });
   function abrir(titulo, html) {
     const refeito = el('painel').open && el('conteudo').contains(document.activeElement);
     el('titulo').textContent = titulo;
     el('conteudo').innerHTML = html;
     if (!el('painel').open) el('painel').showModal();
+    medidor?.disconnect();
+    for (const t of el('conteudo').querySelectorAll('.rolagem > table')) medidor?.observe(t);
     el('conteudo').scrollTop = 0;
     // Salvou e o painel foi refeito: o botão usado não existe mais, então o teclado vai para o título.
     if (refeito) {

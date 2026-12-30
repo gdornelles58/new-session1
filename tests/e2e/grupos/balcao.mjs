@@ -124,6 +124,15 @@ export default {
       const t = await p.innerText('#conteudo');
       assert.match(t, /3,00.m[\s\S]*3,00.m/);
       assert.match(t, /Pedidos:/);
+      // Metro de três casas em tela estreita e letra do aparelho a 200%: nenhum número sai cortado.
+      const cabe = () => p.evaluate(() => [...document.querySelectorAll('#conteudo .rolagem')].every((e) => e.scrollWidth <= e.clientWidth + 1));
+      await p.evaluate(() => { for (const c of document.querySelectorAll('#conteudo tbody td:nth-child(3)')) c.firstChild.data = '287,625'; });
+      await pausa(150);
+      assert.ok(await cabe(), 'metro de três casas em ' + largura);
+      await p.evaluate(() => { for (const [e, f] of [...document.querySelectorAll('#conteudo .razao *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize) * 2])) { e.style.fontSize = f + 'px'; e.style.lineHeight = '1.3'; } });
+      await pausa(200);
+      assert.ok(await cabe(), 'letra a 200% em ' + largura);
+      if (process.env.CAPTURAS) await p.screenshot({ path: `${process.env.CAPTURAS}/compra-200-${largura}.png` });
     }
   },
   'pedido novo entra na busca, na cópia e na planilha do administrador na hora': async (usar) => {

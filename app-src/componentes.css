@@ -387,7 +387,12 @@ section:has(> .barra-sel:not([hidden])) { padding-bottom: 110px; }
 .razao tr[aria-selected='true'], .razao tr.marcado { background: var(--accSoft); }
 .razao-grupo.conferir .razao-cab { border-color: var(--warn); }
 .razao-grupo.conferir h3 { color: var(--warn); }
-@media (max-width: 599px) { .razao th:first-child { position: sticky; left: 0; background: var(--card); min-width: 42vw; } }
+@media (max-width: 599px) { .razao th:first-child { position: sticky; left: 0; background: var(--card); min-width: 42vw; }
+  /* não coube: o item usa a linha inteira e os números, que já têm unidade, vão logo abaixo dele */
+  .razao.apertada :is(thead, tbody, tfoot) { display: block; }
+  .razao.apertada thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .razao.apertada tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .razao.apertada :is(th, td) { padding: 0; border: 0; } .razao.apertada th:first-child { position: static; flex: 1 0 100%; min-width: 0; } }
 
 /* ---------- janelas ---------- */
 dialog { color: var(--ink); background: var(--card); border: 0; padding: 0; overscroll-behavior: contain; }
