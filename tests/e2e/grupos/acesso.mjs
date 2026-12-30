@@ -1,4 +1,4 @@
-import { assert, ate, aparelho, alvo, controle, entrar, esperarTela, ir, limparControle, marca, pausa, pedirTerminal, semear, sql, tela } from '../base.mjs';
+import { comoAdmin, assert, ate, aparelho, alvo, controle, entrar, esperarTela, ir, limparControle, marca, pausa, pedirTerminal, semear, sql, tela } from '../base.mjs';
 
 const foco = (p) => p.evaluate(() => { const e = document.activeElement; return e?.dataset?.abrir || e?.id || e?.tagName; });
 const item = [{ nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 }];
@@ -289,7 +289,7 @@ export default {
       }));
       assert.deepEqual(nomes, [], 'linhas do desenho em ' + onde);
       // O histórico só tem linha depois de uma alteração: o teste cria a sua.
-      sql(`update pedidos set etapa=1 where id='${semear(marca(), item)}'`);
+      comoAdmin(`update pedidos set etapa=1 where id='${semear(marca(), item)}'`);
       const q = usar(await entrar('admin', { largura, altura: 844, letra }));
       await q.evaluate(() => document.getElementById('eventos').click());
       await q.waitForSelector('#evLista li > .un');
