@@ -64,6 +64,10 @@ fi
 adb pull "$(adb shell pm path "$PACOTE" | head -n1 | tr -d '\r' | cut -d: -f2)" "$RUNNER_TEMP/instalado.apk" > /dev/null
 cmp "$RUNNER_TEMP/instalado.apk" "$NOVO" || erro 'O pacote instalado não é o candidato.'
 echo "versionCode $CODIGO, certificado $(certificado "$RUNNER_TEMP/instalado.apk")"
+# O Android ainda encerra o pacote antigo por alguns instantes depois de instalar ("pkg removed"), e abrir nessa hora
+# derruba o app. Uma pessoa só abre depois da tela de sucesso: aqui se espera o sistema ficar parado.
+timeout 90 adb shell am wait-for-broadcast-idle > /dev/null 2>&1 || true
+sleep 8
 adb shell am force-stop "$PACOTE"
 abrir
 condutor conferir "$VERSAO" || {
