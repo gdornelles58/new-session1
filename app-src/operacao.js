@@ -20,7 +20,9 @@ window.Operacao = (() => {
     }
   }
   if (medidor) new MutationObserver(vigiar).observe(document.body, { childList: true, subtree: true });
+  let vezPainel = 0; // cada janela pedida ou aberta: a resposta atrasada de uma anterior não abre por cima
   function abrir(titulo, html) {
+    vezPainel++;
     const refeito = el('painel').open && el('conteudo').contains(document.activeElement);
     el('titulo').textContent = titulo;
     el('conteudo').innerHTML = html;
@@ -761,13 +763,12 @@ window.Operacao = (() => {
     }
     // Abre na hora com o que está marcado e confere no servidor se algum pedido mudou depois.
     $('agrupar').onclick = async () => {
-      const lista = [...selecao.values()],
-        atual = estado();
+      const lista = [...selecao.values()];
       if (!lista.length) return;
       mostrarCompra(lista);
-      const titulo = $('titulo').textContent;
+      const esperado = pedirPainel();
       const { data, error, sumiram, mudaram } = await reler(lista);
-      if (estado() !== atual || !$('painel').open || $('titulo').textContent !== titulo) return;
+      if (!esperado() || !$('painel').open) return;
       if (error) return mostrarCompra(lista, 'Sem conexão para conferir se os pedidos mudaram depois de marcados.');
       if (!sumiram && !mudaram) return;
       if (!data.length) return abrir('Compra', '<div class="vazio"><b>Os pedidos marcados foram excluídos</b><p>Atualize a lista e marque de novo.</p></div>');
@@ -782,13 +783,20 @@ window.Operacao = (() => {
       ['vedacoes', 'Gaxetas e raspadores'],
       ['engates', 'Engates / Pinos'],
     ];
+    // Devolve se a janela ainda é esperada: mesma conta, mesma tela e nada mais aberto ou pedido desde então.
+    const pedirPainel = () => {
+      const atual = estado(),
+        vez = ++vezPainel;
+      return () => estado() === atual && vez === vezPainel && !$('v-pedidos')?.classList.contains('hide');
+    };
     async function abrirEstoque(aviso = '') {
-      const atual = estado();
+      const atual = estado(),
+        esperado = pedirPainel();
       const [a, b] = await Promise.all([
         sb.from('estoque').select('*').order('fornecedor').order('codigo'),
         sb.from('estoque_mangueiras').select('*').order('fornecedor').order('codigo'),
       ]);
-      if (estado() !== atual) return;
+      if (!esperado()) return;
       if (a.error) return Mov.aviso('Não foi possível carregar o estoque. Verifique a conexão.', 'err');
       const itens = [
         ...a.data,
@@ -935,7 +943,8 @@ window.Operacao = (() => {
     const umPedido = (id) => !navigator.onLine ? Promise.resolve({ error: true }) : Promise.race([sb.from('pedidos').select(COLUNAS).eq('id', id).maybeSingle(), new Promise((ok) => setTimeout(() => ok({ error: true }), 6000))]);
     const historico = (id) => sb.from('historico_pedido').select('*').eq('pedido', id).order('seq', { ascending: false }).limit(50);
     $('eventos').onclick = async () => {
-      const atual = estado();
+      const atual = estado(),
+        esperado = pedirPainel();
       let ultimo = null;
       const ler = () => {
         let q = sb.from('historico_pedido').select('*').order('seq', { ascending: false }).limit(50);
@@ -956,7 +965,7 @@ window.Operacao = (() => {
         Mov.ocupado(botao, true);
         const { data, error } = await ler();
         Mov.ocupado(botao, false);
-        if (estado() !== atual) return;
+        if (ultimo ? estado() !== atual || !botao.isConnected : !esperado()) return;
         if (error) return Mov.aviso('Não foi possível carregar o histórico. Verifique a conexão.', 'err');
         if (!ultimo) abrir('Histórico de alterações', data.length ? '<ul class="itens" id="evLista"></ul><button type="button" id="evMais">Ver mais antigas</button>' : '<div class="vazio"><b>Nenhuma alteração ainda</b></div>');
         if (!data.length) return ultimo && ($('evMais').hidden = true);
@@ -968,9 +977,9 @@ window.Operacao = (() => {
       mais($('eventos'));
     };
     $('qualidade').onclick = async () => {
-      const atual = estado();
+      const esperado = pedirPainel();
       const { data, error } = await sb.from('correcoes_leitura').select('*').order('seq', { ascending: false }).limit(50);
-      if (estado() !== atual) return;
+      if (!esperado()) return;
       let falhas = [];
       try {
         falhas = JSON.parse(localStorage.getItem('falhas') || '[]');

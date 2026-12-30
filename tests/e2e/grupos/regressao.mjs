@@ -210,6 +210,20 @@ export default {
     assert.match(await p.locator('#pdFicha [data-hist]').innerText(), /Ana Admin Teste/, 'e nunca fica em branco');
     assert.deepEqual(await lugar(), antes, 'a leitura fica no lugar');
   },
+  'janela atrasada não abre por cima da que veio depois': async (usar) => {
+    const p = await abrirAdmin(usar);
+    await p.route(/rest\/v1\/estoque\?/, async (r) => { const x = await r.fetch(); await pausa(1200); await r.fulfill({ response: x }).catch(() => {}); });
+    await p.evaluate(() => { document.getElementById('estoque').click(); document.getElementById('eventos').click(); });
+    await p.waitForSelector('#painel[open]');
+    await pausa(1600);
+    assert.match(await p.locator('#titulo').innerText(), /Histórico/, 'fica a última pedida');
+    await p.click('#fecharPainel');
+    await p.evaluate(() => document.getElementById('estoque').click());
+    await ir(p, 'mangueiras');
+    await pausa(1800);
+    assert.equal(await p.locator('#painel[open]').count(), 0, 'não abre em outra tela');
+    await p.unroute(/rest\/v1\/estoque\?/);
+  },
   'estoque: adiciona, muda, aponta reposição e remove': async (usar) => {
     const cod = 'E2E-' + Math.random().toString(36).slice(2, 8).toUpperCase(), p = await abrirAdmin(usar);
     await p.click('#estoque');
