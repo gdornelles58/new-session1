@@ -381,6 +381,8 @@ table.stack thead th { font-size: 13px; line-height: 18px; color: var(--mute); f
 .letra-grande .barra-sel .grupo select { flex: 1 1 100%; }
 .letra-grande #pillNav button { letter-spacing: -0.06em; }
 @media (max-width: 345px) { .letra-grande #pillNav button { font-size: 11px; } }
+/* teclado aberto: a barra do pedido deixa o pouco espaço para o campo */
+@media (max-width: 599px) and (max-height: 520px) { .letra-grande .barra-pedido { position: static; } }
 .letra-grande .campos.tres, .letra-grande .campos.dois { grid-template-columns: minmax(0, 1fr); }
 .letra-grande .pill { white-space: normal; }
 .letra-grande .eg-busca { flex-wrap: wrap; } .letra-grande .eg-busca .busca { flex: 1 1 100%; }

@@ -365,8 +365,9 @@ window.Mov = (() => {
     pilha.classList.remove('no-alto');
     const a = document.activeElement;
     if (!a || a === document.body || pilha.contains(a)) return;
-    const c = (a.closest('.campo, .qtd-step') || a).getBoundingClientRect();
-    if (c.height >= innerHeight / 2) return;
+    // Bloco do campo alto demais para a tela (letra grande, teclado aberto): o que importa é o próprio campo.
+    const c = [a.closest('.campo, .qtd-step') || a, a].map((e) => e.getBoundingClientRect()).find((r) => r.height < innerHeight * 0.4);
+    if (!c) return;
     const cobre = (acima, abaixo) => {
       const p = pilha.getBoundingClientRect();
       return c.right > p.left && c.left < p.right ? Math.max(0, Math.min(c.bottom + acima, p.bottom + abaixo) - Math.max(c.top, p.top)) : 0;

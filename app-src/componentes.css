@@ -63,7 +63,8 @@
 @media (max-width: 599px) { .campos.dois { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--e3); } .campo-caixa > select.un { padding: 0 26px 0 8px; background-position: right 8px center; } }
 /* Três colunas quando cabem; com a letra aumentada no aparelho, duas ou uma: a medida aparece inteira. */
 .campos.tres { grid-template-columns: repeat(auto-fit, minmax(max(8.5ch, (100% - 2 * var(--e3)) / 3 - 1px), 1fr)); gap: 0 var(--e3); }
-@media (max-width: 599px) { .campos.tres input { padding-inline: 7px; } } /* medida como 1250,505 inteira */
+/* medida como 1250,505 inteira: se as três não cabem lado a lado com ela, a altura desce */
+@media (max-width: 599px) { .campos.tres input { padding-inline: 6px; } .campos.tres { grid-template-columns: repeat(auto-fit, minmax(max(8ch + 20px, (100% - 2 * var(--e3)) / 3 - 1px), 1fr)); } }
 .campo { margin-top: var(--e4); }
 .campo.largo { grid-column: 1 / -1; }
 .campo > label { margin-bottom: 6px; }
@@ -515,7 +516,7 @@ body .avisos.no-alto { top: 16px; bottom: auto; }
 .aviso-flut.aberto { opacity: 1; translate: 0 0; }
 .aviso-flut.err { background: #7e1a14; }
 .aviso-flut.warn { background: #553b00; }
-.aviso-flut span { flex: 1; padding-block: 10px; overflow-wrap: anywhere; }
+.aviso-flut span { flex: 1; padding-block: 10px; overflow-wrap: anywhere; max-height: 40dvh; overflow-y: auto; }
 .aviso-flut button { min-width: 44px; padding: 0 10px; border: 0; background: none; color: inherit; }
 .aviso-flut button:hover { background: rgb(255 255 255 / 16%); }
 .aviso-flut button:focus-visible { outline-color: var(--ouro); outline-offset: -3px; }

@@ -225,9 +225,21 @@ export default {
       assert.ok((await transborda(adm)) <= 0, 'funcionários em ' + onde);
     }
   },
+  'medida de vedação com milésimos aparece inteira em celular estreito': async (usar) => {
+    for (const [largura, letra] of [[320, 100], [344, 100], [360, 100], [360, 115], [390, 115], [412, 130]]) {
+      const p = usar(await entrar('func.a', { largura, altura: 844, letra }));
+      await ir(p, 'vedacoes');
+      const campos = p.locator('#v-vedacoes .campos.tres input[inputmode=decimal]:visible');
+      const n = await campos.count();
+      assert.ok(n >= 3, 'interno, externo e altura à vista');
+      for (let i = 0; i < n; i++) await campos.nth(i).fill('1250,505');
+      const cortados = await campos.evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => `${e.name} ${e.scrollWidth}/${e.clientWidth}`));
+      assert.deepEqual(cortados, [], `${largura} px com letra a ${letra}%`);
+    }
+  },
   'aviso longo com o teclado aberto não tapa o campo em uso': async (usar) => {
-    for (const [largura, altura] of [[320, 400], [320, 460], [360, 430], [390, 420], [360, 500]]) {
-      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+    for (const [largura, altura, letra] of [[320, 400], [320, 460], [360, 430], [390, 420], [360, 500], [360, 430, 160], [390, 460, 200]]) {
+      const p = usar(await entrar('func.a', { largura, altura: 844, letra }));
       await ir(p, 'mangueiras');
       await p.locator('label:has(#mg-forma-montada)').click();
       for (const [id, v] of [['ref', 'R2AT-08'], ['bitola', '1/2'], ['comp', '1,5'], ['lado-a', 'FB90 08-08'], ['lado-b', 'FB90 08-08']]) await p.fill('#mg-' + id, v);
@@ -240,7 +252,7 @@ export default {
         const a = document.activeElement, c = a.getBoundingClientRect(), v = document.querySelector('.aviso-flut.aberto')?.getBoundingClientRect();
         return { campo: a.id, cobre: v ? Math.round(Math.min(c.bottom, v.bottom) - Math.max(c.top, v.top)) : 0, naTela: c.top >= 0 && c.bottom <= innerHeight };
       });
-      assert.ok(r.campo.startsWith('mg-') && r.cobre <= 0 && r.naTela, `${largura}x${altura}: ${JSON.stringify(r)}`);
+      assert.ok(r.campo.startsWith('mg-') && r.cobre <= 0 && r.naTela, `${largura}x${altura} letra ${letra || 100}%: ${JSON.stringify(r)}`);
     }
   },
   'letra grande: desenho do raspador e datas do histórico continuam legíveis': async (usar) => {
