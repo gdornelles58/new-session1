@@ -113,13 +113,15 @@ jobs:
           path: saida
 
   android:
-    name: Android (${{ matrix.modo }})
+    name: Android (${{ matrix.modo }}, ${{ matrix.vez }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         modo: [por-cima, pelo-app]
+        vez: [1, 2, 3, 4, 5]
+        exclude: [{ modo: por-cima, vez: 3 }, { modo: por-cima, vez: 4 }, { modo: por-cima, vez: 5 }]
     env:
       MODO: ${{ matrix.modo }}
     steps:
@@ -167,5 +169,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-${{ matrix.modo }}
+          name: android-${{ matrix.modo }}-${{ matrix.vez }}
           path: saida

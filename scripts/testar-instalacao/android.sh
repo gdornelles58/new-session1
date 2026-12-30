@@ -66,4 +66,14 @@ cmp "$RUNNER_TEMP/instalado.apk" "$NOVO" || erro 'O pacote instalado não é o c
 echo "versionCode $CODIGO, certificado $(certificado "$RUNNER_TEMP/instalado.apk")"
 adb shell am force-stop "$PACOTE"
 abrir
-condutor conferir "$VERSAO"
+condutor conferir "$VERSAO" || {
+  echo '--- por que não abriu ---'
+  echo "pid $(adb shell pidof "$PACOTE")"; adb forward --list; adb shell cat /proc/net/unix | grep webview_devtools || true
+  curl -s -m 10 "http://127.0.0.1:$PORTA/json" | cut -c1-900 || true
+  adb shell dumpsys activity activities | grep -E 'topResumed|mFocusedApp|dorneles' | cut -c1-200 | head -n 12
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mAwake|ANR' | head
+  adb logcat -d | grep -E "dorneles|chromium|Capacitor|AndroidRuntime|ANR in|WebView|lowmemory|am_kill" | cut -c1-260 | tail -n 90
+  adb shell am force-stop "$PACOTE"; abrir
+  condutor conferir "$VERSAO" && echo 'SEGUNDA ABERTURA: funcionou' || echo 'SEGUNDA ABERTURA: falhou também'
+  exit 1
+}
