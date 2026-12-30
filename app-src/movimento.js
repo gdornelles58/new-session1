@@ -310,7 +310,7 @@ window.Mov = (() => {
     el._usado = usado?.find((a) => a._usado)?._usado || (usado?.includes(pilha) ? null : usado);
     void el.offsetWidth;
     el.classList.add('aberto');
-    descobrir = null;
+    prazo = Date.now() + 700;
     desviar();
     // A barra de baixo pode aparecer ou sumir (teclado do celular) e empurrar o aviso sem haver rolagem.
     vigia ||= setInterval(() => (pilha.children.length ? desviarJa() : (vigia = clearInterval(vigia))), 250);
@@ -358,35 +358,37 @@ window.Mov = (() => {
   }
 
   // O aviso nunca cobre o campo ou o botão em uso: se cobriria, vai para o alto da tela.
-  // Se não há lugar livre (tela baixa, aviso longo), fica onde cobre menos e a página rola uma vez até o campo aparecer.
-  let descobrir = null;
+  // Se não há lugar livre (tela baixa, aviso longo), fica onde sobra mais espaço e a página rola até o campo
+  // aparecer na faixa livre: entre o aviso e as barras de baixo, ou entre o alto da tela e o aviso.
+  let prazo = 0; // só logo depois do aviso ou do foco: passado isso, a rolagem é da pessoa
   function desviar() {
     if (!pilha?.children.length) return;
     pilha.classList.remove('no-alto');
     const a = document.activeElement;
     if (!a || a === document.body || pilha.contains(a)) return;
-    // Bloco do campo alto demais para a tela (letra grande, teclado aberto): o que importa é o próprio campo.
-    const c = [a.closest('.campo, .qtd-step') || a, a].map((e) => e.getBoundingClientRect()).find((r) => r.height < innerHeight * 0.4);
-    if (!c) return;
-    const cobre = (acima, abaixo) => {
-      const p = pilha.getBoundingClientRect();
-      return c.right > p.left && c.left < p.right ? Math.max(0, Math.min(c.bottom + acima, p.bottom + abaixo) - Math.max(c.top, p.top)) : 0;
-    };
-    const embaixo = cobre(24, 12);
-    if (!embaixo) return;
+    const blocos = [a.closest('.campo, .qtd-step') || a, a].map((e) => e.getBoundingClientRect()),
+      c = blocos[0].height < innerHeight * 0.4 ? blocos[0] : blocos[1];
+    if (c.height >= innerHeight / 2) return;
+    const bate = (p, acima, abaixo) => c.bottom > p.top - acima && c.top < p.bottom + abaixo && c.right > p.left && c.left < p.right;
+    const baixo = pilha.getBoundingClientRect();
+    if (!bate(baixo, 24, 12)) return;
     pilha.classList.add('no-alto');
-    const emcima = cobre(0, 0);
-    if (emcima > embaixo) pilha.classList.remove('no-alto');
-    if (!emcima || descobrir === a) return;
-    descobrir = a; // uma vez por campo: depois a rolagem é da pessoa
-    const p = pilha.getBoundingClientRect(), alto = emcima <= embaixo;
-    scrollBy({ top: alto ? c.top - p.bottom - 8 : c.bottom - p.top + 8, behavior: 'instant' });
+    const alto = pilha.getBoundingClientRect();
+    if (!bate(alto, 0, 0)) return;
+    const fundo = Math.min(innerHeight, ...[...document.querySelectorAll('.barra-pedido, .barra-sel, #pill')].filter((b) => !b.contains(a) && b.offsetHeight && getComputedStyle(b).position === 'fixed').map((b) => b.getBoundingClientRect().top)),
+      emCima = fundo - alto.bottom < baixo.top; // sobra mais espaço acima do aviso, com ele embaixo
+    if (emCima) pilha.classList.remove('no-alto');
+    if (Date.now() > prazo) return;
+    const [de, ate] = emCima ? [8, baixo.top - 8] : [alto.bottom + 8, fundo - 8],
+      r = blocos.find((b) => b.height <= ate - de) || blocos[1],
+      passo = r.top < de || r.height > ate - de ? r.top - de : r.bottom > ate ? r.bottom - ate : 0;
+    if (passo) scrollBy({ top: passo, behavior: 'instant' });
   }
   let desvio = 0, vigia;
   const desviarJa = () => {
     if (window.requestAnimationFrame && pilha?.children.length && !desvio) desvio = requestAnimationFrame(() => ((desvio = 0), desviar()));
   };
-  document.addEventListener('focusin', desviarJa);
+  document.addEventListener('focusin', () => ((prazo = Date.now() + 700), desviarJa()));
   document.addEventListener('scroll', desviarJa, { passive: true, capture: true });
   addEventListener('resize', desviarJa);
 

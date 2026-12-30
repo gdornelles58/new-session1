@@ -61,7 +61,7 @@
 /* ---------- elementos ---------- */
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
 [hidden], .hide { display: none !important; }
-html { -webkit-text-size-adjust: 100%; scroll-padding: 16px 0 150px; }
+html { -webkit-text-size-adjust: 100%; scroll-padding: 16px 0 max(150px, calc(var(--pillH, 0px) + var(--barraReal, 0px) + 16px)); }
 @media (min-width: 900px) { html { scroll-padding-bottom: 24px; } }
 body { margin: 0; background: var(--card); color: var(--ink); font: 400 16px/1.5 var(--sans); font-variant-numeric: tabular-nums; overflow-x: clip; }
 h1, h2, h3 { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
@@ -238,7 +238,7 @@ body:has(#pillNav > button:only-of-type) #pill { display: none; }
   #pillNav .mov-marca { background: var(--accSoft); }
   .nav-longo { display: none; }
   .nav-curto { display: inline; }
-  body:has(section:not(.hide) > .bancada .bancada-pedido :is(li, tr), section:not(.hide) > .bancada .barra-add:not([hidden])) { --barraH: 65px; }
+  body:has(section:not(.hide) > .bancada .bancada-pedido :is(li, tr), section:not(.hide) > .bancada .barra-add:not([hidden])) { --barraH: max(65px, var(--barraReal, 0px)); }
   main { margin: 0; padding-bottom: calc(var(--menuH) + var(--barraH)); }
   main > section { padding: 16px 16px 32px; }
   #rede.calma { position: absolute; left: auto; right: 64px; top: calc(17px + env(safe-area-inset-top)); bottom: auto; width: auto; }

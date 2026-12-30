@@ -181,7 +181,34 @@
   document.addEventListener('focusout', () => setTimeout(teclado, 50));
 
   // Com a letra do aparelho muito grande a barra de baixo cresce: o resto da tela acompanha a altura real dela.
-  if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--pillH', $('pill').offsetHeight + 'px')).observe($('pill'));
+  // Vale para o menu e para a barra do pedido; o que ficaria atrás delas rola para a parte visível.
+  const medirBarras = () => {
+    const raiz = document.documentElement.style,
+      barra = [...document.querySelectorAll('.barra-pedido')].find((b) => b.offsetHeight && getComputedStyle(b).position === 'fixed');
+    raiz.setProperty('--pillH', $('pill').offsetHeight + 'px');
+    raiz.setProperty('--barraReal', (barra?.offsetHeight || 0) + 'px');
+    mostrarCampo(barra);
+  };
+  // A barra está por cima do campo em uso (cresceu, ou o toque foi em um campo meio coberto): ele sobe só o necessário.
+  const mostrarCampo = (barra = [...document.querySelectorAll('.barra-pedido')].find((b) => b.offsetHeight && getComputedStyle(b).position === 'fixed')) => {
+    const a = document.activeElement;
+    if (!barra || barra.contains(a) || !a?.matches('input, textarea, select')) return;
+    const c = a.getBoundingClientRect(), topo = barra.getBoundingClientRect().top;
+    if (c.top < innerHeight && c.bottom > topo && c.height < topo) scrollBy({ top: c.bottom - topo + 8, behavior: 'instant' });
+  };
+  if (window.ResizeObserver) {
+    const barras = new ResizeObserver(medirBarras);
+    barras.observe($('pill'));
+    // Cada tela monta a sua barra depois do menu.
+    const vistas = new Set();
+    const achar = () => {
+      for (const b of document.querySelectorAll('.barra-pedido')) if (!vistas.has(b)) vistas.add(b), barras.observe(b);
+    };
+    achar();
+    new MutationObserver(achar).observe(document.body, { childList: true, subtree: true });
+    addEventListener('resize', medirBarras);
+    for (const ev of ['focusin', 'input']) document.addEventListener(ev, () => requestAnimationFrame(() => mostrarCampo()));
+  }
 
   // Régua de letra: um texto de verdade a 100 px, comparado com a mesma letra medida fora da página. O Android aumenta só o
   // texto: medida em `em` ou `px` não muda. Letra bem maior, ou aumentada em tela estreita, passa as fichas para uma coluna (.letra-grande).

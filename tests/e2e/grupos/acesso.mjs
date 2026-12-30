@@ -238,21 +238,34 @@ export default {
     }
   },
   'aviso longo com o teclado aberto não tapa o campo em uso': async (usar) => {
-    for (const [largura, altura, letra] of [[320, 400], [320, 460], [360, 430], [390, 420], [360, 500], [360, 430, 160], [390, 460, 200]]) {
+    for (const [largura, altura, letra] of [[320, 400], [320, 460], [360, 430], [390, 420], [360, 500], [360, 430, 160], [390, 460, 200], [390, 844, 200], [360, 640, 200], [360, 800, 180], [412, 500, 180], [390, 500, 150], [320, 500, 130]]) {
       const p = usar(await entrar('func.a', { largura, altura: 844, letra }));
       await ir(p, 'mangueiras');
       await p.locator('label:has(#mg-forma-montada)').click();
       for (const [id, v] of [['ref', 'R2AT-08'], ['bitola', '1/2'], ['comp', '1,5'], ['lado-a', 'FB90 08-08'], ['lado-b', 'FB90 08-08']]) await p.fill('#mg-' + id, v);
       await p.setViewportSize({ width: largura, height: altura });
-      await p.focus('#mg-lado-b');
+      // O aparelho rola até o campo em uso quando o teclado abre; a barra não pode ficar por cima dele.
+      await p.locator('#mg-lado-b').evaluate((e) => (e.focus(), e.scrollIntoView({ block: 'nearest' })));
+      await pausa(200);
+      assert.ok(await p.evaluate(() => { const a = document.activeElement, c = a.getBoundingClientRect(); return document.elementFromPoint(c.left + 12, c.bottom - 4) === a; }), `${largura}x${altura} letra ${letra || 100}%: a barra que cresce não cobre o campo`);
       await p.keyboard.press('Enter');
       await p.waitForSelector('.aviso-flut.aberto');
       await pausa(700);
-      const r = await p.evaluate(() => {
-        const a = document.activeElement, c = a.getBoundingClientRect(), v = document.querySelector('.aviso-flut.aberto')?.getBoundingClientRect();
-        return { campo: a.id, cobre: v ? Math.round(Math.min(c.bottom, v.bottom) - Math.max(c.top, v.top)) : 0, naTela: c.top >= 0 && c.bottom <= innerHeight };
+      // O campo em uso fica inteiro à vista: com o aviso aberto, depois que ele fecha e ao digitar.
+      const visto = () => p.evaluate(() => {
+        const a = document.activeElement, c = a.getBoundingClientRect();
+        const y = [c.top + 4, c.top + c.height / 2, c.bottom - 4].map((y) => document.elementFromPoint(c.left + 12, y));
+        return { campo: a.id, livres: y.filter((e) => a === e || a.parentElement.contains(e)).length };
       });
-      assert.ok(r.campo.startsWith('mg-') && r.cobre <= 0 && r.naTela, `${largura}x${altura} letra ${letra || 100}%: ${JSON.stringify(r)}`);
+      const certo = { campo: 'mg-comp', livres: 3 }, onde = `${largura}x${altura} letra ${letra || 100}%: `;
+      assert.deepEqual(await visto(), certo, onde + 'com o aviso');
+      await p.evaluate(() => document.querySelector('.aviso-flut.aberto [data-fechar]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      await p.waitForFunction(() => !document.querySelector('.aviso-flut'));
+      if (await p.evaluate(() => document.activeElement.id !== 'mg-comp')) await p.focus('#mg-comp');
+      assert.deepEqual(await visto(), certo, onde + 'depois que o aviso fecha');
+      await p.keyboard.type('2,5');
+      await pausa(150);
+      assert.deepEqual(await visto(), certo, onde + 'ao digitar');
     }
   },
   'letra grande: desenho do raspador e datas do histórico continuam legíveis': async (usar) => {
