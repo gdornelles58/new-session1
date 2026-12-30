@@ -12,12 +12,20 @@ const SENHA = 'Teste@12345';
 let navegador;
 
 // Uma instância do navegador para tudo; cada teste ganha um contexto limpo (outro "aparelho").
-export async function aparelho({ largura = 1280, altura = 800, tema = 'light', movimento = 'reduce', guardado, ...resto } = {}) {
+export async function aparelho({ largura = 1280, altura = 800, tema = 'light', movimento = 'reduce', guardado, letra, ...resto } = {}) {
   navegador ??= await chromium.launch();
   const c = await navegador.newContext({
     viewport: { width: largura, height: altura }, colorScheme: tema, reducedMotion: movimento, hasTouch: largura < 700,
-    locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', permissions: ['clipboard-read', 'clipboard-write'], storageState: guardado, ...resto,
+    locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', permissions: ['clipboard-read', 'clipboard-write'], storageState: guardado, ...(letra && { isMobile: true }), ...resto,
   });
+  // Letra do aparelho, em %: o ajuste do Chromium móvel aumenta o texto no mesmo ponto que a letra do Android, sem mexer em `em`
+  // nem em `px`. Mudar font-size elemento por elemento parece igual, mas engana a régua do app.
+  if (letra) await c.addInitScript((z) => {
+    const s = document.createElement('style');
+    s.textContent = `html, html * { -webkit-text-size-adjust: ${z}% !important; text-size-adjust: ${z}% !important; }`;
+    const por = () => (document.documentElement ? document.documentElement.append(s) : setTimeout(por, 0));
+    por();
+  }, letra);
   const p = await c.newPage();
   p.erros = [];
   p.on('pageerror', (e) => p.erros.push(e.message));

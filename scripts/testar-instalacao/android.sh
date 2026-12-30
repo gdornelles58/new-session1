@@ -83,3 +83,19 @@ condutor conferir "$VERSAO" || {
   condutor conferir "$VERSAO" && echo 'SEGUNDA ABERTURA: funcionou' || echo 'SEGUNDA ABERTURA: falhou também'
   exit 1
 }
+
+# A letra e a largura são as do sistema, como a pessoa escolhe em Configurações. Largura em dp: a da tela e a de um celular estreito.
+if [ "$MODO" = por-cima ]; then
+  for largura in inteira 320; do
+    [ "$largura" = inteira ] || adb shell wm density $((1080 * 160 / largura))
+    for letra in 1.0 1.15 1.3 1.5 2.0; do
+      adb shell settings put system font_scale "$letra"
+      sleep 2
+      adb shell am force-stop "$PACOTE"
+      abrir
+      condutor letra "$(awk "BEGIN { print $letra * 100 }")"
+      [ "$letra" != 2.0 ] || { mkdir -p saida; adb exec-out screencap -p > "saida/letra-200-$largura.png"; }
+    done
+  done
+  adb shell settings put system font_scale 1.0; adb shell wm density reset
+fi

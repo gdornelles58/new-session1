@@ -63,6 +63,7 @@
 @media (max-width: 599px) { .campos.dois { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--e3); } .campo-caixa > select.un { padding: 0 26px 0 8px; background-position: right 8px center; } }
 /* Três colunas quando cabem; com a letra aumentada no aparelho, duas ou uma: a medida aparece inteira. */
 .campos.tres { grid-template-columns: repeat(auto-fit, minmax(max(8.5ch, (100% - 2 * var(--e3)) / 3 - 1px), 1fr)); gap: 0 var(--e3); }
+@media (max-width: 599px) { .campos.tres input { padding-inline: 7px; } } /* medida como 1250,505 inteira */
 .campo { margin-top: var(--e4); }
 .campo.largo { grid-column: 1 / -1; }
 .campo > label { margin-bottom: 6px; }
@@ -101,7 +102,7 @@ fieldset.seletor label { min-width: min-content; }
 .seletor.compacto label { flex: 0 1 auto; }
 .seletor label > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .seletor label > span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; padding: 6px 12px; border-radius: 9px; text-align: center; font-size: 16px; line-height: 22px; }
-.seletor.compacto label > span { min-height: 44px; font-size: 15px; line-height: 20px; padding-inline: 14px; }
+.seletor.compacto label > span { min-width: 44px; min-height: 44px; font-size: 15px; line-height: 20px; padding-inline: 14px; }
 .seletor label small { color: var(--mute); font-weight: 400; font-size: 13px; line-height: 18px; }
 .seletor label:has(input:checked) { color: var(--accTexto); font-weight: 640; }
 .seletor label:has(input:focus-visible) > span { outline: 3px solid var(--acc); outline-offset: 1px; }

@@ -183,14 +183,23 @@
   // Com a letra do aparelho muito grande a barra de baixo cresce: o resto da tela acompanha a altura real dela.
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--pillH', $('pill').offsetHeight + 'px')).observe($('pill'));
 
-  // Régua de letra: 100 px no CSS. Se o aparelho desenha bem maior que isso, as fichas passam para uma coluna (.letra-grande).
+  // Régua de letra: um texto de verdade a 100 px, comparado com a mesma letra medida fora da página. O Android aumenta só o
+  // texto: medida em `em` ou `px` não muda. Letra bem maior, ou aumentada em tela estreita, passa as fichas para uma coluna (.letra-grande).
   const regua = document.createElement('span');
   regua.className = 'regua-letra';
   regua.setAttribute('aria-hidden', 'true');
+  regua.textContent = 'mm';
   document.body.append(regua);
-  const medirLetra = () => document.documentElement.classList.toggle('letra-grande', regua.offsetHeight > 135);
+  const folha = document.createElement('canvas').getContext?.('2d');
+  if (folha) folha.font = '400 100px monospace';
+  const normal = folha?.measureText('mm').width || Infinity;
+  const medirLetra = () => {
+    const vezes = regua.offsetWidth / normal;
+    document.documentElement.classList.toggle('letra-grande', vezes > 1.35 || (vezes > 1.05 && innerWidth / vezes < 305));
+  };
   medirLetra();
   if (window.ResizeObserver) new ResizeObserver(medirLetra).observe(regua);
+  addEventListener('resize', medirLetra);
 
   window.Nav = { render, tela };
 })();

@@ -140,15 +140,10 @@ export default {
   },
   'letra do aparelho a 200%: a barra de baixo mostra os nomes inteiros e não cobre a de pedido': async (usar) => {
     for (const largura of [390, 320]) {
-      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+      const p = usar(await entrar('func.a', { largura, altura: 844, letra: 200 }));
       await ir(p, 'term');
       await p.fill('#buscaTerm', 'FJ 06-06');
       await p.locator('#v-term button:visible', { hasText: 'Adicionar' }).first().click();
-      await pausa(300);
-      await p.evaluate(() => {
-        const alvos = [...document.querySelectorAll('#pillNav *, .barra-pedido *')].map((e) => [e, getComputedStyle(e)]).map(([e, c]) => [e, parseFloat(c.fontSize) * 2, parseFloat(c.lineHeight) * 2]);
-        for (const [e, f, l] of alvos) { e.style.fontSize = f + 'px'; if (l) e.style.lineHeight = l + 'px'; }
-      });
       await pausa(300);
       const r = await p.evaluate(() => {
         const c = (e) => e.getBoundingClientRect(), barra = c(document.querySelector('#v-term .barra-pedido')), pill = c(document.getElementById('pill'));
@@ -162,13 +157,9 @@ export default {
   },
   'letra do aparelho a 200%: fichas de mangueira e gaxeta sem texto cortado nem rolagem lateral': async (usar) => {
     for (const largura of [390, 320]) {
-      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+      const p = usar(await entrar('func.a', { largura, altura: 844, letra: 200 }));
       for (const k of ['mangueiras', 'vedacoes']) {
         await ir(p, k);
-        await p.evaluate((k) => {
-          const alvos = [...document.querySelectorAll(`#v-${k} *`)].map((e) => [e, getComputedStyle(e)]).map(([e, c]) => [e, parseFloat(c.fontSize) * 2, parseFloat(c.lineHeight) * 2]);
-          for (const [e, f, l] of alvos) { e.style.fontSize = f + 'px'; if (l) e.style.lineHeight = l + 'px'; }
-        }, k);
         await pausa(300);
         const n = await transborda(p);
         assert.ok(n <= 0, `${k} em ${largura}: ${n} px a mais`);
@@ -185,18 +176,7 @@ export default {
       }
     }
   },
-  'letra do aparelho a 200%: código, quantidade e data inteiros, sem rolagem lateral': async (usar) => {
-    const dobrar = async (p) => {
-      await p.addStyleTag({ content: '*{transition:none!important}' }).catch(() => {});
-      await p.evaluate(() => {
-        // Volta ao tamanho do CSS antes de dobrar: a tela pode ter sido refeita desde a última vez.
-        const todos = [...document.querySelectorAll('body, body *')].filter((e) => e.style);
-        for (const e of todos) if ('dobro' in e.dataset) { e.style.fontSize = ''; e.style.lineHeight = ''; }
-        const alvos = todos.map((e) => [e, getComputedStyle(e)]).map(([e, c]) => [e, parseFloat(c.fontSize) * 2, parseFloat(c.lineHeight) * 2]);
-        for (const [e, f, l] of alvos) { e.style.fontSize = f + 'px'; if (l) e.style.lineHeight = l + 'px'; e.dataset.dobro = ''; }
-      });
-      await pausa(300);
-    };
+  'letra grande do aparelho: código, quantidade e data inteiros, sem rolagem lateral': async (usar) => {
     // Texto que passa da própria caixa ou do pai que corta: foi assim que "1200" virou "120".
     const cortados = (p, onde) => p.evaluate((onde) => {
       const fora = [], g = document.createRange();
@@ -210,42 +190,39 @@ export default {
     }, onde);
     const m = marca();
     semear(m, [{ ...item[0], qtd: 1200 }]);
-    for (const largura of [390, 320]) {
-      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+    for (const [largura, letra] of [[390, 200], [320, 200], [360, 150], [320, 115]]) {
+      const onde = `${largura} px com letra a ${letra}%`;
+      const p = usar(await entrar('func.a', { largura, altura: 844, letra }));
+      assert.deepEqual(await p.evaluate(() => [parseFloat(getComputedStyle(document.body).fontSize) / 16, document.documentElement.classList.contains('letra-grande')]), [letra / 100, true], 'letra ligada em ' + onde);
       await ir(p, 'term');
       await p.fill('#buscaTerm', 'FJ 04-04');
       await p.locator('#v-term .resultado button:visible', { hasText: 'Adicionar' }).first().click();
       await p.locator('#v-term .qtd-step input:visible').first().fill('99999');
-      await dobrar(p);
-      assert.deepEqual(await cortados(p, '#v-term .qtd-step input'), [], 'quantidade em ' + largura);
+      assert.deepEqual(await cortados(p, '#v-term .qtd-step input'), [], 'quantidade em ' + onde);
       await ir(p, 'engates');
       await p.locator('#egBusca').fill('001041');
       await pausa(500);
-      await dobrar(p);
-      assert.deepEqual(await cortados(p, '#v-engates .eg-cods b'), [], 'código do engate em ' + largura);
-      assert.ok((await transborda(p)) <= 0, 'engates em ' + largura);
+      assert.deepEqual(await cortados(p, '#v-engates .eg-cods b'), [], 'código do engate em ' + onde);
+      assert.ok((await transborda(p)) <= 0, 'engates em ' + onde);
       await ir(p, 'vedacoes');
       await p.locator('#v-vedacoes label:has([name=perfil_gaxeta][value=u])').click();
-      await dobrar(p);
-      await p.fill('#vd_di', '50'); // o desenho se ajusta com a letra já grande
+      await p.fill('#vd_di', '50');
       const riscados = await p.evaluate(() => {
         const svg = document.querySelector('#v-vedacoes [data-desenho] svg'), q = svg.getBoundingClientRect(), r = [...svg.querySelectorAll('path')].map((e) => e.getBoundingClientRect());
         const alto = Math.min(...r.map((x) => x.top)), baixo = Math.max(...r.map((x) => x.bottom));
         return [...svg.querySelectorAll('.c-cota text[text-anchor="middle"]')].filter((t) => { const c = t.getBoundingClientRect(); return (c.bottom > alto + 1 && c.top < baixo - 1) || c.top < q.top - 1 || c.bottom > q.bottom + 1; }).map((t) => t.textContent);
       });
-      assert.deepEqual(riscados, [], 'linhas do desenho sobre os nomes em ' + largura);
-      const adm = usar(await entrar('admin', { largura, altura: 844 }));
-      await dobrar(adm);
-      assert.ok((await transborda(adm)) <= 0, 'pedidos em ' + largura);
-      const juntos = await adm.evaluate(() => [...document.querySelectorAll('#pdLista .mesa-abrir')].slice(0, 5).some((b) => {
+      assert.deepEqual(riscados, [], 'linhas do desenho sobre os nomes em ' + onde);
+      const adm = usar(await entrar('admin', { largura, altura: 844, letra }));
+      assert.ok((await transborda(adm)) <= 0, 'pedidos em ' + onde);
+      const juntos = await adm.evaluate(() => [...document.querySelectorAll('#pdLista .mesa-abrir')].some((b) => {
         const r = [...b.querySelectorAll('.mesa-num, .mesa-quem, .mesa-etapa, .mesa-quando')].map((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); });
         return r.some((x, i) => r.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1));
       }));
-      assert.equal(juntos, false, 'número, pessoa, etapa e data sobrepostos em ' + largura);
+      assert.equal(juntos, false, 'número, pessoa, etapa e data sobrepostos em ' + onde);
       await ir(adm, 'admin');
       await pausa(500);
-      await dobrar(adm);
-      assert.ok((await transborda(adm)) <= 0, 'funcionários em ' + largura);
+      assert.ok((await transborda(adm)) <= 0, 'funcionários em ' + onde);
     }
   },
   'aviso não cobre o botão em uso quando a barra de baixo reaparece': async (usar) => {

@@ -369,7 +369,7 @@ table.stack thead th { font-size: 13px; line-height: 18px; color: var(--mute); f
 
 /* ---------- letra do aparelho bem maior que o normal (classe posta por nav.js) ----------
    Código, quantidade e data inteiros valem mais que o lugar ao lado: o que não cabe desce. */
-.regua-letra { position: absolute; top: 0; left: 0; width: 1em; height: 1em; font-size: 100px; line-height: 1; contain: layout style paint; visibility: hidden; pointer-events: none; }
+.regua-letra { position: fixed; top: 0; left: 0; font: 400 100px monospace; white-space: nowrap; letter-spacing: 0; visibility: hidden; pointer-events: none; }
 .letra-grande :is(.acoes, .row, .ficha-acoes, .tabs, .paginas, #pdPag, #homePag, .painel-topo, .painel-acoes, .barra-sel .grupo, .mesa-etapa, .conta-bloco > div) { flex-wrap: wrap; }
 .letra-grande :is(.acoes, .row, .ficha-acoes, .tabs, .paginas, #pdPag, #homePag, .painel-acoes) > :is(button, a, details, label) { min-width: min-content; max-width: 100%; }
 .letra-grande .mesa-abrir { grid-template-columns: minmax(0, 1fr); }
@@ -380,6 +380,7 @@ table.stack thead th { font-size: 13px; line-height: 18px; color: var(--mute); f
 .letra-grande .painel-topo h2 { flex: 1 1 100%; }
 .letra-grande .barra-sel .grupo select { flex: 1 1 100%; }
 .letra-grande #pillNav button { letter-spacing: -0.06em; }
+@media (max-width: 345px) { .letra-grande #pillNav button { font-size: 11px; } }
 .letra-grande .campos.tres, .letra-grande .campos.dois { grid-template-columns: minmax(0, 1fr); }
 .letra-grande .pill { white-space: normal; }
 .letra-grande .eg-busca { flex-wrap: wrap; } .letra-grande .eg-busca .busca { flex: 1 1 100%; }
