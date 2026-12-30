@@ -224,6 +224,16 @@ export default {
       await dobrar(p);
       assert.deepEqual(await cortados(p, '#v-engates .eg-cods b'), [], 'código do engate em ' + largura);
       assert.ok((await transborda(p)) <= 0, 'engates em ' + largura);
+      await ir(p, 'vedacoes');
+      await p.locator('#v-vedacoes label:has([name=perfil_gaxeta][value=u])').click();
+      await dobrar(p);
+      await p.fill('#vd_di', '50'); // o desenho se ajusta com a letra já grande
+      const riscados = await p.evaluate(() => {
+        const svg = document.querySelector('#v-vedacoes [data-desenho] svg'), q = svg.getBoundingClientRect(), r = [...svg.querySelectorAll('path')].map((e) => e.getBoundingClientRect());
+        const alto = Math.min(...r.map((x) => x.top)), baixo = Math.max(...r.map((x) => x.bottom));
+        return [...svg.querySelectorAll('.c-cota text[text-anchor="middle"]')].filter((t) => { const c = t.getBoundingClientRect(); return (c.bottom > alto + 1 && c.top < baixo - 1) || c.top < q.top - 1 || c.bottom > q.bottom + 1; }).map((t) => t.textContent);
+      });
+      assert.deepEqual(riscados, [], 'linhas do desenho sobre os nomes em ' + largura);
       const adm = usar(await entrar('admin', { largura, altura: 844 }));
       await dobrar(adm);
       assert.ok((await transborda(adm)) <= 0, 'pedidos em ' + largura);

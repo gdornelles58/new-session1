@@ -67,8 +67,24 @@ window.Vedacoes = (A) => {
   const noPistao = (e) => e.tipo === 'gaxeta' && (e.aplicacao === 'pistao' || (e.perfil === 'compacta' && e.aplicacao !== 'haste'));
   const semLugar = (e) => e.tipo === 'gaxeta' && !e.aplicacao && e.perfil !== 'compacta';
 
+  // Com a letra do aparelho no dobro, os nomes no meio do desenho saem para cima ou para baixo da peça: as linhas não os cortam.
+  function afastar(svg) {
+    const meio = [...svg.querySelectorAll('.c-cota text[text-anchor="middle"]')];
+    for (const t of meio) t.setAttribute('y', (t.dataset.y ||= t.getAttribute('y')));
+    if (!document.documentElement.classList.contains('letra-grande')) return;
+    const riscos = [...svg.querySelectorAll('path')].map((p) => p.getBBox());
+    let alto = Math.min(...riscos.map((r) => r.y)) - 6, baixo = Math.max(...riscos.map((r) => r.y + r.height)) + 6;
+    const centro = (alto + baixo) / 2;
+    for (const [t, c] of meio.map((t) => [t, t.getBBox()]).sort((a, b) => a[1].y - b[1].y)) {
+      const cima = c.y + c.height / 2 < centro, dy = cima ? alto - c.y - c.height : baixo - c.y;
+      t.setAttribute('y', Math.round(+t.dataset.y + dy));
+      if (cima) alto -= c.height;
+      else baixo += c.height;
+    }
+  }
   // Letra grande do aparelho também aumenta o nome das cotas: o quadro cresce até caber tudo, sem cortar palavra.
   function enquadrar(svg) {
+    if (svg?.getBBox) afastar(svg);
     const b = svg?.getBBox?.();
     if (!b?.width) return;
     const x = Math.min(-18, b.x - 4), y = Math.min(42, b.y - 4);
