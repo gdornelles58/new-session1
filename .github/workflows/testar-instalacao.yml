@@ -119,9 +119,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modo: [por-cima, pelo-app]
-        vez: [1, 2, 3, 4, 5]
-        exclude: [{ modo: por-cima, vez: 3 }, { modo: por-cima, vez: 4 }, { modo: por-cima, vez: 5 }]
+        modo: [pelo-app]
+        vez: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       MODO: ${{ matrix.modo }}
     steps:
