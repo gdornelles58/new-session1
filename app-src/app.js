@@ -131,19 +131,18 @@ function touch() {
 function esquecerEnvios(menos) {
   try { for (const k of Object.keys(localStorage)) if (/^dorneles:.+:recebidos$/.test(k) && !(menos && k.includes(menos))) localStorage.removeItem(k); } catch {}
 }
-/* Conta que não entra neste aparelho há 30 dias (removida ou de quem saiu da empresa): sai o que é dela.
-   Só fica a fila com pedido ainda não enviado, que nunca some sem a pessoa mandar ou descartar. */
+/* Conta que não entra neste aparelho há 30 dias (removida ou de quem saiu da empresa): saem rascunhos, favoritos e
+   ajustes dela, que são as chaves dorneles:<conta>:*. A fila (dorneles:fila...) tem outro começo e nunca é tocada aqui:
+   pedido não enviado, inclusive a cópia de um danificado, só sai quando é enviado, descartado ou a conta é excluída. */
 const DIAS_SEM_USO = 30;
 function faxina(uid) {
   esquecerEnvios(uid);
   try {
-    const dono = k => /^dorneles:.*?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/.exec(k)?.[1];
+    const dono = k => /^dorneles:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):/.exec(k)?.[1];
     for (const id of new Set(Object.keys(localStorage).map(dono).filter(Boolean))) {
       const marca = 'dorneles:' + id + ':visto', visto = Number(localStorage.getItem(marca)), agora = Date.now();
-      if (id === uid || !(visto > 0 && visto <= agora)) { localStorage.setItem(marca, agora); continue; }
-      if (agora - visto < DIAS_SEM_USO * 86400000) continue;
-      const fila = 'dorneles:fila:' + id, pendente = !['[]', null].includes(localStorage.getItem(fila));
-      for (const k of Object.keys(localStorage)) if (dono(k) === id && !(pendente && (k === fila || k === marca))) localStorage.removeItem(k);
+      if (id === uid || !(visto > 0 && visto <= agora)) localStorage.setItem(marca, agora);
+      else if (agora - visto >= DIAS_SEM_USO * 86400000) for (const k of Object.keys(localStorage)) if (dono(k) === id) localStorage.removeItem(k);
     }
   } catch { Operacao.erro('armazenamento'); }
 }
@@ -1316,6 +1315,7 @@ document.addEventListener('visibilitychange', () => {
   fila?.sincronizar(); operacao.notificar(); mesaAtual()?.conferir();
 });
 function iniciarPedidos(estado) {
+  try { localStorage.setItem(chave('visto'), Date.now()); } catch {}
   faxina(estado.uid);
   try { recebidos().length ? guardar('recebidos', recebidos()) : localStorage.removeItem(chave('recebidos')); } catch {} // passou de 24 h, sai do aparelho
   show($('rede'), true);

@@ -155,22 +155,39 @@ export default {
     await esperarTela(p, 'v-auth');
     await pausa(300);
     assert.deepEqual((await sobra()).filter((x) => /:recebidos/.test(x)), [], 'sessão vencida');
-    // Conta que não volta a entrar: em 30 dias sai o que é dela, menos pedido ainda não enviado.
-    const passar = (dias, fila) => p.evaluate(([id, dias, fila]) => {
+    // Conta que não volta a entrar: em 30 dias saem rascunhos e favoritos. A fila nunca sai por prazo.
+    const passar = (dias) => p.evaluate(([id, dias]) => {
       localStorage.setItem(`dorneles:${id}:terminais`, '{"itens":[]}');
-      localStorage.setItem('dorneles:fila-danificada:' + id, 'x');
-      localStorage.setItem('dorneles:fila:' + id, fila);
+      localStorage.setItem(`dorneles:${id}:favoritos`, '["100FJ-06-06"]');
       localStorage.setItem(`dorneles:${id}:visto`, Date.now() - dias * 86400000);
-    }, [u.id, dias, fila]);
+    }, [u.id, dias]);
     const reabrir = async () => { await p.reload(); await esperarTela(p, 'v-auth'); await pausa(300); return (await sobra()).map((x) => x.split(' = ')[0]).sort(); };
-    await passar(29, '[]');
+    await passar(29);
     assert.ok((await reabrir()).includes(`dorneles:${u.id}:terminais`), 'antes do prazo o rascunho continua');
-    await passar(31, '[{"p_chave":"x"}]');
-    assert.deepEqual(await reabrir(), [`dorneles:${u.id}:visto`, 'dorneles:fila:' + u.id].sort(), 'pedido não enviado fica');
-    await passar(31, '[]');
+    await passar(31);
     assert.deepEqual(await reabrir(), [], '30 dias sem entrar');
+    // Pedido de verdade guardado sem servidor, 40 dias parado: continua e é enviado quando a pessoa entra.
     await login(p, m);
     await esperarTela(p, 'v-home');
+    await controle({ modo: 'fora' });
+    await pedirTerminal(p, m, 'FJ 06-06', 7);
+    await p.waitForFunction((id) => Object.keys(localStorage).some((k) => k.startsWith('dorneles:fila:' + id)), u.id);
+    await p.evaluate((id) => {
+      for (const k of Object.keys(localStorage)) if (k.endsWith('auth-token')) localStorage.removeItem(k);
+      localStorage.setItem('dorneles:fila-danificada:' + id, '["x"]');
+    }, u.id);
+    await p.reload();
+    await esperarTela(p, 'v-auth');
+    await passar(40);
+    const ficou = await reabrir();
+    assert.ok(ficou.some((k) => k.startsWith('dorneles:fila:' + u.id)), 'pedido não enviado fica: ' + ficou);
+    assert.deepEqual(ficou.filter((k) => !k.startsWith('dorneles:fila')), [], 'o resto sai');
+    assert.ok(ficou.includes('dorneles:fila-danificada:' + u.id), 'cópia do danificado fica');
+    await limparControle();
+    await login(p, m);
+    await esperarTela(p, 'v-home');
+    await p.waitForFunction((id) => !Object.keys(localStorage).some((k) => k.startsWith('dorneles:fila:' + id)), u.id, { timeout: 30000 });
+    assert.equal(json(`select count(*)::int as n from pedidos where user_id='${u.id}' and itens->0->>'qtd'='7'`)[0].n, 1, 'enviado uma vez');
     await pedirTerminal(p, m, 'FJ 06-06', 8);
     await recebido(p);
     await p.evaluate((id) => localStorage.setItem('dorneles:fila-aviso:' + id, 'x'), u.id);
