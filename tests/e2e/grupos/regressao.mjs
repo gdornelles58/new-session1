@@ -224,6 +224,66 @@ export default {
     assert.equal(await p.locator('#painel[open]').count(), 0, 'não abre em outra tela');
     await p.unroute(/rest\/v1\/estoque\?/);
   },
+  'edição e contas: quem sai antes da resposta fica sabendo do resultado': async (usar) => {
+    const aviso = (p, t) => p.waitForFunction((x) => [...document.querySelectorAll('.aviso-flut')].some((e) => new RegExp(x).test(e.innerText)), t, { timeout: 6000 }).catch(() => assert.fail('sem aviso: ' + t));
+    for (const cai of [true, false]) for (const cat of ['terminais', 'mangueiras']) {
+      const m = marca(), corte = { v: 1, forma: 'corte', ref: 'R2AT-08', familia: '', bitola: '1/2"', aplicacao: '', conferir: false, duvida: '', comp_mm: 1500 };
+      const id = semear(m, [cat === 'terminais' ? { nosso: 'FJ 06-06', forn: '100FJ-06-06', desc: 'Fêmea', qtd: 5 } : { forn: 'M-E2E', nosso: '', desc: 'Mangueira de teste', qtd: 2, esp: corte }], { categoria: cat });
+      const p = await abrirAdmin(usar, m), erros = [];
+      p.on('pageerror', (e) => erros.push(e.message));
+      await p.click('#pdFicha [data-acao="editar"]');
+      await esperarTela(p, cat === 'terminais' ? 'v-editar' : 'v-mangueiras');
+      await p.route(/rpc\/editar_pedido/, async (r) => { await pausa(900); return cai ? r.abort() : r.continue(); });
+      if (cat === 'terminais') { await p.fill('#edObs', m + ' mudou'); await p.click('#edSalvar'); } else { await p.locator('#v-mangueiras [data-obs]').fill(m + ' mudou'); await p.locator('#v-mangueiras [data-a="revisar"]:visible').first().click(); await pausa(150); const b = p.locator('#painel[open] [data-r="enviar"]'); if (await b.count()) await b.click(); if (await p.locator('#painel[open]').count()) await p.keyboard.press('Escape'); }
+      await pausa(100);
+      await ir(p, 'engates');
+      await aviso(p, cai ? 'não foi salvo' : 'atualizado');
+      await pausa(200);
+      assert.equal(await p.locator('#v-engates:not(.hide)').count(), 1, cat + ': continua onde estava');
+      assert.equal(sql(`select obs from pedidos where id='${id}'`), cai ? m : m + ' mudou', cat + ': banco');
+      assert.deepEqual(erros, [], cat);
+    }
+    const p = await abrirAdmin(usar);
+    await ir(p, 'admin');
+    await esperarTela(p, 'v-admin');
+    await p.route(/admin-contas/, async (r) => { await pausa(700); return r.abort(); });
+    await p.evaluate(() => { for (const d of document.querySelectorAll('#v-admin details')) d.open = true; });
+    for (const [k, v] of Object.entries({ ncNome: 'Pessoa de Teste', ncEmail: 'pessoa@teste.local', ncSenha: 'Senha-Forte-123' })) await p.fill('#' + k, v);
+    await p.click('#ncBtn');
+    await ir(p, 'engates');
+    await aviso(p, 'conta não foi criada');
+  },
+  'estoque: o resultado de salvar ou remover aparece mesmo fora da janela': async (usar) => {
+    const cod = 'E2E-' + Math.random().toString(36).slice(2, 8).toUpperCase(), p = await abrirAdmin(usar), erros = [];
+    p.on('pageerror', (e) => erros.push(e.message));
+    const saldo = () => sql(`select saldo from estoque where codigo='${cod}'`);
+    const repor = () => sql(`delete from estoque where codigo='${cod}'; insert into estoque (categoria, codigo, fornecedor, saldo, minimo) values ('terminais', '${cod}', 'Fornecedor de teste', 2, 5)`);
+    const abrir = async () => {
+      repor();
+      await p.evaluate(() => document.getElementById('estoque').click());
+      await p.waitForFunction((c) => document.getElementById('painel').open && document.getElementById('estLista')?.innerText.includes(c), cod);
+      await p.locator('#estLista button', { hasText: cod }).click();
+      await p.fill('#saldoForm [name=saldo]', '9');
+    };
+    // Rede lenta (e caída, quando `cai`) só na gravação.
+    const lenta = (cai) => p.route(/rest\/v1\/estoque\?/, async (r) => { if (r.request().method() === 'GET') return r.continue(); await pausa(700); return cai ? r.abort() : r.continue(); });
+    const sair = { fechar: () => p.click('#fecharPainel'), historico: () => p.evaluate(() => document.getElementById('eventos').click()), tela: async () => { await p.click('#fecharPainel'); await ir(p, 'mangueiras'); } };
+    for (const [nome, sai] of Object.entries(sair)) for (const caso of ['recusa', 'queda', 'certo', 'remover']) {
+      await abrir();
+      if (caso === 'recusa') sql(`update estoque set saldo=3 where codigo='${cod}'`);
+      await lenta(caso === 'queda');
+      if (caso === 'remover') { await p.click('#saldoRemover'); await p.locator('dialog[open] .perigo, dialog[open] button', { hasText: /^Remover$/ }).last().click(); await pausa(150); } else await p.click('#saldoForm .pri');
+      await sai();
+      const texto = { recusa: /Nada foi trocado/, queda: /Não foi possível salvar/, certo: /salvo com saldo de 9/, remover: /removido do estoque/ }[caso];
+      await p.waitForFunction((t) => [...document.querySelectorAll('.aviso-flut')].some((e) => new RegExp(t).test(e.innerText)), texto.source, { timeout: 6000 }).catch(() => assert.fail(`${caso}, ${nome}: sem aviso`));
+      assert.equal(saldo(), { recusa: '3', queda: '2', certo: '9', remover: '' }[caso], `${caso}, ${nome}: banco`);
+      await p.unroute(/rest\/v1\/estoque\?/);
+      await p.evaluate(() => { document.querySelectorAll('.aviso-flut [data-fechar]').forEach((b) => b.click()); if (document.getElementById('painel').open) document.getElementById('fecharPainel').click(); });
+      if (nome === 'tela') await ir(p, 'pedidos');
+      await pausa(350);
+    }
+    assert.deepEqual(erros, [], 'nenhum erro de página');
+  },
   'estoque: adiciona, muda, aponta reposição e remove': async (usar) => {
     const cod = 'E2E-' + Math.random().toString(36).slice(2, 8).toUpperCase(), p = await abrirAdmin(usar);
     await p.click('#estoque');

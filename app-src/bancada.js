@@ -698,7 +698,11 @@ window.Bancada = (() => {
     async function salvarPedido() {
       const aberto = painel().open;
       if (pendente() && !aberto) return revisar();
-      const recado = (t, k) => (aberto ? (painel().querySelector('[data-r-msg]').textContent = t) : dizerPedido(t, k));
+      const recado = (t, k) => {
+        const m = aberto && painel().open && painel().querySelector('[data-r-msg]'); // a revisão pode ter sido fechada enquanto salvava
+        if (m) m.textContent = t;
+        else dizerPedido(t, k);
+      };
       const falta = itens.length ? conferirTudo() : 'O pedido precisa de pelo menos um item. Para apagar o pedido inteiro, use Excluir na lista de pedidos.';
       if (falta) return recado(falta, 'err');
       if (!mudouPedido()) return recado('Nada mudou neste pedido.', 'warn');

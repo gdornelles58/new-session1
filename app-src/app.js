@@ -634,14 +634,19 @@ $('edSalvar').onclick = async () => {
   const erro = Pedidos.validar(itens); if (erro) return msg(M, erro);
   if (!edMudou()) return msg(M, 'Nada mudou neste pedido.', 'warn');
   bt.disabled = true; Mov.ocupado(bt, true, 'Salvando');
-  const recado = await gravarEdicao(ED.pedido, itens, $('edObs').value.trim());
+  const atual = ST, recado = await gravarEdicao(ED.pedido, itens, $('edObs').value.trim());
   bt.disabled = false; Mov.ocupado(bt, false);
-  if (de !== ED) return;
-  if (recado) return msg(M, recado);
-  ED = null; voltarDaEdicao(de.pedido.id);
+  if (atual !== ST) return;
+  const aqui = de === ED && tela === 'editar';
+  if (recado) return aqui ? msg(M, recado) : naoSalvou(de.pedido.id, recado);
+  if (de === ED) ED = null;
+  voltarDaEdicao(de.pedido.id, aqui);
 };
-function voltarDaEdicao(id) {
+// Quem saiu da edição antes da resposta também fica sabendo do resultado, sem ser tirado de onde está.
+const naoSalvou = (id, motivo) => Mov.aviso(`Pedido ${numero(id)} não foi salvo. ${motivo}`, 'err');
+function voltarDaEdicao(id, volta = true) {
   operacao.invalidar(); Mov.aviso(`Pedido ${numero(id)} atualizado.`);
+  if (!volta) return tela === 'pedidos' && void mesaTodos.recarregar();
   Voltar.limpar(); voltarPara('pedidos'); mesaTodos.recarregar(); operacao.dashboard(PD_USERS);
 }
 /* Grava a edição só se ninguém mexeu nos itens ou na observação desde que o pedido foi aberto.
@@ -1206,6 +1211,7 @@ $('fNovaConta').onsubmit = async e => {
   if (adm !== ST) return;
   let erro = data?.erro;
   if (error && !erro) { try { erro = (await error.context.json()).erro; } catch { erro = 'Não foi possível criar a conta. Verifique a internet e tente de novo.'; } }
+  if (tela !== 'admin') Mov.aviso(erro ? 'A conta não foi criada. ' + erro : 'Conta criada. O e-mail e a senha estão em Funcionários.', erro ? 'err' : 'ok');
   if (erro) return msg(M, erro);
   $('fNovaConta').reset(); $('ncSenha').type = 'password';
   M.className = 'msg ' + (data.aviso ? 'warn' : 'ok');
@@ -1232,7 +1238,7 @@ $('v-admin').addEventListener('click', async e => {
   const { error } = await sb.rpc('admin_acao', { alvo: id, acao: ad });
   adOcupado = false;
   if (adm !== ST) return;
-  if (error) { b.disabled = false; Mov.ocupado(b, false); return msg($('adMsg'), tr(error)); }
+  if (error) { b.disabled = false; Mov.ocupado(b, false); if (tela !== 'admin') return Mov.aviso(`${nome}: ${tr(error)}`, 'err'); return msg($('adMsg'), tr(error)); }
   msg($('adMsg'), ''); Mov.aviso(`Pronto: você ${ACAO_TXT[ad]} ${nome}.`);
   adVisto = ''; await renderAdmin(true); focarTitulo('admin');
 });
@@ -1257,7 +1263,13 @@ const comumPecas = { $, esc, view, route, enviar, voltar: voltarTela, passo: f =
 const ctxBancada = {
   ...comumPecas, salvar: guardar, ler,
   // A bancada fecha a edição dela ao receber ''; a volta para a lista vem logo depois.
-  async salvarEdicao(pedido, itens, obs) { const erro = await gravarEdicao(pedido, itens, obs); if (!erro) setTimeout(() => ST && voltarDaEdicao(pedido.id), 0); return erro; },
+  async salvarEdicao(pedido, itens, obs) {
+    const de = tela, atual = ST, erro = await gravarEdicao(pedido, itens, obs);
+    if (atual !== ST) return erro;
+    if (!erro) { const volta = tela === de; setTimeout(() => ST && voltarDaEdicao(pedido.id, volta), 0); }
+    else if (tela !== de) naoSalvou(pedido.id, erro);
+    return erro;
+  },
 };
 const Mang = window.Mangueiras(ctxBancada), Ved = window.Vedacoes(ctxBancada);
 const Eng = window.Engates({ ...comumPecas, msg, show, sb, tr, fav, salvar: linhas => guardar('engates', { linhas, obs: $('egObs').value }) });

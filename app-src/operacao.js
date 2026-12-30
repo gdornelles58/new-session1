@@ -789,13 +789,15 @@ window.Operacao = (() => {
         vez = ++vezPainel;
       return () => estado() === atual && vez === vezPainel && !$('v-pedidos')?.classList.contains('hide');
     };
-    async function abrirEstoque(aviso = '') {
+    async function abrirEstoque(aviso = '', tipo = 'ok') {
       const atual = estado(),
         esperado = pedirPainel();
       const [a, b] = await Promise.all([
         sb.from('estoque').select('*').order('fornecedor').order('codigo'),
         sb.from('estoque_mangueiras').select('*').order('fornecedor').order('codigo'),
       ]);
+      // O resultado de quem salvou ou removeu nunca se perde: se a janela já não está aqui, sai em um aviso.
+      if (aviso && estado() === atual && (!esperado() || !$('painel').open || a.error)) return Mov.aviso(aviso, tipo);
       if (!esperado()) return;
       if (a.error) return Mov.aviso('Não foi possível carregar o estoque. Verifique a conexão.', 'err');
       const itens = [
@@ -826,11 +828,14 @@ window.Operacao = (() => {
       );
       const form = $('saldoForm'),
         campo = (n) => form.elements.namedItem(n),
+        naTela = () => form.isConnected && $('painel').open,
         dizer = (id, t, k = 'err') => {
+          if (!naTela()) return Mov.aviso(t, k);
           $(id).className = 'msg ' + k;
           $(id).textContent = t;
         };
-      if (aviso) dizer('estMsg', aviso, 'ok');
+      if (aviso) dizer('estMsg', aviso, tipo);
+      const concluir = (t, k) => (naTela() ? abrirEstoque(t, k) : Mov.aviso(t, k));
       const unidade = () => {
         const m = emMetros(campo('categoria').value);
         for (const x of form.querySelectorAll('[data-un]')) x.textContent = x.dataset.un + (m ? ' em metros' : ' em peças');
@@ -897,12 +902,13 @@ window.Operacao = (() => {
       $('saldoRemover').onclick = async () => {
         const p = itens.find((x) => x.categoria + ' ' + x.codigo === form.dataset.editando);
         if (!p || !(await Mov.confirmar(`Remover ${p.codigo} do estoque?\n${p.fornecedor}, saldo ${mostra(p.categoria, p.saldo)}.`, { ok: 'Remover', perigo: true })) || estado() !== atual) return;
-        Mov.ocupado($('saldoRemover'), true);
+        const botao = form.querySelector('#saldoRemover');
+        Mov.ocupado(botao, true);
         const { error } = await onde(sb.from(tabelaDe(p.categoria)).delete(), p);
         if (estado() !== atual) return;
-        if (!error) return abrirEstoque(p.codigo + ' removido do estoque.');
-        Mov.ocupado($('saldoRemover'), false);
-        dizer('saldoMsg', error.code === '42501' ? 'O servidor ainda não permite remover itens do estoque. Avise quem cuida do servidor.' : 'Não foi possível remover o item. Verifique a conexão.');
+        if (!error) return concluir(p.codigo + ' removido do estoque.');
+        Mov.ocupado(botao, false);
+        dizer('saldoMsg', error.code === '42501' ? 'O servidor ainda não permite remover itens do estoque. Avise quem cuida do servidor.' : `Não foi possível remover ${p.codigo}. Verifique a conexão.`);
       };
       const ler = (cat, txt) => {
         if (!emMetros(cat)) return /^\d{1,9}$/.test(txt.trim()) ? Number(txt) : null;
@@ -929,12 +935,9 @@ window.Operacao = (() => {
         const { data, error } = await (existe ? onde(tab.update(linhaDe(p)), p).eq(emMetros(p.categoria) ? 'saldo_mm' : 'saldo', existe.saldo).select('codigo') : tab.insert(linhaDe(p)).select('codigo'));
         Mov.ocupado(botao, false);
         if (estado() !== atual) return;
-        if (error?.code === '23505' || (!error && !data?.length)) {
-          await abrirEstoque();
-          return dizer('estMsg', 'Outra pessoa mudou ' + p.codigo + ' agora há pouco. Nada foi trocado. Veja o saldo atual.', 'warn');
-        }
-        if (error) return dizer('saldoMsg', error.code === '23514' ? 'O servidor ainda não aceita esta categoria no estoque.' : 'Não foi possível salvar o saldo. Verifique a conexão.');
-        abrirEstoque(p.codigo + ' salvo com saldo de ' + mostra(p.categoria, p.saldo).replace('un.', p.saldo === 1 ? 'peça' : 'peças') + '.');
+        if (error?.code === '23505' || (!error && !data?.length)) return concluir('Outra pessoa mudou ' + p.codigo + ' agora há pouco. Nada foi trocado. Veja o saldo atual.', 'warn');
+        if (error) return dizer('saldoMsg', error.code === '23514' ? 'O servidor ainda não aceita esta categoria no estoque.' : `Não foi possível salvar o saldo de ${p.codigo}. Verifique a conexão.`);
+        concluir(p.codigo + ' salvo com saldo de ' + mostra(p.categoria, p.saldo).replace('un.', p.saldo === 1 ? 'peça' : 'peças') + '.');
       };
     }
     $('estoque').onclick = () => abrirEstoque();

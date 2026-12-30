@@ -288,6 +288,8 @@ export default {
         return r.slice(1).filter((x, i) => x.y - r[i].y < x.h * 0.75).map((x, i) => r[i].t + ' sobre ' + x.t);
       }));
       assert.deepEqual(nomes, [], 'linhas do desenho em ' + onde);
+      // O histórico só tem linha depois de uma alteração: o teste cria a sua.
+      sql(`update pedidos set etapa=1 where id='${semear(marca(), item)}'`);
       const q = usar(await entrar('admin', { largura, altura: 844, letra }));
       await q.evaluate(() => document.getElementById('eventos').click());
       await q.waitForSelector('#evLista li > .un');
