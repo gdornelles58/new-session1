@@ -183,6 +183,18 @@ export default {
     await ate(async () => (await linhas()) === tinha + 1, 'a mudança entrou no histórico aberto');
     await p.click('#pdFicha [data-para="1"]');
     await ate(async () => (await linhas()) === tinha + 2, 'a segunda também');
+    // Rede lenta: a primeira leitura chega depois da segunda e não apaga a mudança mais nova.
+    let vez = 0;
+    await p.route(/historico_pedido/, async (r) => { const demora = ++vez === 1 ? 1500 : 0; const x = await r.fetch(); await pausa(demora); await r.fulfill({ response: x }); });
+    await p.click('#pdFicha [data-para="3"]');
+    await ate(() => vez === 1, 'primeira leitura pedida');
+    await ate(() => sql(`select etapa from pedidos where id='${id}'`) === '3', 'etapa 3 gravada');
+    await pausa(300);
+    await p.click('#pdFicha [data-para="1"]');
+    await ate(async () => (await linhas()) === tinha + 4, 'a leitura mais nova aparece');
+    await pausa(1700);
+    assert.equal(await linhas(), tinha + 4, 'a resposta atrasada não apaga a última mudança');
+    await p.unroute(/historico_pedido/);
     // Outra pessoa muda a etapa enquanto o histórico está sendo lido: a ficha se refaz e ele continua aberto, com a mudança.
     await p.setViewportSize({ width: 1280, height: 420 });
     const lugar = () => p.evaluate(() => [document.getElementById('pdFicha').scrollTop, scrollY]);

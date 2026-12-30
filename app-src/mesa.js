@@ -477,6 +477,7 @@ window.Mesa = (A, ids) => {
       },
     });
   }
+  let leitura = 0;
   ficha.addEventListener(
     'toggle',
     async (e) => {
@@ -485,8 +486,9 @@ window.Mesa = (A, ids) => {
         o = pedidoAberto();
       if (!o) return;
       if (!caixa.querySelector('ol')) caixa.textContent = 'Carregando o histórico.';
+      const vez = ++leitura; // resposta atrasada de uma leitura anterior não apaga a mais nova
       const { data, error } = await A.historico(o.id);
-      if (!caixa.isConnected) return;
+      if (vez !== leitura || !caixa.isConnected) return;
       caixa.innerHTML = error
         ? '<p role="alert">Não foi possível carregar o histórico. Feche e abra de novo para tentar.</p>'
         : `<ol>${data.map((h) => `<li><time>${esc(completa(h.momento))}</time> <b>${esc(h.autor || 'Sem nome')}</b> ${FEITO[h.acao] || ''}${h.acao === 'UPDATE' ? `<ul>${Operacao.mudancas(h).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>`;
