@@ -238,6 +238,28 @@ export default {
       assert.ok((await transborda(adm)) <= 0, 'funcionários em ' + largura);
     }
   },
+  'aviso não cobre o botão em uso quando a barra de baixo reaparece': async (usar) => {
+    const p = usar(await entrar('func.a', { largura: 390, altura: 844 }));
+    await ir(p, 'mangueiras');
+    for (const [k, v] of Object.entries({ '#mg-ref': 'R2AT-08', '#mg-bitola': '1/2', '#mg-comp': '1,5' })) await p.fill(k, v);
+    await p.focus('#mg-comp');
+    await p.setViewportSize({ width: 390, height: 500 }); // teclado aberto
+    await pausa(250);
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('.aviso-flut.aberto');
+    for (let i = 0; i < 5; i++) {
+      await p.keyboard.press('Tab');
+      await pausa(450);
+      const coberto = await p.evaluate(() => {
+        const r = document.activeElement.getBoundingClientRect();
+        return [...document.querySelectorAll('.aviso-flut.aberto')].some((a) => {
+          const v = a.getBoundingClientRect();
+          return !a.contains(document.activeElement) && r.right > v.left && r.left < v.right && r.bottom > v.top + 1 && r.top < v.bottom - 1 && document.activeElement.innerText;
+        });
+      });
+      assert.ok(!coberto, 'aviso cobre o controle ' + (i + 1));
+    }
+  },
   'controle que some da tela não perde o foco: seleção, etapa em lote, filtro e menu': async (usar) => {
     const m = marca();
     for (const n of [1, 2, 3]) semear(m, [{ ...item[0], qtd: n }]);

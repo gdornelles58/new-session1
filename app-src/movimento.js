@@ -311,6 +311,8 @@ window.Mov = (() => {
     void el.offsetWidth;
     el.classList.add('aberto');
     desviar();
+    // A barra de baixo pode aparecer ou sumir (teclado do celular) e empurrar o aviso sem haver rolagem.
+    vigia ||= setInterval(() => (pilha.children.length ? desviarJa() : (vigia = clearInterval(vigia))), 250);
     let relogio;
     const fechar = () => {
       clearTimeout(relogio);
@@ -364,7 +366,7 @@ window.Mov = (() => {
       p = pilha.getBoundingClientRect();
     if (c.height < innerHeight / 2 && c.bottom > p.top - 24 && c.top < p.bottom + 12 && c.right > p.left && c.left < p.right) pilha.classList.add('no-alto');
   }
-  let desvio = 0;
+  let desvio = 0, vigia;
   const desviarJa = () => {
     if (window.requestAnimationFrame && pilha?.children.length && !desvio) desvio = requestAnimationFrame(() => ((desvio = 0), desviar()));
   };
