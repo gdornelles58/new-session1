@@ -128,8 +128,24 @@ function touch() {
 }
 ['pointerdown', 'keydown'].forEach(e => addEventListener(e, touch, true));
 // O resumo dos últimos envios só existe com a conta aberta: saiu, caiu ou venceu, ele sai do aparelho.
-function esquecerEnvios() {
-  try { for (const k of Object.keys(localStorage)) if (/^dorneles:.+:recebidos$/.test(k)) localStorage.removeItem(k); } catch {}
+function esquecerEnvios(menos) {
+  try { for (const k of Object.keys(localStorage)) if (/^dorneles:.+:recebidos$/.test(k) && !(menos && k.includes(menos))) localStorage.removeItem(k); } catch {}
+}
+/* Conta que não entra neste aparelho há 30 dias (removida ou de quem saiu da empresa): sai o que é dela.
+   Só fica a fila com pedido ainda não enviado, que nunca some sem a pessoa mandar ou descartar. */
+const DIAS_SEM_USO = 30;
+function faxina(uid) {
+  esquecerEnvios(uid);
+  try {
+    const dono = k => /^dorneles:.*?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/.exec(k)?.[1];
+    for (const id of new Set(Object.keys(localStorage).map(dono).filter(Boolean))) {
+      const marca = 'dorneles:' + id + ':visto', visto = Number(localStorage.getItem(marca)), agora = Date.now();
+      if (id === uid || !(visto > 0 && visto <= agora)) { localStorage.setItem(marca, agora); continue; }
+      if (agora - visto < DIAS_SEM_USO * 86400000) continue;
+      const fila = 'dorneles:fila:' + id, pendente = !['[]', null].includes(localStorage.getItem(fila));
+      for (const k of Object.keys(localStorage)) if (dono(k) === id && !(pendente && (k === fila || k === marca))) localStorage.removeItem(k);
+    }
+  } catch { Operacao.erro('armazenamento'); }
 }
 // Rascunhos só são apagados quando a pessoa escolhe sair. Sessão que cai (inatividade, acesso revogado) guarda tudo.
 function limparSessao({ apagarRascunhos = false, contaExcluida = false } = {}) {
@@ -1300,6 +1316,7 @@ document.addEventListener('visibilitychange', () => {
   fila?.sincronizar(); operacao.notificar(); mesaAtual()?.conferir();
 });
 function iniciarPedidos(estado) {
+  faxina(estado.uid);
   try { recebidos().length ? guardar('recebidos', recebidos()) : localStorage.removeItem(chave('recebidos')); } catch {} // passou de 24 h, sai do aparelho
   show($('rede'), true);
   const texto = v => typeof v === 'string' ? v : '', guardado = k => { const v = ler(k, null); return v && typeof v === 'object' ? v : {}; };
@@ -1354,9 +1371,9 @@ window.trabalhoAberto = () => [(edMudou() || Mang.editando?.() || Ved.editando?.
 
 /* ---------- início ---------- */
 (async () => {
-  if (veioDeLink) { esquecerEnvios(); return openAuth('login'); }
+  if (veioDeLink) { faxina(); return openAuth('login'); }
   const { data: { session }, error } = await sb.auth.getSession();
-  if (!session && !semRede(error)) esquecerEnvios();
+  if (!session && !semRede(error)) faxina();
   if (!session) { if (!(semRede(error) && abrirSemRede())) openAuth('login'); return; }
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   const falta2 = aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2';

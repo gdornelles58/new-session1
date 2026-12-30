@@ -155,6 +155,20 @@ export default {
     await esperarTela(p, 'v-auth');
     await pausa(300);
     assert.deepEqual((await sobra()).filter((x) => /:recebidos/.test(x)), [], 'sessão vencida');
+    // Conta que não volta a entrar: em 30 dias sai o que é dela, menos pedido ainda não enviado.
+    const passar = (dias, fila) => p.evaluate(([id, dias, fila]) => {
+      localStorage.setItem(`dorneles:${id}:terminais`, '{"itens":[]}');
+      localStorage.setItem('dorneles:fila-danificada:' + id, 'x');
+      localStorage.setItem('dorneles:fila:' + id, fila);
+      localStorage.setItem(`dorneles:${id}:visto`, Date.now() - dias * 86400000);
+    }, [u.id, dias, fila]);
+    const reabrir = async () => { await p.reload(); await esperarTela(p, 'v-auth'); await pausa(300); return (await sobra()).map((x) => x.split(' = ')[0]).sort(); };
+    await passar(29, '[]');
+    assert.ok((await reabrir()).includes(`dorneles:${u.id}:terminais`), 'antes do prazo o rascunho continua');
+    await passar(31, '[{"p_chave":"x"}]');
+    assert.deepEqual(await reabrir(), [`dorneles:${u.id}:visto`, 'dorneles:fila:' + u.id].sort(), 'pedido não enviado fica');
+    await passar(31, '[]');
+    assert.deepEqual(await reabrir(), [], '30 dias sem entrar');
     await login(p, m);
     await esperarTela(p, 'v-home');
     await pedirTerminal(p, m, 'FJ 06-06', 8);
