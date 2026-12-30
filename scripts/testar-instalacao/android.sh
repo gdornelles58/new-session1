@@ -20,6 +20,10 @@ abrir() {
   adb forward "tcp:$PORTA" "localabstract:webview_devtools_remote_$pid"
 }
 
+# O Android ainda encerra o app por alguns instantes depois de instalar ("pkg removed"), e abrir nessa hora
+# derruba o app. Uma pessoa só abre depois da tela de sucesso: aqui se espera o sistema ficar parado.
+assentar() { timeout 90 adb shell am wait-for-broadcast-idle > /dev/null 2>&1 || true; sleep 8; }
+
 ANTIGO=$(ls -1 dist/android/*.apk | sort -V | tail -n1)
 NOVO=$(ls -1 candidata/*.apk)
 [ "$(echo "$NOVO" | wc -l)" = 1 ] || erro 'Coloque um APK, e só um, na pasta candidata.'
@@ -29,6 +33,7 @@ VERSAO=$(campo "$NOVO" versionName); CODIGO=$(campo "$NOVO" versionCode)
 [ "$(certificado "$NOVO")" = "$(certificado "$ANTIGO")" ] || erro 'Os certificados são diferentes.'
 
 adb install "$ANTIGO"
+assentar
 abrir
 condutor conferir-versao "$(campo "$ANTIGO" versionName)"
 condutor gravar
@@ -64,10 +69,7 @@ fi
 adb pull "$(adb shell pm path "$PACOTE" | head -n1 | tr -d '\r' | cut -d: -f2)" "$RUNNER_TEMP/instalado.apk" > /dev/null
 cmp "$RUNNER_TEMP/instalado.apk" "$NOVO" || erro 'O pacote instalado não é o candidato.'
 echo "versionCode $CODIGO, certificado $(certificado "$RUNNER_TEMP/instalado.apk")"
-# O Android ainda encerra o pacote antigo por alguns instantes depois de instalar ("pkg removed"), e abrir nessa hora
-# derruba o app. Uma pessoa só abre depois da tela de sucesso: aqui se espera o sistema ficar parado.
-timeout 90 adb shell am wait-for-broadcast-idle > /dev/null 2>&1 || true
-sleep 8
+assentar
 adb shell am force-stop "$PACOTE"
 abrir
 condutor conferir "$VERSAO" || {
