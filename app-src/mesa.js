@@ -530,7 +530,7 @@ window.Mesa = (A, ids) => {
     focarAberto() {
       const alvo = (aberto && botao(aberto)) || botoes()[0] || secao.querySelector('h1');
       if (alvo?.matches('h1')) alvo.tabIndex = -1;
-      alvo?.focus({ preventScroll: true });
+      alvo?.focus();
     },
     // A fila deste aparelho mudou: refaz só o bloco de pedidos guardados.
     esperaMudou: refazerEspera,

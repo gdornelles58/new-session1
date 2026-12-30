@@ -200,6 +200,9 @@ export default {
     await p.fill('#pdBusca', m + ' fj0606');
     await pausa(700);
     assert.equal(await p.locator('#pdLista .mesa-item').count(), 1, 'código sem espaço nem traço');
+    await p.fill('#pdBusca', m + ' fj06-06');
+    await pausa(700);
+    assert.equal(await p.locator('#pdLista .mesa-item').count(), 1, 'código só com traço');
     comoAdmin(`update pedidos set itens = jsonb_set(itens, '{0,qtd}', '9') where obs='${m}'`);
     await p.click('#pdFicha [data-acao="copiar"]');
     await p.waitForFunction(() => /tinha mudado/.test(document.querySelector('.avisos')?.innerText));

@@ -218,7 +218,7 @@ window.Operacao = (() => {
       const res = await memoria.leitura;
       if (res.error) return res;
       const termos = norm(busca).trim().split(/\s+/).filter(Boolean);
-      return { data: res.data.filter((o) => termos.every((t) => alvo(o).includes(t.replace(/^#/, '')))), error: null };
+      return { data: res.data.filter((o) => termos.every((t) => alvo(o).includes(t.replace(/^#/, '')) || (/[a-z]/.test(t) && /\d-/.test(t) && alvo(o).includes(t.replace(/-/g, ''))))), error: null };
     }
     async function pagina(f, n) {
       if (f.busca && f.busca.trim()) {
@@ -481,9 +481,11 @@ window.Operacao = (() => {
       }
       const atual = estado();
       b.disabled = true;
+      Mov.ocupado(b, true);
       const falha = await mudarEtapa(o, Number(b.value));
-      if (estado() !== atual) return;
       b.disabled = false;
+      Mov.ocupado(b, false);
+      if (estado() !== atual) return;
       b.value = o.etapa;
       b.className = 'fase-' + o.etapa;
       Mov.aviso(falha || 'Pedido ' + numero(o.id) + ' agora está em "' + Pedidos.estados[o.etapa] + '".', falha ? 'err' : 'ok');

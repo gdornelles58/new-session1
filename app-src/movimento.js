@@ -115,12 +115,13 @@ window.Mov = (() => {
 
   /* ---------- botão ocupado: trava na hora, gira só se passar de 300 ms ---------- */
   const esperas = new WeakMap();
+  const semFoco = () => !document.activeElement || document.activeElement === document.body;
   function ocupado(botao, sim, texto) {
     if (!botao) return;
     const antes = esperas.get(botao);
     if (sim) {
       if (antes) return;
-      const e = { filhos: null, relogio: 0 };
+      const e = { filhos: null, relogio: 0, foco: document.activeElement === botao };
       esperas.set(botao, e);
       botao.setAttribute('aria-busy', 'true');
       e.relogio = setTimeout(() => {
@@ -140,6 +141,8 @@ window.Mov = (() => {
     esperas.delete(botao);
     if (antes.filhos && botao.dataset.ocupado === '') botao.replaceChildren(...antes.filhos);
     delete botao.dataset.ocupado;
+    // Desativado durante a espera, o botão perde o foco para a página: devolve, se ninguém o levou para outro lugar.
+    if (antes.foco && semFoco()) botao.focus({ preventScroll: true });
     delete botao.dataset.gira;
     botao.style.minWidth = '';
   }

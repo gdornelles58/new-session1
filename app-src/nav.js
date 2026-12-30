@@ -180,6 +180,9 @@
   (window.visualViewport || window).addEventListener('resize', teclado);
   document.addEventListener('focusout', () => setTimeout(teclado, 50));
 
+  // Com a letra do aparelho muito grande a barra de baixo cresce: o resto da tela acompanha a altura real dela.
+  if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--pillH', $('pill').offsetHeight + 'px')).observe($('pill'));
+
   window.Nav = { render, tela };
 })();
 

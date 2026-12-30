@@ -201,6 +201,15 @@ export default {
     assert.equal(qtd(), 50, 'recusar não grava');
     assert.match(await p.innerText('#edMsg'), /Nada foi gravado/);
     assert.equal(await p.inputValue('#edQ0'), '6', 'o que foi digitado continua');
+    // Pelo teclado: fechar a pergunta devolve o foco ao botão que a abriu.
+    for (const fecha of ['Escape', 'Enter']) {
+      await p.focus('#edSalvar');
+      await p.keyboard.press('Enter');
+      await p.waitForSelector('#pergunta[open]');
+      await p.keyboard.press(fecha); // o foco da pergunta começa em Cancelar
+      await p.waitForFunction(() => !document.querySelector('#pergunta[open]') && !document.getElementById('edSalvar').disabled);
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'edSalvar', 'foco depois de ' + fecha);
+    }
     await p.click('#edSalvar');
     await p.waitForSelector('#pergunta[open]');
     await p.click('#pergunta [type=submit]');

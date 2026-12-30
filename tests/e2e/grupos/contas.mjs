@@ -145,6 +145,16 @@ export default {
     if (await p.locator('#pergunta[open]').count()) await p.click('#pergunta [type="submit"]');
     await esperarTela(p, 'v-auth');
     assert.deepEqual((await sobra()).filter((x) => x.includes(m)), [], 'depois de sair');
+    // Sessão vencida com o app fechado: ao abrir, o resumo também sai.
+    await login(p, m);
+    await esperarTela(p, 'v-home');
+    await pedirTerminal(p, m, 'FJ 06-06', 9);
+    await recebido(p);
+    await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.endsWith('auth-token')) localStorage.removeItem(k); });
+    await p.reload();
+    await esperarTela(p, 'v-auth');
+    await pausa(300);
+    assert.deepEqual((await sobra()).filter((x) => /:recebidos/.test(x)), [], 'sessão vencida');
     await login(p, m);
     await esperarTela(p, 'v-home');
     await pedirTerminal(p, m, 'FJ 06-06', 8);

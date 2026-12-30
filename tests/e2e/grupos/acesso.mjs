@@ -138,6 +138,28 @@ export default {
       assert.ok((await transborda(adm)) <= 0, `pedidos em ${largura}`);
     }
   },
+  'letra do aparelho a 200%: a barra de baixo mostra os nomes inteiros e não cobre a de pedido': async (usar) => {
+    for (const largura of [390, 320]) {
+      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+      await ir(p, 'term');
+      await p.fill('#buscaTerm', 'FJ 06-06');
+      await p.locator('#v-term button:visible', { hasText: 'Adicionar' }).first().click();
+      await pausa(300);
+      await p.evaluate(() => {
+        const alvos = [...document.querySelectorAll('#pillNav *, .barra-pedido *')].map((e) => [e, getComputedStyle(e)]).map(([e, c]) => [e, parseFloat(c.fontSize) * 2, parseFloat(c.lineHeight) * 2]);
+        for (const [e, f, l] of alvos) { e.style.fontSize = f + 'px'; if (l) e.style.lineHeight = l + 'px'; }
+      });
+      await pausa(300);
+      const r = await p.evaluate(() => {
+        const c = (e) => e.getBoundingClientRect(), barra = c(document.querySelector('#v-term .barra-pedido')), pill = c(document.getElementById('pill'));
+        const [total, ver] = [...document.querySelectorAll('#v-term .barra-pedido > button')].filter((e) => e.offsetParent).map(c);
+        return { cortados: [...document.querySelectorAll('#pillNav .nav-curto')].filter((e) => c(e).bottom > innerHeight + 1 || c(e).top < pill.top).map((e) => e.textContent), sobra: barra.bottom - pill.top, cruza: total.right > ver.left + 1 && total.bottom > ver.top + 1 };
+      });
+      assert.deepEqual(r.cortados, [], 'nomes em ' + largura);
+      assert.ok(r.sobra <= 1, `barra do pedido coberta em ${largura}: ${r.sobra}`);
+      assert.equal(r.cruza, false, 'total e botão em ' + largura);
+    }
+  },
   'movimento reduzido: nada fica animando nem esperando animação': async (usar) => {
     const p = usar(await entrar('func.a', { movimento: 'reduce' }));
     await ir(p, 'term');

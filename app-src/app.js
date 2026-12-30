@@ -127,12 +127,17 @@ function touch() {
   idleT = setTimeout(() => sair(INATIVO), 30 * 60000);
 }
 ['pointerdown', 'keydown'].forEach(e => addEventListener(e, touch, true));
+// O resumo dos últimos envios só existe com a conta aberta: saiu, caiu ou venceu, ele sai do aparelho.
+function esquecerEnvios() {
+  try { for (const k of Object.keys(localStorage)) if (/^dorneles:.+:recebidos$/.test(k)) localStorage.removeItem(k); } catch {}
+}
 // Rascunhos só são apagados quando a pessoa escolhe sair. Sessão que cai (inatividade, acesso revogado) guarda tudo.
 function limparSessao({ apagarRascunhos = false, contaExcluida = false } = {}) {
   PRIV_TXT = '';
   for (const form of document.forms) form.reset();
   if (ST?.uid) try {
-    if (apagarRascunhos) for (const k of [...RASCUNHOS, 'recebidos']) localStorage.removeItem(chave(k));
+    if (apagarRascunhos) for (const k of RASCUNHOS) localStorage.removeItem(chave(k));
+    esquecerEnvios();
     // Conta excluída: sai tudo o que é dela, qualquer que seja o nome da chave.
     if (contaExcluida) for (const k of Object.keys(localStorage)) if (k.includes(ST.uid)) localStorage.removeItem(k);
     localStorage.removeItem('dorneles:conta');
@@ -694,10 +699,10 @@ async function renderSec(el) {
       await sb.auth.refreshSession(); if (atual === ST) renderSec(el); return;
     }
     if (a === '2fa') {
-      b.disabled = true;
+      b.disabled = true; Mov.ocupado(b, true);
       for (const x of (f?.all || []).filter(x => x.status === 'unverified')) await sb.auth.mfa.unenroll({ factorId: x.id });
       const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Celular ' + Date.now() });
-      b.disabled = false; if (atual !== ST) return;
+      b.disabled = false; Mov.ocupado(b, false); if (atual !== ST) return;
       if (error) return aviso(tr(error));
       box.dataset.fid = data.id;
       box.innerHTML = `<p>1. Abra o Google Authenticator, Microsoft Authenticator ou similar e leia o código da imagem (ou digite a chave).</p>
@@ -1349,8 +1354,9 @@ window.trabalhoAberto = () => [(edMudou() || Mang.editando?.() || Ved.editando?.
 
 /* ---------- início ---------- */
 (async () => {
-  if (veioDeLink) return openAuth('login');
+  if (veioDeLink) { esquecerEnvios(); return openAuth('login'); }
   const { data: { session }, error } = await sb.auth.getSession();
+  if (!session && !semRede(error)) esquecerEnvios();
   if (!session) { if (!(semRede(error) && abrirSemRede())) openAuth('login'); return; }
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   const falta2 = aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2';

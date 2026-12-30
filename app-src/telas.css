@@ -63,8 +63,8 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
 .cat-img svg .ic-axis { stroke-width: 0.8; stroke-dasharray: 6 2 1.5 2; }
 .cat-img img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale 300ms var(--curva); }
 .cat-copy { display: block; padding: 12px 14px 14px; }
-.cat-copy b { display: block; font-size: 17px; line-height: 22px; font-weight: 620; }
-.cat-copy small { display: block; margin-top: 2px; font-weight: 400; color: var(--mute); }
+.cat-copy b { display: block; font-size: 17px; line-height: 22px; font-weight: 620; overflow-wrap: anywhere; }
+.cat-copy small { display: block; overflow-wrap: anywhere; margin-top: 2px; font-weight: 400; color: var(--mute); }
 @media (hover: hover) { .cat:hover { background: var(--card); border-color: var(--acc); } .cat:hover img { scale: 1.03; } }
 @media (max-width: 899px) {
   .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -73,7 +73,7 @@ button.em-texto { display: inline; min-height: 0; margin: 0 !important; padding:
   .cat-copy b { font-size: 16px; line-height: 20px; }
   .cat-copy small { font-size: 13px; line-height: 18px; }
 }
-@media (max-width: 345px) { .cat-copy { padding-inline: 8px; } .cat-copy b { overflow-wrap: anywhere; } }
+@media (max-width: 345px) { .cat-copy { padding-inline: 6px; } .cat-copy b { letter-spacing: -0.02em; overflow-wrap: anywhere; } }
 #homeRascunhos { margin-top: var(--e5); }
 #homeRascunhos h2 { font-size: 16px; line-height: 22px; }
 .rascunhos { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--e2); margin: var(--e2) 0 0; padding: 0; }
