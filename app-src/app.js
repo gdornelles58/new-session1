@@ -131,18 +131,21 @@ function touch() {
 function esquecerEnvios(menos) {
   try { for (const k of Object.keys(localStorage)) if (/^dorneles:.+:recebidos$/.test(k) && !(menos && k.includes(menos))) localStorage.removeItem(k); } catch {}
 }
-/* Conta que não entra neste aparelho há 30 dias (removida ou de quem saiu da empresa): saem rascunhos, favoritos e
-   ajustes dela, que são as chaves dorneles:<conta>:*. A fila (dorneles:fila...) tem outro começo e nunca é tocada aqui:
-   pedido não enviado, inclusive a cópia de um danificado, só sai quando é enviado, descartado ou a conta é excluída. */
+/* Conta que não entrou neste aparelho em 30 dias de uso (removida ou de quem saiu da empresa): saem rascunhos, favoritos
+   e ajustes dela, que são as chaves dorneles:<conta>:*. A fila (dorneles:fila...) tem outro começo e nunca é tocada aqui:
+   pedido não enviado, inclusive a cópia de um danificado, só sai quando é enviado, descartado ou a conta é excluída.
+   Conta os dias diferentes em que o app foi aberto sem ela, e não a distância entre datas: relógio errado soma um dia, não um ano. */
 const DIAS_SEM_USO = 30;
 function faxina(uid) {
   esquecerEnvios(uid);
   try {
     const dono = k => /^dorneles:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):/.exec(k)?.[1];
+    const d = new Date(), hoje = [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-');
     for (const id of new Set(Object.keys(localStorage).map(dono).filter(Boolean))) {
-      const marca = 'dorneles:' + id + ':visto', visto = Number(localStorage.getItem(marca)), agora = Date.now();
-      if (id === uid || !(visto > 0 && visto <= agora)) localStorage.setItem(marca, agora);
-      else if (agora - visto >= DIAS_SEM_USO * 86400000) for (const k of Object.keys(localStorage)) if (dono(k) === id) localStorage.removeItem(k);
+      const marca = 'dorneles:' + id + ':ausente', [, n, dia] = /^(\d+)\|(.+)$/.exec(localStorage.getItem(marca)) || [];
+      const dias = id === uid || n == null ? 0 : Number(n) + (dia !== hoje);
+      if (dias < DIAS_SEM_USO) localStorage.setItem(marca, dias + '|' + hoje);
+      else for (const k of Object.keys(localStorage)) if (dono(k) === id) localStorage.removeItem(k);
     }
   } catch { Operacao.erro('armazenamento'); }
 }
@@ -1315,7 +1318,7 @@ document.addEventListener('visibilitychange', () => {
   fila?.sincronizar(); operacao.notificar(); mesaAtual()?.conferir();
 });
 function iniciarPedidos(estado) {
-  try { localStorage.setItem(chave('visto'), Date.now()); } catch {}
+  try { localStorage.setItem(chave('ausente'), '0|'); } catch {}
   faxina(estado.uid);
   try { recebidos().length ? guardar('recebidos', recebidos()) : localStorage.removeItem(chave('recebidos')); } catch {} // passou de 24 h, sai do aparelho
   show($('rede'), true);

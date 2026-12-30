@@ -159,13 +159,21 @@ export default {
     const passar = (dias) => p.evaluate(([id, dias]) => {
       localStorage.setItem(`dorneles:${id}:terminais`, '{"itens":[]}');
       localStorage.setItem(`dorneles:${id}:favoritos`, '["100FJ-06-06"]');
-      localStorage.setItem(`dorneles:${id}:visto`, Date.now() - dias * 86400000);
+      localStorage.setItem(`dorneles:${id}:ausente`, dias + '|2020-1-1'); // dias já contados; reabrir hoje soma um
     }, [u.id, dias]);
     const reabrir = async () => { await p.reload(); await esperarTela(p, 'v-auth'); await pausa(300); return (await sobra()).map((x) => x.split(' = ')[0]).sort(); };
-    await passar(29);
+    await passar(28);
     assert.ok((await reabrir()).includes(`dorneles:${u.id}:terminais`), 'antes do prazo o rascunho continua');
-    await passar(31);
+    assert.ok((await reabrir()).includes(`dorneles:${u.id}:terminais`), 'abrir de novo no mesmo dia não conta');
+    await passar(29);
     assert.deepEqual(await reabrir(), [], '30 dias sem entrar');
+    // Relógio errado, um ano para a frente ou para trás e depois certo: soma dias, não apaga.
+    await passar(0);
+    for (const ano of [2031, 2020]) {
+      await p.addInitScript((ano) => { const D = Date; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now()])); if (!a.length) this.setFullYear(ano); } }; }, ano);
+      assert.ok((await reabrir()).includes(`dorneles:${u.id}:terminais`), 'relógio em ' + ano);
+    }
+    assert.match((await sobra()).find((x) => x.includes(':ausente')), / = [23]\|/, 'cada data nova conta um dia');
     // Pedido de verdade guardado sem servidor, 40 dias parado: continua e é enviado quando a pessoa entra.
     await login(p, m);
     await esperarTela(p, 'v-home');
