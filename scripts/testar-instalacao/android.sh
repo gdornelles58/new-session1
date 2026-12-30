@@ -44,7 +44,7 @@ if [ "$MODO" = pelo-app ]; then
 {"versao":"$VERSAO","codigo":$CODIGO,"notas":"Teste de instalação","url":"https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/$NOVO","sha256":"$(sha256sum "$NOVO" | cut -d' ' -f1)"}
 JSON
   adb shell appops set "$PACOTE" REQUEST_INSTALL_PACKAGES allow
-  condutor avisar "$RUNNER_TEMP/android.json"
+  condutor atualizar "$VERSAO" # canal oficial, sem trocar o manifesto
   # A confirmação é do Android: toca no botão positivo do instalador.
   tela=''
   for _ in $(seq 40); do

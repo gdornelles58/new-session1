@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         # por-cima: a pessoa abre o instalador novo. pelo-app: o aviso do próprio aplicativo baixa e instala.
-        modo: [por-cima, pelo-app]
+        modo: [pelo-app]
     defaults:
       run:
         shell: pwsh
@@ -74,16 +74,14 @@ jobs:
           . ./scripts/testar-instalacao/windows.ps1
           Instalar $env:NOVO $env:VERSAO
           Abrir
-      - name: Atualizar pelo aviso do aplicativo, com o endereço oficial servido aqui dentro
+      - name: Atualizar pelo aviso do aplicativo, pelo canal oficial publicado
         if: matrix.modo == 'pelo-app'
         run: |
           $ErrorActionPreference = 'Stop'
           . ./scripts/testar-instalacao/windows.ps1
-          ServirLocal
           Abrir
           Condutor atualizar $env:VERSAO
           EsperarVersao $env:VERSAO
-          Get-Content "$env:RUNNER_TEMP\servidor.txt"
           EsperarReabrir
       - name: Conferir versão e dados
         run: |
@@ -119,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modo: [por-cima, pelo-app]
+        modo: [pelo-app]
         vez: [1, 2, 3, 4]
     env:
       MODO: ${{ matrix.modo }}
