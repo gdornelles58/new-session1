@@ -150,9 +150,11 @@ window.Mov = (() => {
   /* ---------- foco que não se perde: o controle usado sumiu da tela (barra de seleção, menu que fechou, botão que só
      aparecia com filtro). Vai, nesta ordem, para o botão que abre o menu, para o alvo em data-foco-depois ou para o título
      mais próximo. Só age quando ninguém levou o foco para outro lugar; nunca abre o teclado do celular. ---------- */
-  const visivel = (e) => e?.isConnected && (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  // Janela e aviso fechando ainda aparecem durante a animação de saída, mas já não contam.
+  const saindo = 'dialog:not([open]), .aviso-flut:not(.aberto)';
+  const visivel = (e) => e?.isConnected && !e.closest(saindo) && (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
   const origens = new WeakMap(); // janela -> controle em uso antes de ela abrir
-  let usado = null, conferindo = 0;
+  let usado = null, conferindo = 0, teclado = false, provisorio = null; // provisorio: a lista está sendo refeita, o foco espera no título
   // Vários alvos: na ordem escrita, o primeiro que já está na tela; se nenhum estiver, o primeiro da lista.
   function alvo(seletores) {
     for (const s of seletores.split(',')) {
@@ -162,40 +164,55 @@ window.Mov = (() => {
     return null;
   }
   function destino([el, ...acima]) {
-    const janela = [el, ...acima].find((a) => a.matches('dialog') && !a.open);
+    const janela = [el, ...acima].find((a) => a.matches('.avisos') || (a.matches('dialog') && !a.open));
     if (janela) {
-      const antes = origens.get(janela);
-      return !antes ? null : visivel(antes[0]) && !antes[0].disabled ? antes[0] : destino(antes);
+      // Quem chega ao aviso pelo teclado passa pelo fim da página: volta para o que fazia quando ele apareceu.
+      const antes = (teclado && [el, ...acima].find((a) => a._usado)?._usado) || origens.get(janela);
+      return !antes ? alvo('main h1') : visivel(antes[0]) && !antes[0].disabled ? antes[0] : destino(antes);
     }
     const menu = acima.find((a) => a.matches('details.menu') && visivel(a));
     if (menu && menu !== el.parentElement) return menu.querySelector('summary');
     for (const a of [el, ...acima]) {
-      const d = a.dataset?.focoDepois && alvo(a.dataset.focoDepois);
+      const s = a.dataset?.focoDepois, d = s && alvo(s);
+      if (d && !d.matches(s.split(',')[0])) provisorio = { titulo: d, lista: s.split(',')[0], ate: Date.now() + 4000 };
       if (d) return d;
     }
-    for (const a of acima) if (visivel(a)) for (const t of a.querySelectorAll('h1, h2, h3')) if (visivel(t)) return t;
+    for (const a of [...acima, document.querySelector('main')]) if (visivel(a)) for (const t of a.querySelectorAll('h1, h2, h3')) if (visivel(t)) return t;
     return null;
   }
   function conferirFoco() {
     conferindo = 0;
     if (!usado || visivel(usado[0]) || !(semFoco() || document.activeElement === usado[0])) return;
+    provisorio = null;
     const d = destino(usado);
     usado = null;
-    if (!d) return;
+    if (d) focar(d);
+  }
+  function focar(d) {
     if (/^H\d$/.test(d.tagName) && !d.hasAttribute('tabindex')) d.tabIndex = -1;
     d.focus({ preventScroll: true });
-    d.scrollIntoView?.({ block: 'nearest' });
+    if (teclado) d.scrollIntoView?.({ block: 'nearest' }); // com mouse ou dedo a página não pode pular
   }
   document.addEventListener('focusin', (e) => {
-    const janela = e.target.closest('dialog');
+    const janela = e.target.closest('dialog, .avisos');
     if (janela && usado && !usado.includes(janela)) origens.set(janela, usado);
     usado = [];
     for (let a = e.target; a && a !== document.body; a = a.parentElement) usado.push(a);
   });
   // Clique fora de qualquer controle tira o foco por vontade da pessoa: aí não há o que devolver.
-  document.addEventListener('pointerdown', (e) => { if (usado && !usado[0].contains(e.target)) usado = null; }, true);
+  document.addEventListener('pointerdown', (e) => {
+    teclado = false;
+    provisorio = null;
+    if (usado && !usado[0].contains(e.target) && !e.target.closest('.avisos')) usado = null;
+  }, true);
+  document.addEventListener('keydown', () => { teclado = true; provisorio = null; }, true);
   if (typeof MutationObserver === 'function')
     new MutationObserver(() => {
+      if (provisorio) {
+        const { titulo, lista, ate } = provisorio, d = document.activeElement === titulo && Date.now() < ate ? alvo(lista) : null;
+        if (d || document.activeElement !== titulo) provisorio = null;
+        if (d) focar(d);
+      }
       if (usado && !conferindo && !visivel(usado[0])) conferindo = setTimeout(conferirFoco, 60);
     }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'open', 'style'] });
   // O leitor de tela ouve; quem enxerga vê no próprio botão.
@@ -290,7 +307,7 @@ window.Mov = (() => {
     pilha.append(el);
     el._desde = Date.now();
     el._acao = !!acao;
-    const origem = document.activeElement;
+    el._usado = usado?.find((a) => a._usado)?._usado || (usado?.includes(pilha) ? null : usado);
     void el.offsetWidth;
     el.classList.add('aberto');
     desviar();
@@ -298,12 +315,8 @@ window.Mov = (() => {
     const fechar = () => {
       clearTimeout(relogio);
       el.classList.remove('aberto');
-      // Quem usou o aviso pelo teclado volta para onde estava, ou para o título da tela.
-      if (el.contains(document.activeElement)) {
-        const volta = origem?.isConnected && origem !== document.body && !pilha.contains(origem) ? origem : [...document.querySelectorAll('main h1, main h2[tabindex]')].find((x) => x.getClientRects().length);
-        if (volta?.matches('h1, h2')) volta.tabIndex = -1;
-        volta?.focus({ preventScroll: true });
-      }
+      // Quem usou um botão do aviso volta para onde estava antes dele.
+      if (el.contains(document.activeElement)) conferirFoco();
       setTimeout(() => el.remove(), 260);
     };
     const contar = () => {

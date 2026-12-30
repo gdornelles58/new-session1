@@ -177,6 +177,13 @@ export default {
     await ate(() => sql(`select etapa from pedidos where id='${id}'`) === '1', 'etapa gravada');
     await p.locator('#pdFicha details summary', { hasText: 'Histórico' }).click();
     await p.waitForFunction(() => /Ana Admin Teste[\s\S]*Em análise/.test([...document.querySelectorAll('#pdFicha details')].map((d) => d.innerText).join(' ')));
+    // Outra pessoa muda a etapa enquanto o histórico está sendo lido: a ficha se refaz e ele continua aberto, com a mudança.
+    const q = await abrirAdmin(usar, m);
+    await q.click('#pdFicha [data-para="2"]');
+    await ate(() => sql(`select etapa from pedidos where id='${id}'`) === '2', 'segunda etapa gravada');
+    await p.locator('#pdBusca').dispatchEvent('input'); // recarrega a lista, como faz a atualização de fundo
+    await p.waitForFunction(() => document.querySelector('#pdFicha [data-para="2"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 45000 });
+    assert.equal(await p.locator('#pdFicha details.ficha-hist[open]').count(), 1, 'histórico continua aberto');
   },
   'estoque: adiciona, muda, aponta reposição e remove': async (usar) => {
     const cod = 'E2E-' + Math.random().toString(36).slice(2, 8).toUpperCase(), p = await abrirAdmin(usar);

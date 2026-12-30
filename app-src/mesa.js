@@ -287,6 +287,8 @@ window.Mesa = (A, ids) => {
     fichaVista = novo;
     // Quem estava em um botão da ficha continua nele depois que ela é refeita.
     const ativo = ficha.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const lendo = ficha.dataset.pedido === aberto && ficha.querySelector('.ficha-hist')?.open;
+    ficha.dataset.pedido = aberto || '';
     ficha.classList.toggle('vazia', !aberto);
     ficha.innerHTML = o
       ? fichaPedido(o)
@@ -295,6 +297,7 @@ window.Mesa = (A, ids) => {
         : `<div class="vazio"><b>Nenhum pedido escolhido</b><p>Toque em um pedido da lista para ver os itens.</p></div>`;
     if (aberto) ficha.setAttribute('aria-labelledby', ids.ficha + 'Tit');
     else ficha.removeAttribute('aria-labelledby');
+    if (lendo) { const h = ficha.querySelector('.ficha-hist'); if (h) h.open = true; } // o histórico que estava aberto recarrega aberto
     if (!naFicha()) ficha.scrollTop = 0;
     if (ativo) focarFicha(ativo);
     for (const li of lista.querySelectorAll('.mesa-item')) {

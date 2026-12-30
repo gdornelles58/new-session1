@@ -366,3 +366,27 @@ table.stack thead th { font-size: 13px; line-height: 18px; color: var(--mute); f
   .lista-topo #pdLimpar { order: 4; }
   .lista-topo .menu { margin-left: auto; }
 }
+
+/* ---------- letra do aparelho bem maior que o normal (classe posta por nav.js) ----------
+   Código, quantidade e data inteiros valem mais que o lugar ao lado: o que não cabe desce. */
+.regua-letra { position: absolute; top: 0; left: 0; width: 1em; height: 1em; font-size: 100px; line-height: 1; contain: layout style paint; visibility: hidden; pointer-events: none; }
+.letra-grande :is(.acoes, .row, .ficha-acoes, .tabs, .paginas, #pdPag, #homePag, .painel-topo, .painel-acoes, .barra-sel .grupo, .mesa-etapa, .conta-bloco > div) { flex-wrap: wrap; }
+.letra-grande :is(.acoes, .row, .ficha-acoes, .tabs, .paginas, #pdPag, #homePag, .painel-acoes) > :is(button, a, details, label) { min-width: min-content; max-width: 100%; }
+.letra-grande .mesa-abrir { grid-template-columns: minmax(0, 1fr); }
+.letra-grande .mesa-abrir > * { grid-area: auto / 1; justify-self: start; }
+.letra-grande :is(.mesa-quem, .mesa-etapa, .mesa-quando) { white-space: normal; }
+.letra-grande .resultado { grid-template-columns: 44px minmax(0, 1fr); padding-bottom: 8px; }
+.letra-grande .resultado .achado-lado { grid-column: 2; justify-self: start; }
+.letra-grande .painel-topo h2 { flex: 1 1 100%; }
+.letra-grande .barra-sel .grupo select { flex: 1 1 100%; }
+.letra-grande #pillNav button { letter-spacing: -0.06em; }
+.letra-grande .campos.tres, .letra-grande .campos.dois { grid-template-columns: minmax(0, 1fr); }
+.letra-grande .pill { white-space: normal; }
+.letra-grande .eg-busca { flex-wrap: wrap; } .letra-grande .eg-busca .busca { flex: 1 1 100%; }
+.letra-grande .eg-cods b { overflow-wrap: anywhere; }
+@media (max-width: 599px) { .letra-grande .eg-card { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; } .letra-grande .eg-info h3, .letra-grande .eg-info h4 { padding-right: 34px; } }
+.letra-grande :is(.numeros, .stats) > * { flex-basis: 100%; }
+.letra-grande .c-cota .c-valor { display: none; } /* o valor já está no campo; no desenho cobriria o nome da cota */
+.letra-grande .eg-topo { position: static; }
+.letra-grande .mesa-filtro { flex-wrap: wrap; } .letra-grande .mesa-filtro .busca { flex: 1 1 100%; }
+@media (max-width: 599px) { .letra-grande .cats { grid-template-columns: minmax(0, 1fr); } .letra-grande .cat-img { aspect-ratio: 16 / 5; } }

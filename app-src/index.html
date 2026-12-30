@@ -155,7 +155,7 @@
     <select id="homeEtapa" aria-label="Filtrar meus pedidos por etapa"><option value="">Todas as etapas</option><option value="abertos">Em aberto</option><option value="0">Solicitado</option><option value="1">Em análise</option><option value="2">Enviado ao fornecedor</option><option value="3">Aguardando entrega</option><option value="4">Recebido</option></select>
   </div>
   <div class="mesa" id="homeMesa">
-    <div class="mesa-indice"><div id="homeOrders"></div><div id="homePag"></div></div>
+    <div class="mesa-indice" data-foco-depois="#homeOrders .mesa-abrir, #v-home h1"><div id="homeOrders"></div><div id="homePag"></div></div>
     <aside class="mesa-ficha vazia" id="homeFicha" aria-label="Pedido escolhido"></aside>
   </div>
 </section>
@@ -269,7 +269,7 @@
   </div>
   <div class="msg" id="pdMsg" role="status"></div>
   <div class="mesa" id="pdMesa">
-    <div class="mesa-indice">
+    <div class="mesa-indice" data-foco-depois="#pdLista input[data-sel], #v-pedidos h1">
       <div class="lista-topo"><label class="chk"><input type="checkbox" id="selPagina"> Selecionar página</label><span id="pdResumo" role="status"></span><button class="link" id="pdLimpar" data-foco-depois="#pdLista input[data-sel], #v-pedidos h1" type="button">Limpar filtros</button><details class="menu"><summary>Exportar</summary><div><button id="pdCopiar" type="button">Copiar texto</button><button id="pdWa" type="button">Enviar por WhatsApp</button><button id="excel" type="button">Baixar Excel</button><button id="pdf" type="button">Baixar PDF</button></div></details></div>
       <div id="pdLista"></div><div id="pdPag"></div>
     </div>

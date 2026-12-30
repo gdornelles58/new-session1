@@ -183,6 +183,15 @@
   // Com a letra do aparelho muito grande a barra de baixo cresce: o resto da tela acompanha a altura real dela.
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--pillH', $('pill').offsetHeight + 'px')).observe($('pill'));
 
+  // Régua de letra: 100 px no CSS. Se o aparelho desenha bem maior que isso, as fichas passam para uma coluna (.letra-grande).
+  const regua = document.createElement('span');
+  regua.className = 'regua-letra';
+  regua.setAttribute('aria-hidden', 'true');
+  document.body.append(regua);
+  const medirLetra = () => document.documentElement.classList.toggle('letra-grande', regua.offsetHeight > 135);
+  medirLetra();
+  if (window.ResizeObserver) new ResizeObserver(medirLetra).observe(regua);
+
   window.Nav = { render, tela };
 })();
 

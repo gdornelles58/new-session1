@@ -241,7 +241,7 @@ details.menu .perigo { margin-top: 6px; box-shadow: 0 -7px 0 -6px var(--line); }
 .item-acoes button { border-color: transparent; background: none; color: var(--accTexto); padding-inline: 10px; }
 .item-pedido.em-edicao { background: var(--warnSoft); box-shadow: -12px 0 0 var(--warnSoft), 12px 0 0 var(--warnSoft); }
 .item-pedido.removido { color: var(--mute); }
-.qtd-step { position: relative; display: inline-grid; grid-template-columns: 44px minmax(52px, 76px) 44px; border: 1px solid var(--campo); border-radius: var(--r1); background: var(--card); }
+.qtd-step { position: relative; display: inline-grid; grid-template-columns: 44px minmax(max(52px, 6.4ch), 76px) 44px; border: 1px solid var(--campo); border-radius: var(--r1); background: var(--card); }
 .qtd-step button { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 20px; font-weight: 480; }
 .qtd-step input { min-height: 44px; padding: 6px 2px; border: 0; border-inline: 1px solid var(--line); border-radius: 0; text-align: center; font-weight: 620; }
 .qtd-step button:first-child { border-radius: 7px 0 0 7px; }

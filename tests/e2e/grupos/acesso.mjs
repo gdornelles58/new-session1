@@ -185,6 +185,59 @@ export default {
       }
     }
   },
+  'letra do aparelho a 200%: código, quantidade e data inteiros, sem rolagem lateral': async (usar) => {
+    const dobrar = async (p) => {
+      await p.addStyleTag({ content: '*{transition:none!important}' }).catch(() => {});
+      await p.evaluate(() => {
+        // Volta ao tamanho do CSS antes de dobrar: a tela pode ter sido refeita desde a última vez.
+        const todos = [...document.querySelectorAll('body, body *')].filter((e) => e.style);
+        for (const e of todos) if ('dobro' in e.dataset) { e.style.fontSize = ''; e.style.lineHeight = ''; }
+        const alvos = todos.map((e) => [e, getComputedStyle(e)]).map(([e, c]) => [e, parseFloat(c.fontSize) * 2, parseFloat(c.lineHeight) * 2]);
+        for (const [e, f, l] of alvos) { e.style.fontSize = f + 'px'; if (l) e.style.lineHeight = l + 'px'; e.dataset.dobro = ''; }
+      });
+      await pausa(300);
+    };
+    // Texto que passa da própria caixa ou do pai que corta: foi assim que "1200" virou "120".
+    const cortados = (p, onde) => p.evaluate((onde) => {
+      const fora = [], g = document.createRange();
+      for (const e of document.querySelectorAll(onde)) {
+        if (!e.checkVisibility()) continue;
+        if (e.matches('input')) { if (e.scrollWidth > e.clientWidth + 1) fora.push(e.value); continue; }
+        g.selectNodeContents(e);
+        for (const r of g.getClientRects()) if (r.right > Math.min(innerWidth, e.parentElement.getBoundingClientRect().right) + 1) fora.push(e.textContent.trim());
+      }
+      return fora;
+    }, onde);
+    const m = marca();
+    semear(m, [{ ...item[0], qtd: 1200 }]);
+    for (const largura of [390, 320]) {
+      const p = usar(await entrar('func.a', { largura, altura: 844 }));
+      await ir(p, 'term');
+      await p.fill('#buscaTerm', 'FJ 04-04');
+      await p.locator('#v-term .resultado button:visible', { hasText: 'Adicionar' }).first().click();
+      await p.locator('#v-term .qtd-step input:visible').first().fill('99999');
+      await dobrar(p);
+      assert.deepEqual(await cortados(p, '#v-term .qtd-step input'), [], 'quantidade em ' + largura);
+      await ir(p, 'engates');
+      await p.locator('#egBusca').fill('001041');
+      await pausa(500);
+      await dobrar(p);
+      assert.deepEqual(await cortados(p, '#v-engates .eg-cods b'), [], 'código do engate em ' + largura);
+      assert.ok((await transborda(p)) <= 0, 'engates em ' + largura);
+      const adm = usar(await entrar('admin', { largura, altura: 844 }));
+      await dobrar(adm);
+      assert.ok((await transborda(adm)) <= 0, 'pedidos em ' + largura);
+      const juntos = await adm.evaluate(() => [...document.querySelectorAll('#pdLista .mesa-abrir')].slice(0, 5).some((b) => {
+        const r = [...b.querySelectorAll('.mesa-num, .mesa-quem, .mesa-etapa, .mesa-quando')].map((e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); });
+        return r.some((x, i) => r.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1));
+      }));
+      assert.equal(juntos, false, 'número, pessoa, etapa e data sobrepostos em ' + largura);
+      await ir(adm, 'admin');
+      await pausa(500);
+      await dobrar(adm);
+      assert.ok((await transborda(adm)) <= 0, 'funcionários em ' + largura);
+    }
+  },
   'controle que some da tela não perde o foco: seleção, etapa em lote, filtro e menu': async (usar) => {
     const m = marca();
     for (const n of [1, 2, 3]) semear(m, [{ ...item[0], qtd: n }]);
@@ -202,6 +255,11 @@ export default {
     await p.keyboard.press('Enter');
     await p.locator('#pergunta[open] [type=submit]').press('Enter');
     await ate(naLista, 'etapa em lote devolve o foco à lista');
+    await p.locator('.aviso-flut.aberto [data-acao]').press('Enter');
+    await ate(naLista, 'Desfazer devolve o foco à lista');
+    await p.waitForFunction(() => /Etapa anterior de volta/.test(document.querySelector('.avisos')?.innerText));
+    await pausa(700); // a lista se refaz com a etapa antiga
+    assert.ok(await naLista(), 'depois de desfazer o foco continua na lista');
     await p.fill('#pdBusca', 'zzzz');
     await ate(() => p.evaluate(() => !document.querySelector('#pdLista input[data-sel]') && !document.getElementById('pdLimpar').hidden), 'busca sem resultado');
     await p.locator('#pdLimpar').focus();
@@ -216,6 +274,7 @@ export default {
       await menu.locator('button', { hasText: 'Desconectar' }).press('Enter');
       const ok = p.locator('#pergunta[open] [type=submit]');
       await ok.waitFor();
+      await pausa(500); // tempo de ler: o menu já fechou e a pergunta terminou de abrir
       await ok.press(tecla);
       await ate(() => menu.evaluate((d) => !d.open && document.activeElement === d.querySelector('summary')), 'volta para Mais ações com ' + tecla);
     }
